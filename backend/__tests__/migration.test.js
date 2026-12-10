@@ -35,9 +35,15 @@ test('legacy web fixture keeps existing balances, periods, and history through r
     VALUES ('migration-family', 'Pai', 'Bia', '1111', 32, 55, 4);
     INSERT INTO periods (id, family_id, start_date, end_date, status, star_budget, stars_earned, outcome)
     VALUES ('historic-period', 'migration-family', '2026-01-04T03:00:00.000Z', '2026-01-11T02:59:59.999Z', 'completed', 10, 9, 'reward');
+    INSERT INTO periods (id, family_id, start_date, end_date, status, star_budget, stars_earned)
+    VALUES ('legacy-open', 'migration-family', '2026-01-11T03:00:00.000Z', '2026-01-18T02:59:59.999Z', 'active', 20, 12);
     INSERT INTO completions (id, family_id, period_id, task_id, task_name, task_star_value, date, status, completed_at)
     VALUES ('task_2026-01-07', 'migration-family', 'historic-period', 'task', 'Leitura', 3,
-      '2026-01-08T01:00:00.000Z', 'approved', '2026-01-08T01:00:00.000Z');
+      '2026-01-08T01:00:00.000Z', 'approved', '2026-01-08T01:00:00.000Z'),
+      ('open-task_2026-01-14', 'migration-family', 'legacy-open', 'task', 'Leitura', 3,
+        '2026-01-14T21:00:00.000Z', 'approved', '2026-01-14T21:00:00.000Z'),
+      ('open-task_2026-01-15', 'migration-family', 'legacy-open', 'task', 'Leitura', 4,
+        '2026-01-15T21:00:00.000Z', 'pending', '2026-01-15T21:00:00.000Z');
     INSERT INTO redemptions (id, family_id, reward_id, reward_name, star_cost, redeemed_at)
     VALUES ('old-request', 'migration-family', 'reward', 'Cinema', 7, '2026-01-08T12:00:00.000Z');
   `);
@@ -56,6 +62,9 @@ test('legacy web fixture keeps existing balances, periods, and history through r
       expect(db.prepare("SELECT * FROM completions WHERE id = 'task_2026-01-07'").get()).toMatchObject({
         local_date: '2026-01-07', status: 'approved', task_star_value: 3,
       });
+      expect(db.prepare("SELECT * FROM periods WHERE id = 'legacy-open'").get()).toMatchObject({
+        stars_earned: 12, imported_stars_earned: 9,
+      });
       expect(db.prepare("SELECT * FROM redemptions WHERE id = 'old-request'").get()).toMatchObject({
         status: 'pending', star_cost: 7, reserved_stars: 0, reserved_quantity: 0,
       });
@@ -63,8 +72,19 @@ test('legacy web fixture keeps existing balances, periods, and history through r
     });
     jest.isolateModules(() => {
       const db = require('../src/db');
-      expect(db.prepare('SELECT kind, amount, balance_after FROM star_ledger').all()).toEqual([
+      const { reviewCompletion, reviewRedemption } = require('../src/services/commands');
+      const { closePeriod } = require('../src/services/periods');
+      const approval = reviewCompletion('migration-family', 'open-task_2026-01-15', 'approve', 'migration-approve');
+      expect(reviewCompletion('migration-family', 'open-task_2026-01-15', 'approve', 'migration-approve')).toEqual(approval);
+      expect(closePeriod.immediate('migration-family', 'legacy-open')).toMatchObject({
+        stars_earned: 16, stars_pending: 0, status: 'completed', outcome: 'reward',
+      });
+      const fulfillment = reviewRedemption('migration-family', 'old-request', 'fulfill', 'migration-fulfill');
+      expect(reviewRedemption('migration-family', 'old-request', 'fulfill', 'migration-fulfill')).toEqual(fulfillment);
+      expect(db.prepare('SELECT kind, amount, balance_after FROM star_ledger ORDER BY rowid').all()).toEqual([
         { kind: 'opening_balance', amount: 32, balance_after: 32 },
+        { kind: 'task_approved', amount: 4, balance_after: 36 },
+        { kind: 'reward_fulfilled', amount: -7, balance_after: 29 },
       ]);
       db.close();
     });

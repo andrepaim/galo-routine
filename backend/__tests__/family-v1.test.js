@@ -53,6 +53,15 @@ async function parentGrant(token) {
 
 describe('family Android API', () => {
   beforeEach(() => db.prepare('DELETE FROM auth_attempts').run());
+  it('only exposes the anonymous pairing action on POST', async () => {
+    const method = await request(app).get('/api/v1/devices/pair');
+    expect(method.status).toBe(401);
+    expect(method.body.code).toBe('UNAUTHORIZED');
+    const pairing = await request(app).post('/api/v1/devices/pair').send({ code: 'NOT-VALID' });
+    expect(pairing.status).toBe(400);
+    expect(pairing.body.code).toBe('INVALID_PAIR_CODE');
+  });
+
   it('links a new web household, stores distinct protected PINs, and permits web pairing', async () => {
     const cookie = authCookie({ unlocked: false, familyId: null, userId: 'new-owner' });
     const details = { parentName: 'Pai', childName: 'Bia', timeZone: 'America/Sao_Paulo', childPin: '1234' };

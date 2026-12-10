@@ -3,7 +3,7 @@
 const { randomUUID } = require('crypto');
 const { calendarDay } = require('./calendar');
 
-function migrate(db) {
+function migrateLegacySchema(db) {
   db.transaction(() => {
     db.exec('CREATE TABLE IF NOT EXISTS app_migrations (version INTEGER PRIMARY KEY)');
     if (db.prepare('SELECT 1 FROM app_migrations WHERE version = 1').get()) return;
@@ -83,6 +83,26 @@ function migrate(db) {
       }
     }
     db.prepare('INSERT INTO app_migrations VALUES (1)').run();
+  }).immediate();
+}
+
+function migrate(db) {
+  migrateLegacySchema(db);
+  db.transaction(() => {
+    if (db.prepare('SELECT 1 FROM app_migrations WHERE version = 2').get()) return;
+    // Some imported periods carry earned stars without every corresponding approved row.
+    // Keep that difference in the period and leave the saved household balance intact.
+    db.exec(`
+      ALTER TABLE periods ADD COLUMN imported_stars_earned INTEGER NOT NULL DEFAULT 0;
+      UPDATE periods
+      SET imported_stars_earned = MAX(0, stars_earned - COALESCE((
+        SELECT SUM(task_star_value) FROM completions
+        WHERE completions.family_id = periods.family_id AND completions.period_id = periods.id
+        AND completions.status = 'approved'
+      ), 0))
+      WHERE status = 'active' AND stars_earned > 0;
+      INSERT INTO app_migrations VALUES (2);
+    `);
   }).immediate();
 }
 

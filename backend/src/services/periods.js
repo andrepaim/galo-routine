@@ -72,7 +72,9 @@ function refreshPeriod(period, close = false, approvedDelta = 0) {
       COALESCE(SUM(CASE WHEN status = 'pending' THEN task_star_value ELSE 0 END), 0) AS pending
     FROM completions WHERE family_id = ? AND period_id = ?
   `).get(period.family_id, period.id);
-  const earned = period.status === 'completed' ? period.stars_earned + approvedDelta : summedEarned;
+  const earned = period.status === 'completed'
+    ? period.stars_earned + approvedDelta
+    : period.imported_stars_earned + summedEarned;
   const outcome = JSON.parse(period.thresholds || '{}');
   const completed = close || period.status === 'completed';
   const percent = period.star_budget ? earned * 100 / period.star_budget : 0;

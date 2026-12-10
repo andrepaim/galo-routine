@@ -12,10 +12,8 @@ if (!SECRET && process.env.NODE_ENV !== 'test') {
 const COOKIE = 'galo_session';
 const PARENT_COOKIE = 'galo_parent';
 const MAX_AGE = 30 * 24 * 3600;
-const PUBLIC_PATHS = new Set([
-  '/api/auth/google', '/api/auth/google/callback', '/api/auth/me', '/api/auth/logout',
-  '/api/health', '/api/v1/devices/pair',
-]);
+const PUBLIC_READS = new Set(['/api/auth/google', '/api/auth/google/callback', '/api/auth/me', '/api/health']);
+const PUBLIC_POSTS = new Set(['/api/auth/logout', '/api/v1/devices/pair']);
 
 function createToken(payload) {
   return jwt.sign({ ...payload, sessionId: randomBytes(16).toString('hex') }, SECRET || 'jest-only', {
@@ -49,7 +47,9 @@ function webUser(req) {
 }
 
 function authMiddleware(req, res, next) {
-  if (PUBLIC_PATHS.has(req.path.replace(/\/$/, ''))) return next();
+  const path = req.path.replace(/\/$/, '');
+  if ((req.method === 'GET' || req.method === 'HEAD') && PUBLIC_READS.has(path)) return next();
+  if (req.method === 'POST' && PUBLIC_POSTS.has(path)) return next();
 
   const authorization = req.get('authorization');
   if (req.path.startsWith('/api/v1/') && authorization) {
@@ -72,6 +72,7 @@ function authMiddleware(req, res, next) {
 }
 
 function requireFamily(req, res, next) {
+  if (!req.user) return next(new ApiError(401, 'UNAUTHORIZED', 'Unauthorized'));
   if (!req.user.familyId || !db.prepare('SELECT 1 FROM families WHERE id = ?').get(req.user.familyId)) {
     return next(new ApiError(403, 'NO_FAMILY', 'Configure a household first.'));
   }
