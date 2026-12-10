@@ -744,7 +744,7 @@ class MainActivity : AppCompatActivity() {
                 views.pair(title, BuildConfig.API_ORIGIN, ::pair, ::openEnrollment)
             }
             "pin" -> {
-                views.toolbar(title = title, back = backToToday)
+                views.toolbar(back = backToToday)
                 views.pin(title, ::unlock)
             }
             "today", "rewards" -> {
