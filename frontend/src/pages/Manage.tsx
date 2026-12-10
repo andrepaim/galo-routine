@@ -6,12 +6,7 @@ import { RewardCard } from '../components/rewards/RewardCard';
 import { useGaloSchedule } from '../lib/hooks/useGaloSchedule';
 import type { GaloSuggestedReward } from '../lib/types';
 
-const DEFAULT_REWARDS = [
-  { name: '30min de videogame', description: '', starCost: 5, icon: '🎮', availability: 'unlimited' as const, requiresApproval: false },
-  { name: 'Escolher o filme', description: '', starCost: 8, icon: '🎬', availability: 'unlimited' as const, requiresApproval: false },
-  { name: 'Sorvete', description: '', starCost: 10, icon: '🍦', availability: 'unlimited' as const, requiresApproval: false },
-  { name: 'Passeio especial', description: '', starCost: 20, icon: '🚗', availability: 'unlimited' as const, requiresApproval: true },
-];
+import { apiFetch } from '../lib/api/client';
 
 export default function Manage() {
   const navigate = useNavigate();
@@ -68,9 +63,7 @@ export default function Manage() {
     );
     if (!confirmed) return;
     try {
-      for (const reward of DEFAULT_REWARDS) {
-        await addReward(familyId, reward);
-      }
+      await apiFetch('/rewards/defaults', { method: 'POST' });
       alert('Prêmios padrão criados com sucesso!');
     } catch (error: unknown) {
       alert(`Não foi possível criar os prêmios padrão.\n${(error as Error)?.message || ''}`);

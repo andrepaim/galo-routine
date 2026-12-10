@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioButton
@@ -16,6 +17,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -25,6 +27,76 @@ import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class EditorAccessibilityTest {
+    @Test
+    fun familyErrorClearsOnceTheTimeZoneIsValid() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var saved: JSONObject? = null
+            lateinit var dialog: AlertDialog
+            scenario.onActivity { activity ->
+                val profile = jsonObject("parentName" to "Paulo", "childName" to "Bia", "timeZone" to "America/Sao_Paulo")
+                dialog = familySettingsDialog(activity, profile) { values, result ->
+                    saved = values
+                    result(null)
+                }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
+                val zone = dialog.field<EditText>("Fuso horário")
+                val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+
+                zone.setText("Invalid/Nowhere")
+                save.performClick()
+                val message = dialog.control<TextView>("Digite um fuso horário IANA válido.")
+                assertTrue(message.isShown)
+                assertNull(saved)
+
+                zone.setText("Invalid/Somewhere")
+                assertTrue(message.isShown)
+                zone.setText("America/Manaus")
+                assertFalse(message.isShown)
+                assertNull(saved)
+
+                save.performClick()
+                assertEquals("America/Manaus", saved?.getString("timeZone"))
+                assertFalse(dialog.isShowing)
+            }
+        }
+    }
+
+    @Test
+    fun requiredProofNoteStaysOpenUntilTextIsEntered() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var proof: TaskProof.Note? = null
+            lateinit var dialog: AlertDialog
+            scenario.onActivity { activity ->
+                dialog = ProofDialogs(activity).entry("Ler", pickPhoto = {}) { proof = it }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
+                val note = dialog.findViewById<EditText>(R.id.task_proof_note)
+                val send = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+
+                send.performClick()
+                assertTrue(dialog.isShowing)
+                assertNull(proof)
+                assertEquals("Escreva uma nota para enviar.", note.error)
+
+                note.setText("  Separei os livros.  ")
+                send.performClick()
+                assertFalse(dialog.isShowing)
+                assertEquals(TaskProof.Note("Separei os livros."), proof)
+
+                var pickingPhoto = false
+                val photoDialog = ProofDialogs(activity).entry("Ler", pickPhoto = { pickingPhoto = true }) {}
+                val choosePhoto = photoDialog.findViewById<Button>(R.id.choose_proof_photo)
+                assertEquals("Escolher foto", choosePhoto.text.toString())
+                choosePhoto.performClick()
+                assertTrue(pickingPhoto)
+                assertFalse(photoDialog.isShowing)
+            }
+        }
+    }
+
     @Test
     fun taskLabelsPersistAndWeekdayControlsFollowRecurrence() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -37,7 +109,10 @@ class EditorAccessibilityTest {
                 assertEquals("Ler", dialog.field<EditText>("Nome").text.toString())
                 assertEquals("4", dialog.field<EditText>("Estrelas").text.toString())
                 assertFalse(dialog.control<CheckBox>("Domingo").isShown)
-                assertFalse(dialog.labels().any { it.text.toString() == "Exige comprovação" })
+                val proof = dialog.control<CheckBox>("Requer comprovante (foto/nota)")
+                assertTrue(proof.isChecked)
+                proof.performClick()
+                assertFalse(proof.isChecked)
 
                 dialog.control<RadioButton>("Dias da semana").performClick()
                 assertTrue(dialog.control<CheckBox>("Domingo").isShown)
@@ -52,7 +127,8 @@ class EditorAccessibilityTest {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
                 val values = checkNotNull(submitted)
                 assertEquals(1, values.getJSONObject("recurrence").getJSONArray("days").getInt(0))
-                assertFalse(values.has("requiresProof"))
+                assertTrue(values.has("requiresProof"))
+                assertFalse(values.getBoolean("requiresProof"))
             }
         }
     }

@@ -24,6 +24,16 @@ describe('Rewards API', () => {
     expect(res.body).toEqual([]);
   });
 
+  it('seeds a complete empty catalogue once with the original approval settings', async () => {
+    const seed = () => request(app).post('/api/v1/parent/rewards/defaults').set('Cookie', authCookie()).send({});
+    const results = await Promise.all([seed(), seed()]);
+    expect(results.map(r => r.status)).toEqual([200, 200]);
+    expect(results.map(r => r.body.created).sort()).toEqual([0, 4]);
+    const rows = db.prepare('SELECT star_cost, requires_approval FROM rewards WHERE family_id = ? ORDER BY star_cost').all(FAMILY_ID);
+    expect(rows.map(r => [r.star_cost, r.requires_approval])).toEqual([[5, 0], [8, 0], [10, 0], [20, 1]]);
+    db.prepare('DELETE FROM rewards WHERE family_id = ?').run(FAMILY_ID);
+  });
+
   let rewardId;
 
   it('POST /api/rewards creates reward with id and correct fields', async () => {

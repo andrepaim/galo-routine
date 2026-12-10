@@ -29,9 +29,28 @@ internal class GaloApi(private val origin: String) {
         (request(path, token, parentToken, "GET", null) as? JSONArray
             ?: throw IOException("Resposta inesperada do servidor.")).objects()
 
+    fun proofPhoto(completionId: String, token: String, parentToken: String): ByteArray = response(
+        "/completions/${segment(completionId)}/proof", token, parentToken, "GET", null, "image/jpeg"
+    ) { connection ->
+        if (connection.contentType?.substringBefore(';') != "image/jpeg") {
+            throw ProofError("O servidor não retornou uma foto do comprovante.")
+        }
+        connection.inputStream.use {
+            it.readBounded(MAX_PROOF_PHOTO, "A foto do comprovante é grande demais para abrir.")
+        }
+    }
+
     private fun request(
         path: String, token: String?, parentToken: String?, method: String, body: JSONObject?
-    ): Any {
+    ): Any = response(path, token, parentToken, method, body, "application/json") { connection ->
+        val payload = connection.inputStream.bufferedReader().use { it.readText() }
+        if (payload.isBlank()) JSONObject() else JSONTokener(payload).nextValue()
+    }
+
+    private fun <T> response(
+        path: String, token: String?, parentToken: String?, method: String, body: JSONObject?,
+        accept: String, read: (HttpURLConnection) -> T
+    ): T {
         if (origin.isBlank()) throw IOException("Servidor da família ainda não configurado neste aplicativo.")
         val connection = URL("$origin/api/v1$path").openConnection() as HttpURLConnection
         return try {
@@ -39,7 +58,7 @@ internal class GaloApi(private val origin: String) {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 4_000
             connection.readTimeout = 5_000
-            connection.setRequestProperty("Accept", "application/json")
+            connection.setRequestProperty("Accept", accept)
             if (token != null) connection.setRequestProperty("Authorization", "Bearer $token")
             if (parentToken != null) connection.setRequestProperty("X-Parent-Token", parentToken)
             if (body != null) {
@@ -54,8 +73,7 @@ internal class GaloApi(private val origin: String) {
                 }
                 throw ApiError(status, error?.optString("code").orEmpty(), errorMessage(status))
             }
-            val payload = connection.inputStream.bufferedReader().use { it.readText() }
-            if (payload.isBlank()) JSONObject() else JSONTokener(payload).nextValue()
+            read(connection)
         } finally {
             connection.disconnect()
         }

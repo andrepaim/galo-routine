@@ -11,18 +11,18 @@
 <section id="Navigation" data-kind="entity" data-durability="tab"><h2>Navegação</h2><p>A tela inicial da sessão é Hoje. O estado transitório termina ao bloquear a área da família.</p><table data-extract="fields"><thead><tr><th>Campo</th><th>Tipo</th></tr></thead><tbody><tr data-ordinal="1"><td>id</td><td>string</td></tr><tr data-ordinal="2"><td>screen</td><td>string</td></tr></tbody></table></section>
 <section id="today" data-kind="screen" data-route="/"><h2>Hoje</h2>
 <figure id="today-empty" data-kind="state" data-of="today" data-state="empty"><figcaption>Hoje sem tarefas. O saldo e os prêmios continuam acessíveis.</figcaption></figure>
-<figure id="today-available" data-kind="state" data-of="today" data-state="available"><figcaption>Data local, saudação e saldo. Cada tarefa tem nome, estrelas e uma ação de concluir.</figcaption></figure>
+<figure id="today-available" data-kind="state" data-of="today" data-state="available"><figcaption>Data local, saudação e saldo. A tarefa com comprovante pede uma nota ou uma foto para confirmar antes da conclusão.</figcaption></figure>
 <figure id="today-pending" data-kind="state" data-of="today" data-state="pending"><figcaption>Após a conclusão, a tarefa aguarda aprovação e deixa de oferecer uma segunda conclusão.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="today">{"complete":{"states":["available","pending"],"accepts":["accept-today"]}}</script>
+<script type="application/json" data-kind="paths" data-of="today">{"complete":{"states":["available","pending"],"accepts":["accept-today"]},"completeWithProof":{"states":["available","pending"],"accepts":["accept-proof-submit"]}}</script>
 </section>
 <section id="celebration" data-kind="screen" data-route="/comemoracao"><h2>Golaço!</h2>
 <figure id="celebration-submitted" data-kind="state" data-of="celebration" data-state="submitted"><figcaption>Gol com a tarefa enviada, as estrelas a aprovar e o progresso do dia, quando disponível. O temporizador ou o botão levam à notícia.</figcaption></figure>
 <script type="application/json" data-kind="paths" data-of="celebration">{"announce":{"states":["submitted","submitted"],"accepts":["accept-celebration"]}}</script>
 </section>
 <section id="news" data-kind="screen" data-route="/noticias"><h2>Notícias do Galo</h2>
-<figure id="news-cached" data-kind="state" data-of="news" data-state="cached"><figcaption>Manchete em destaque, fonte, data original, resumo e botão de voltar. A mesma notícia pode ser lida offline.</figcaption></figure>
-<figure id="news-empty" data-kind="state" data-of="news" data-state="empty"><figcaption>Sem uma notícia salva, a tela informa que ainda não há manchetes. Quando todas já foram lidas, a criança pode voltar para Hoje.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="news">{"read":{"states":["cached","cached"],"accepts":["accept-news"]}}</script>
+<figure id="news-cached" data-kind="state" data-of="news" data-state="cached"><figcaption>Manchete, fonte, data original e resumo. A notícia salva pode ser lida offline. Quando as novidades acabam, a matéria reapresentada recebe “Já lida”.</figcaption></figure>
+<figure id="news-empty" data-kind="state" data-of="news" data-state="empty"><figcaption>O aparelho informa quando ainda não há notícias salvas e oferece o retorno para Hoje.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="news">{"read":{"states":["cached","cached"],"accepts":["accept-news"]},"reread":{"states":["cached","cached"],"accepts":["accept-news-reread"]}}</script>
 </section>
 <section id="pin" data-kind="screen" data-route="/familia"><h2>Área da família</h2>
 <figure id="pin-locked" data-kind="state" data-of="pin" data-state="locked"><figcaption>PIN do responsável e uma saída para a rotina da criança.</figcaption></figure>
@@ -30,24 +30,24 @@
 <script type="application/json" data-kind="paths" data-of="pin">{"refuse":{"states":["locked","invalid"],"accepts":["accept-pin"]}}</script>
 </section>
 <section id="review" data-kind="screen" data-route="/revisao"><h2>Revisar tarefas</h2>
-<figure id="review-empty" data-kind="state" data-of="review" data-state="empty"><figcaption>Nenhuma tarefa para revisar. A gestão permanece acessível.</figcaption></figure>
-<figure id="review-pending" data-kind="state" data-of="review" data-state="pending"><figcaption>Nome, data, quantidade de estrelas e ações de aprovação e devolução por tarefa.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="review">{"approveLast":{"states":["pending","empty"],"accepts":["accept-review"]}}</script>
+<figure id="review-empty" data-kind="state" data-of="review" data-state="empty"><figcaption>O resumo do dia traz saldo e tarefas aprovadas. A família pode abrir seu cadastro pelo menu mesmo com a fila vazia.</figcaption></figure>
+<figure id="review-pending" data-kind="state" data-of="review" data-state="pending"><figcaption>Nome, data e estrelas acompanham a nota ou o acesso à foto quando houver comprovante. Em seguida vêm os controles de aprovação e devolução.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="review">{"approveLast":{"states":["pending","empty"],"accepts":["accept-review"]},"inspectProof":{"states":["pending","pending"],"accepts":["accept-proof-review"]},"editFamily":{"states":["empty","empty"],"accepts":["accept-family-settings"]}}</script>
 </section>
 <section id="manage" data-kind="screen" data-route="/gerenciar"><h2>Gerenciar rotina</h2>
 <figure id="manage-tasks" data-kind="state" data-of="manage" data-state="tasks"><figcaption>Lista de tarefas, criação e edição de cada uma.</figcaption></figure>
-<figure id="manage-rewards" data-kind="state" data-of="manage" data-state="rewards"><figcaption>Lista de prêmios, custo em estrelas e edição.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="manage">{"chooseRewards":{"states":["tasks","rewards"],"accepts":["accept-manage"]}}</script>
+<figure id="manage-rewards" data-kind="state" data-of="manage" data-state="rewards"><figcaption>A família edita custo, estoque e aprovação. Pode iniciar o catálogo com quatro prêmios padrão ou adaptar uma sugestão do Galo antes de salvar.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="manage">{"chooseRewards":{"states":["tasks","rewards"],"accepts":["accept-manage"]},"buildCatalogue":{"states":["rewards","rewards"],"accepts":["accept-catalogue"]}}</script>
 </section>
 <section id="rewards" data-kind="screen" data-route="/premios"><h2>Meus prêmios</h2>
 <figure id="rewards-empty" data-kind="state" data-of="rewards" data-state="empty"><figcaption>Saldo disponível e indicação de que ainda não há prêmios.</figcaption></figure>
-<figure id="rewards-available" data-kind="state" data-of="rewards" data-state="available"><figcaption>Nome e custo por prêmio. Resgate somente com saldo disponível.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="rewards">{"request":{"states":["available","available"],"accepts":["accept-rewards"]}}</script>
+<figure id="rewards-available" data-kind="state" data-of="rewards" data-state="available"><figcaption>Pedir envia à família. Resgatar confirma a troca imediata. O extrato permite conferir cada lançamento e o saldo disponível.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="rewards">{"request":{"states":["available","available"],"accepts":["accept-rewards"]},"readLedger":{"states":["available","available"],"accepts":["accept-ledger"]}}</script>
 </section>
 <section id="periods" data-kind="screen" data-route="/periodos"><h2>Períodos</h2>
-<figure id="periods-active" data-kind="state" data-of="periods" data-state="active"><figcaption>Datas e andamento do período da família.</figcaption></figure>
-<figure id="periods-closed" data-kind="state" data-of="periods" data-state="closed"><figcaption>Histórico de períodos e opção de abrir o próximo.</figcaption></figure>
-<script type="application/json" data-kind="paths" data-of="periods">{"close":{"states":["active","closed"],"accepts":["accept-periods"]}}</script>
+<figure id="periods-active" data-kind="state" data-of="periods" data-state="active"><figcaption>Datas, estrelas aprovadas, total possível e meta para recompensa do período.</figcaption></figure>
+<figure id="periods-closed" data-kind="state" data-of="periods" data-state="closed"><figcaption>O histórico conserva resultado e mensagem da família. O próximo período pode ser aberto quando a configuração permitir.</figcaption></figure>
+<script type="application/json" data-kind="paths" data-of="periods">{"close":{"states":["active","closed"],"accepts":["accept-periods"]},"checkTarget":{"states":["active","active"],"accepts":["accept-goal"]},"readOutcome":{"states":["closed","closed"],"accepts":["accept-goal"]}}</script>
 </section>
 <section id="pair" data-kind="screen" data-route="/conectar"><h2>Conectar à família</h2>
 <figure id="pair-unpaired" data-kind="state" data-of="pair" data-state="unpaired"><figcaption>Endereço do servidor, código e ação de conectar.</figcaption></figure>

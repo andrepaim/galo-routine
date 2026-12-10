@@ -11,6 +11,24 @@ import java.time.ZoneId
 
 class RoutineContractTest {
     @Test
+    fun completionAttachmentsAndOldOutboxRecordsRoundTrip() {
+        val legacy = jsonObject("id" to "old", "taskId" to "task", "date" to "2026-12-10", "undo" to false)
+        val ordinary = CompletionCommand(legacy)
+        assertNull(ordinary.proofNote)
+        assertEquals(false, ordinary.hasProofPhoto)
+        assertEquals(false, ordinary.json().has("hasProofPhoto"))
+
+        val note = ordinary.copy(proofNote = "Separei os livros.")
+        val photo = ordinary.copy(hasProofPhoto = true)
+        assertEquals(note, CompletionCommand(note.json()))
+        assertEquals(photo, CompletionCommand(photo.json()))
+
+        assertEquals(false, jsonObject("tasks" to JSONArray()).supportsCompletionProof())
+        val newSnapshot = jsonObject("capabilities" to jsonObject("completionProof" to true))
+        assertEquals(true, newSnapshot.supportsCompletionProof())
+    }
+
+    @Test
     fun projectedFlowAdvancesAutomaticallyAndBackFromCelebrationAlsoShowsNews() {
         val root = generateSequence(File(".").canonicalFile) { it.parentFile }
             .first { File(it, "pronto/generated/galo.json").exists() }
@@ -33,6 +51,21 @@ class RoutineContractTest {
         assertEquals("", headlineExcerpt(title, footer))
         assertEquals("", headlineExcerpt(title, "$title!"))
         assertEquals(footer, headlineExcerpt("Outra manchete", footer))
+    }
+
+    @Test
+    fun exhaustedNewsReturnsARealPreviouslyReadStoryWithoutSpoilingFreshHeadlines() {
+        fun article(id: String) = jsonObject("id" to id, "title" to id, "kind" to "news")
+        val old = article("old")
+        val recent = article("recent")
+        val data = jsonObject("previousNews" to JSONArray(listOf(recent, old)))
+        val replay = chooseHeadline(data, setOf("old", "recent"), listOf("old", "recent"))!!
+        assertEquals("old", replay.getString("id"))
+        assertEquals(true, replay.getBoolean("revisited"))
+        assertEquals(false, old.has("revisited"))
+        data.put("feed", JSONArray(listOf(article("fresh"))))
+        assertEquals("fresh", chooseHeadline(data, setOf("old", "recent"), emptyList())?.getString("id"))
+        assertNull(chooseHeadline(null, emptySet(), emptyList()))
     }
 
     @Test
@@ -83,7 +116,10 @@ class RoutineContractTest {
     fun childSnapshotRestoresOnlyWithinTheSamePairingAndFamily() {
         val session = DeviceSession("private-token", "parent", "family", "https://family.example", "paired-device")
         val item = jsonObject("id" to "headline-a", "title" to "Notícia do Galo")
-        val task = jsonObject("name" to "Ler", "starValue" to 3, "sentToday" to 2, "totalToday" to 3, "requiresProof" to true)
+        val task = jsonObject(
+            "name" to "Ler", "starValue" to 3, "sentToday" to 2, "totalToday" to 3,
+            "requiresProof" to true, "proofRecorded" to true, "proofNote" to "Nota privada."
+        )
         val encoded = checkNotNull(SavedChildScreen.encode("celebration", session, item, task, 10_000, offline = true))
 
         assertNull(SavedChildScreen.restore(encoded, session.copy(localId = "paired-again")))
@@ -96,10 +132,12 @@ class RoutineContractTest {
         assertEquals(3, saved.task?.optInt("starValue"))
         assertEquals(2, saved.task?.optInt("sentToday"))
         assertEquals(3, saved.task?.optInt("totalToday"))
+        assertEquals(true, saved.task?.optBoolean("proofRecorded"))
         assertEquals(10_000L, saved.celebrationDeadline)
         assertEquals(true, saved.offline)
         assertEquals(false, encoded.contains("private-token"))
         assertEquals(false, encoded.contains("requiresProof"))
+        assertEquals(false, encoded.contains("Nota privada."))
 
         for (screen in listOf("pin", "review", "manage", "periods", "pair")) {
             assertNull(SavedChildScreen.encode(screen, session, item, task, 0, offline = false))

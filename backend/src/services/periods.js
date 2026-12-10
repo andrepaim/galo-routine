@@ -141,4 +141,4 @@ const closePeriod = db.transaction((familyId, id) => {
   return period.status === 'completed' ? period : refreshPeriod(period, true);
 });
 
-module.exports = { currentPeriod, ensurePeriod, updateBudget, closePeriod, isScheduled, refreshPeriod, periodById, forFamily };
+module.exports = { thresholdPercent, currentPeriod, ensurePeriod, updateBudget, closePeriod, isScheduled, refreshPeriod, periodById, forFamily };

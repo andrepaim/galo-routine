@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { TaskCompletion, Task } from '../types';
+import type { CompletionProof, TaskCompletion, Task } from '../types';
 import { completeTask, reviewTask, subscribeCompletions } from '../api/db';
 import { familyDate } from '../utils/time';
 
@@ -7,7 +7,7 @@ interface CompletionStore {
   completions: TaskCompletion[];
   isLoading: boolean;
   subscribe: (familyId: string, periodId: string) => () => void;
-  markTaskDone: (familyId: string, periodId: string, task: Task, date?: string) => Promise<void>;
+  markTaskDone: (familyId: string, periodId: string, task: Task, date?: string, proof?: CompletionProof) => Promise<void>;
   approveCompletion: (familyId: string, periodId: string, completionId: string) => Promise<void>;
   rejectCompletion: (familyId: string, periodId: string, completionId: string, reason: string) => Promise<void>;
   getPendingCompletions: () => TaskCompletion[];
@@ -25,8 +25,9 @@ export const useCompletionStore = create<CompletionStore>((set, get) => ({
     });
   },
 
-  markTaskDone: async (_familyId, _periodId, task, date = familyDate(new Date())) => {
-    await completeTask(task.id!, date);
+  markTaskDone: async (_familyId, _periodId, task, date = familyDate(new Date()), proof) => {
+    if (proof) await completeTask(task.id!, date, undefined, proof);
+    else await completeTask(task.id!, date);
   },
 
   approveCompletion: async (_familyId, _periodId, completionId) => {

@@ -8,13 +8,15 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ## Android
 
-A black-and-white pattern inspired by Galo’s striped shirt frames the greeting on **Hoje**. Completing a task sends the ball into the net. The result shows the task name, stars awaiting approval and the day's progress, then opens a real Galo headline. The child can open the original story or tap **Rever meu gol** to replay the shot.
+The Android app pairs with a self-hosted family server. A black-and-white Galo shirt pattern frames the greeting on **Hoje**. Completing a task sends the ball into the net. The result shows the task name, stars awaiting approval and the day's progress, then opens a real Galo headline. The child can open the original story or tap **Rever meu gol** to replay the shot.
+
+On a parent device, the family PIN opens the daily review, task and reward editors, football reward suggestions, family settings and periods. Tasks can require a photo or note. Children can see each debit or credit in the star ledger and tell whether a reward needs approval.
 
 | Hoje | Comemoração | Manchete do Galo |
 |:---:|:---:|:---:|
 | ![A rotina da criança, com as listras do uniforme, as estrelas disponíveis e as tarefas.](screenshots/android/hoje.png) | ![Golaço no estádio, com o resultado da tarefa.](screenshots/android/celebracao.png) | ![A manchete do Galo com a fonte e o acesso à matéria original.](screenshots/android/manchete.png) |
 
-These captures use a test household. The [seven-second recording](https://github.com/andrepaim/galo-routine/releases/download/android-0.5.1-alpha.1/galo-routine-0.5.1-goal.mp4) follows one task through to its headline. The [standalone HTML design guide](https://github.com/andrepaim/galo-routine/releases/download/android-0.5.1-alpha.1/design-system.html) compares the new cover with the 0.5.0 photo and the 0.4 edition and documents the colors, typography, icons, motion and component states. See also the [rewards screen](screenshots/android/premios.png), [family alpha and pairing guide](docs/android/family-alpha.md), [design reference](pronto/DESIGN.md) and [Pronto product model](pronto/README.md).
+These captures use a test household. The [seven-second recording](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-rc.1/galo-routine-1.0-goal.mp4) follows one task through to its headline. The [standalone HTML design guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-rc.1/design-system.html) compares the new cover with the 0.5.0 photo and the 0.4 edition and documents the colors, typography, icons, motion and component states. See also the [rewards screen](screenshots/android/premios.png), [family and pairing guide](docs/android/family-alpha.md), [design reference](pronto/DESIGN.md) and [Pronto product model](pronto/README.md).
 
 ## Screenshots
 
@@ -45,7 +47,7 @@ And it costs nothing beyond the VPS I was already running.
 - **Child view** — today's task list, star balance, reward redemption. After each task: celebration animation + Galo news card (upcoming matches, recent headlines)
 - **Parent view** — approve or reject task completions and reward redemptions
 - **Manage view** — add/edit tasks and rewards; one-tap add for AI-suggested Galo rewards (stadium tickets, TV game nights, static prizes)
-- **PIN guard** — triple-tap the Galo badge to switch from child → parent; PIN entry to switch back
+- **Parent access** — on a parent-paired device, open the family area and enter the parent PIN to review tasks or change the routine
 - **Real-time sync** — SSE-based invalidation; all connected devices update instantly on any write
 - **PWA** — installable, fullscreen standalone on mobile
 

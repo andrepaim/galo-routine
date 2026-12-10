@@ -18,6 +18,14 @@ beforeAll(() => {
 });
 
 describe('Periods API', () => {
+  it('computes the same reward target for new and imported threshold units', () => {
+    const { rowToPeriod } = require('../src/services/rows');
+    const goal = thresholds => rowToPeriod({ star_budget: 12, thresholds: JSON.stringify(thresholds) }).rewardTarget;
+    expect(goal({ rewardPercent: 0.8 })).toBe(10);
+    expect(goal({ unit: 'percent', rewardPercent: 80 })).toBe(10);
+    expect(goal({ unit: 'percent', rewardPercent: 0 })).toBe(0);
+  });
+
   it('creates and reuses the household calendar period on concurrent reads', async () => {
     const cookie = authCookie();
     const [first, second] = await Promise.all([

@@ -126,6 +126,10 @@ export interface PeriodThresholds {
 
 // ── Task Completions ─────────────────────────────────────────────
 
+export type CompletionProof =
+  | { kind: 'note'; note: string }
+  | { kind: 'photo'; jpeg: string };
+
 export interface TaskCompletion {
   id?: string;
   taskId: string;
@@ -139,7 +143,7 @@ export interface TaskCompletion {
   reviewedAt?: string; // ISO 8601 string
   rejectionReason?: string;
   // Proof (Feature 11)
-  proofPhotoUrl?: string;
+  hasProofPhoto?: boolean;
   proofNote?: string;
   // Bonus tracking (Feature 10)
   onTimeBonus?: boolean;

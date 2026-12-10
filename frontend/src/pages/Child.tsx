@@ -10,9 +10,11 @@ import { getGaloNewsState, addShownNewsId } from '../lib/api/db';
 import { GaloCelebration } from '../components/galo/GaloCelebration';
 import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import { CanguruBonusModal } from '../components/canguru/CanguruBonusModal';
-import type { TodayTask, GaloNewsItem } from '../lib/types';
+import type { CompletionProof, TodayTask, GaloNewsItem } from '../lib/types';
 import type { Reward } from '../lib/types';
 import { familyDate } from '../lib/utils/time';
+import { makePhotoProof, MAX_PROOF_NOTE_LENGTH } from '../lib/utils/completionProof';
+import { ApiError } from '../lib/api/client';
 import { GaloBadge } from '../components/galo/GaloBadge';
 
 export default function Child() {
@@ -33,6 +35,10 @@ export default function Child() {
   const [taskBusy, setTaskBusy] = useState(false);
   const [redeeming, setRedeeming] = useState(false);
   const [confirmTask, setConfirmTask] = useState<TodayTask | null>(null);
+  const [proofKind, setProofKind] = useState<CompletionProof['kind']>('note');
+  const [proofNote, setProofNote] = useState('');
+  const [proofPhoto, setProofPhoto] = useState<File | null>(null);
+  const [proofError, setProofError] = useState('');
   const [tasksOpen, setTasksOpen] = useState(true);
   const [rewardsOpen, setRewardsOpen] = useState(false);
   const [rewardsShowAll, setRewardsShowAll] = useState(false);
@@ -48,6 +54,10 @@ export default function Child() {
     : String(n);
 
   const handleCompleteTask = (task: TodayTask) => {
+    setProofKind('note');
+    setProofNote('');
+    setProofPhoto(null);
+    setProofError('');
     setConfirmTask(task);
   };
 
@@ -55,16 +65,46 @@ export default function Child() {
     if (!familyId || !activePeriod?.id || !confirmTask || taskBusy) return;
     setTaskBusy(true);
     setActionError('');
-    navigator.vibrate?.(50);
-    const taskName = confirmTask.name;
-    const stars = confirmTask.starValue || 1;
+    setProofError('');
+    const needsProof = confirmTask.requiresProof;
+    let proof: CompletionProof | undefined;
     try {
-      await markTaskDone(familyId, activePeriod.id, confirmTask, familyDate(new Date(), family?.timeZone));
-      setCelebrationTask({ name: taskName, stars });
-    } catch {
-      setActionError('Não foi possível enviar a tarefa. Tente novamente.');
-    } finally {
+      if (needsProof) {
+        if (proofKind === 'photo') {
+          if (!proofPhoto) throw new Error('Escolha uma foto para enviar.');
+          proof = await makePhotoProof(proofPhoto);
+        } else {
+          const note = proofNote.trim();
+          if (!note) throw new Error('Escreva uma nota para enviar.');
+          proof = { kind: 'note', note };
+        }
+      }
+    } catch (error) {
+      setProofError(error instanceof Error ? error.message : 'Confira o comprovante.');
+      setTaskBusy(false);
+      return;
+    }
+
+    try {
+      await markTaskDone(familyId, activePeriod.id, confirmTask, familyDate(new Date(), family?.timeZone), proof);
+      navigator.vibrate?.(50);
+      setCelebrationTask({ name: confirmTask.name, stars: confirmTask.starValue || 1 });
       setConfirmTask(null);
+      setProofPhoto(null);
+      setProofNote('');
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'PROOF_REQUIRED') {
+        setConfirmTask({ ...confirmTask, requiresProof: true });
+        setProofError('Esta tarefa precisa de um comprovante.');
+      } else if (needsProof) {
+        setProofError(error instanceof ApiError && error.status === 404 && !error.code
+          ? 'Atualize o servidor da família para enviar comprovantes.'
+          : 'Não foi possível enviar o comprovante. Confira e tente novamente.');
+      } else {
+        setConfirmTask(null);
+        setActionError('Não foi possível enviar a tarefa. Tente novamente.');
+      }
+    } finally {
       setTaskBusy(false);
     }
   };
@@ -371,14 +411,41 @@ export default function Child() {
       {/* Confirmation Modal */}
       {confirmTask && (
         <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-6">
-          <div className="bg-card-bg rounded-2xl p-7 w-full max-w-xs flex flex-col items-center shadow-2xl animate-fade-in-up">
+          <div role="dialog" aria-modal="true" aria-labelledby="completion-title"
+            className={`bg-card-bg rounded-2xl p-7 w-full max-h-full overflow-y-auto flex flex-col items-center shadow-2xl animate-fade-in-up ${confirmTask.requiresProof ? 'max-w-sm' : 'max-w-xs'}`}>
             <GaloBadge size={64} invert className="mb-2" />
-            <h3 className="text-xl font-extrabold text-text-primary mb-3">Completar tarefa?</h3>
+            <h3 id="completion-title" className="text-xl font-extrabold text-text-primary mb-3">Completar tarefa?</h3>
             <p className="text-lg font-semibold text-star-gold mb-1 text-center">{confirmTask.name}</p>
             <p className="text-sm text-text-secondary mb-6">+{confirmTask.starValue || 0} estrelas</p>
+            {confirmTask.requiresProof && (
+              <fieldset className="w-full mb-4 text-left" disabled={taskBusy}>
+                <legend className="mb-2 text-sm font-semibold text-text-primary">Comprovante</legend>
+                <div className="flex gap-4 mb-3 text-sm text-text-secondary">
+                  <label><input type="radio" name="proof-kind" checked={proofKind === 'note'} onChange={() => setProofKind('note')} /> Nota</label>
+                  <label><input type="radio" name="proof-kind" checked={proofKind === 'photo'} onChange={() => setProofKind('photo')} /> Foto</label>
+                </div>
+                {proofKind === 'note' ? (
+                  <label className="block text-sm text-text-secondary">
+                    Nota sobre a tarefa
+                    <textarea value={proofNote} onChange={(event) => setProofNote(event.target.value)}
+                      className="block w-full mt-1 p-2 rounded border border-card-border bg-galo-black text-text-primary"
+                      rows={3} maxLength={MAX_PROOF_NOTE_LENGTH} />
+                  </label>
+                ) : (
+                  <label className="block text-sm text-text-secondary">
+                    Escolher foto
+                    <input type="file" accept="image/*" onChange={(event) => setProofPhoto(event.target.files?.[0] ?? null)}
+                      className="block w-full mt-1 text-sm text-text-primary" />
+                    {proofPhoto && <span className="block mt-1 break-words">{proofPhoto.name}</span>}
+                  </label>
+                )}
+                {proofError && <p role="alert" className="mt-2 text-sm text-accent-red">{proofError}</p>}
+              </fieldset>
+            )}
             <div className="flex gap-3 w-full">
               <button
-                onClick={() => setConfirmTask(null)}
+                disabled={taskBusy}
+                onClick={() => { setConfirmTask(null); setProofPhoto(null); setProofNote(''); }}
                 className="flex-1 py-3 rounded-xl bg-[#333] text-[#999] font-bold hover:bg-[#444] active:scale-95 transition-all"
               >
                 Não

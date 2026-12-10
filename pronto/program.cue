@@ -23,15 +23,23 @@ _pages: {
 }
 
 _paths: {
-	today: complete:       {states: ["available", "pending"], accepts: ["accept-today"]}
-	celebration: announce: {states: ["submitted", "submitted"], accepts: ["accept-celebration"]}
-	news: read:            {states: ["cached", "cached"], accepts: ["accept-news"]}
-	pin: refuse:           {states: ["locked", "invalid"], accepts: ["accept-pin"]}
-	review: approveLast:   {states: ["pending", "empty"], accepts: ["accept-review"]}
-	manage: chooseRewards: {states: ["tasks", "rewards"], accepts: ["accept-manage"]}
-	rewards: request:      {states: ["available", "available"], accepts: ["accept-rewards"]}
-	periods: close:        {states: ["active", "closed"], accepts: ["accept-periods"]}
-	pair: invalidCode:     {states: ["unpaired", "error"], accepts: ["accept-pair"]}
+	today: complete:          {states: ["available", "pending"], accepts: ["accept-today"]}
+	today: completeWithProof: {states: ["available", "pending"], accepts: ["accept-proof-submit"]}
+	celebration: announce:    {states: ["submitted", "submitted"], accepts: ["accept-celebration"]}
+	news: read:               {states: ["cached", "cached"], accepts: ["accept-news"]}
+	news: reread:             {states: ["cached", "cached"], accepts: ["accept-news-reread"]}
+	pin: refuse:              {states: ["locked", "invalid"], accepts: ["accept-pin"]}
+	review: approveLast:      {states: ["pending", "empty"], accepts: ["accept-review"]}
+	review: inspectProof:     {states: ["pending", "pending"], accepts: ["accept-proof-review"]}
+	review: editFamily:       {states: ["empty", "empty"], accepts: ["accept-family-settings"]}
+	manage: chooseRewards:    {states: ["tasks", "rewards"], accepts: ["accept-manage"]}
+	manage: buildCatalogue:   {states: ["rewards", "rewards"], accepts: ["accept-catalogue"]}
+	rewards: request:         {states: ["available", "available"], accepts: ["accept-rewards"]}
+	rewards: readLedger:      {states: ["available", "available"], accepts: ["accept-ledger"]}
+	periods: close:           {states: ["active", "closed"], accepts: ["accept-periods"]}
+	periods: checkTarget:     {states: ["active", "active"], accepts: ["accept-goal"]}
+	periods: readOutcome:     {states: ["closed", "closed"], accepts: ["accept-goal"]}
+	pair: invalidCode:        {states: ["unpaired", "error"], accepts: ["accept-pair"]}
 }
 
 _emptyNews: {
@@ -101,7 +109,7 @@ code: pronto.#App & {
 		description: "Tarefas, estrelas e notícias do Galo para a família."
 		targets:     ["pages"]
 		i18n:        {default: "pt-BR", locales: "pt-BR": path: "pt-br", catalogues: "messages/pt-BR.json": {}}
-		ir:          {source: "ir.html", sha256: "1faf1ed1c17797dee8562849deb0749caf04122907ff824e08e2df867ded5a17"}
+		ir:          {source: "ir.html", sha256: "8118ca9af73e03fee58cbf66eed481b9d6499289e9058c10a01f504e65ee97c3"}
 	}
 }
 

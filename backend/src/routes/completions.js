@@ -8,6 +8,7 @@ const { requireParent } = require('../middleware/auth');
 const { taskCommand, reviewCompletion } = require('../services/commands');
 const { rowToCompletion } = require('../services/rows');
 const { fail } = require('../services/errors');
+const { completionProof } = require('../services/completion-proof');
 
 router.get('/', (req, res) => {
   const rows = db.prepare(
@@ -16,11 +17,16 @@ router.get('/', (req, res) => {
   res.json(rows.map(rowToCompletion));
 });
 
-router.post('/', (req, res) => {
-  const taskId = req.body.taskId ?? req.body.task_id;
-  if (typeof taskId !== 'string' || !taskId) fail(400, 'INVALID_TASK', 'A task ID is required.');
-  const result = taskCommand(req.user.familyId, taskId, 'complete', req.body.commandId ?? randomUUID());
-  res.status(201).json(result.completion);
+router.post('/', async (req, res, next) => {
+  try {
+    const taskId = req.body.taskId ?? req.body.task_id;
+    if (typeof taskId !== 'string' || !taskId) fail(400, 'INVALID_TASK', 'A task ID is required.');
+    const proof = await completionProof(req.body.proof);
+    const result = taskCommand(req.user.familyId, taskId, 'complete', req.body.commandId ?? randomUUID(), null, null, proof);
+    res.status(201).json(result.completion);
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.put('/:completionId', requireParent, (req, res) => {

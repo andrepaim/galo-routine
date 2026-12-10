@@ -25,6 +25,7 @@ internal data class SavedChildScreen(
             val showsStory = screen == "news" || screen == "celebration"
             val selected = headline?.takeIf { showsStory }?.let { article ->
                 JSONObject().apply {
+                    if (article.optBoolean("revisited")) put("revisited", true)
                     for ((field, limit) in headlineFields) {
                         article.text(field)?.let { put(field, it.take(limit)) }
                     }
@@ -34,7 +35,7 @@ internal data class SavedChildScreen(
                 jsonObject(
                     "name" to it.optString("name").take(500), "starValue" to it.optInt("starValue"),
                     "sentToday" to it.optInt("sentToday"), "totalToday" to it.optInt("totalToday"),
-                    "replay" to it.optBoolean("replay")
+                    "replay" to it.optBoolean("replay"), "proofRecorded" to it.optBoolean("proofRecorded")
                 )
             }
             return jsonObject(

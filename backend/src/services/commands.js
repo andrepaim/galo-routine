@@ -55,9 +55,10 @@ function onceAlreadyDone(familyId, taskId, periodId) {
   `).get(familyId, taskId, periodId));
 }
 
-function taskCommand(familyId, taskId, action, commandId, requestedDay, expectedCompletionId) {
+function taskCommand(familyId, taskId, action, commandId, requestedDay, expectedCompletionId, proof) {
   const operation = [action, taskId, requestedDay ?? null];
   if (expectedCompletionId != null) operation.push(expectedCompletionId);
+  if (proof) operation.push([proof.kind, proof.hash]);
   return runCommand(familyId, commandId, operation, () => {
     const family = forFamily(familyId);
     const now = new Date();
@@ -94,12 +95,20 @@ function taskCommand(familyId, taskId, action, commandId, requestedDay, expected
       fail(409, 'TASK_ALREADY_COMPLETED', 'This task is already completed for this period.');
     }
 
+    if (task.requires_proof === 1 && !proof) {
+      fail(400, 'PROOF_REQUIRED', 'Add a photo or a note to submit this task.');
+    }
+
     // The web has historically stored this flag without adding bonus stars to approvals.
     const onTime = Boolean(day === today && task.start_time && task.end_time && time <= task.end_time);
     const completion = db.prepare(`
       INSERT INTO completions (id, family_id, period_id, task_id, task_name, task_star_value, date, local_date, completed_at, on_time_bonus)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
     `).get(randomUUID(), familyId, period.id, task.id, task.name, task.star_value, day, day, now.toISOString(), Number(onTime));
+    if (proof) {
+      db.prepare('INSERT INTO completion_proofs (completion_id, note, photo) VALUES (?, ?, ?)')
+        .run(completion.id, proof.note ?? null, proof.photo ?? null);
+    }
     refreshPeriod(period);
     return { response: { completion: rowToCompletion(completion) }, changed: ['completions', 'periods'] };
   });
