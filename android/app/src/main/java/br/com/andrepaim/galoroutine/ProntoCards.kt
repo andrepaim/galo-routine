@@ -19,9 +19,11 @@ internal class ProntoCards(private val activity: MainActivity) {
         ))
     }
 
-    fun present(screen: String, values: Map<String, String>, navigate: (String) -> Unit): View {
+    fun present(
+        screen: String, values: Map<String, String>, invisibleIds: Set<String> = emptySet(), navigate: (String) -> Unit
+    ): View {
         val card = JSONObject(projected.getJSONObject(screen).toString())
-        bindCardText(card, values)
+        bindCardText(card, values, invisibleIds)
         val payload = card.toString()
         check(host.render(payload) { action ->
             val uri = Uri.parse(action)
@@ -43,7 +45,8 @@ private class SystemTypeface(family: String) : DivTypefaceProvider {
     override fun getBold(): Typeface = Typeface.create(base, Typeface.BOLD)
 }
 
-internal fun bindCardText(root: JSONObject, values: Map<String, String>) {
+internal fun bindCardText(root: JSONObject, values: Map<String, String>, invisibleIds: Set<String> = emptySet()) {
+    if (root.text("id") in invisibleIds) root.put("visibility", "invisible")
     val text = root.text("text")
     if (text != null && text.startsWith('{') && text.endsWith('}')) {
         val key = text.substring(1, text.length - 1)
@@ -53,7 +56,7 @@ internal fun bindCardText(root: JSONObject, values: Map<String, String>) {
         }
     }
     root.keys().forEach { key ->
-        root.optJSONObject(key)?.let { bindCardText(it, values) }
-        root.optJSONArray(key)?.objects()?.forEach { bindCardText(it, values) }
+        root.optJSONObject(key)?.let { bindCardText(it, values, invisibleIds) }
+        root.optJSONArray(key)?.objects()?.forEach { bindCardText(it, values, invisibleIds) }
     }
 }

@@ -648,29 +648,38 @@ class MainActivity : AppCompatActivity() {
             sent == total -> getString(R.string.club_day_sent, sent, total)
             else -> getString(R.string.club_tasks_sent, sent, total)
         }
+        val playback = goalPlayback
+        val hidden = if (playback?.beforeImpact() == true) GOAL_REVEAL_IDS else emptySet()
         val card = cards.present("celebration", mapOf(
             "winProgress" to progress,
             "taskName" to task?.optString("name").orEmpty(),
             "taskStars" to "${task?.optInt("starValue") ?: 0} ★"
-        )) { target ->
+        ), invisibleIds = hidden) { target ->
             if (target == program.next(screen, "advance")) navigate("advance")
         }
-        val playback = goalPlayback
         goalCard = card
-        card.animate().cancel()
-        card.translationY = 0f
-        card.alpha = if (playback?.beforeImpact() == true) 0.72f else 1f
 
-        views.showGoal(playback) {
+        views.showGoal(playback) { timely ->
             if (visiblyActive && screen == "celebration" && goalPlayback === playback) {
-                confirmGoal()
-                card.translationY = 5f * resources.displayMetrics.density
-                card.animate().alpha(1f).translationY(0f).setDuration(230)
-                    .setInterpolator(DecelerateInterpolator()).start()
+                if (timely) confirmGoal() else goalHapticPending = false
+                revealGoal(card, animate = timely)
             }
         }
         views.showProntoCard(card)
         if (entering && playback == null) confirmGoal()
+    }
+
+    private fun revealGoal(card: View, animate: Boolean) {
+        GOAL_REVEAL_IDS.forEach { tag ->
+            val view = card.findViewWithTag<View>(tag) ?: return@forEach
+            view.animate().cancel()
+            val showWithMotion = animate && view.visibility != View.VISIBLE
+            view.alpha = if (showWithMotion) 0f else 1f
+            view.visibility = View.VISIBLE
+            if (showWithMotion) {
+                view.animate().alpha(1f).setDuration(145).setInterpolator(DecelerateInterpolator()).start()
+            }
+        }
     }
 
     private fun confirmGoal() {
@@ -683,11 +692,7 @@ class MainActivity : AppCompatActivity() {
         goalPlayback?.stop()
         goalPlayback = null
         goalHapticPending = false
-        goalCard?.let { card ->
-            card.animate().cancel()
-            card.alpha = 1f
-            card.translationY = 0f
-        }
+        goalCard?.let { revealGoal(it, animate = false) }
         goalCard = null
     }
 
@@ -845,6 +850,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 private const val CHILD_SCREEN_STATE = "child-screen"
+private val GOAL_REVEAL_IDS = setOf("victory-titlebar", "task-stars")
 
 private data class ManageData(
     val tasks: List<JSONObject>,

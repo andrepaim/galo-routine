@@ -111,7 +111,7 @@ internal class RoutineViews(private val context: MainActivity) {
         navigation.removeAllViews()
         navigation.visibility = View.GONE
         page.removeAllViews()
-        page.gravity = if (screen == "celebration") Gravity.CENTER_VERTICAL else Gravity.TOP
+        page.gravity = Gravity.TOP
         val underFloodlights = screen == "celebration" || screen == "news"
         root.setBackgroundColor(if (underFloodlights) night else ink)
         scroll.setBackgroundColor(when {
@@ -484,10 +484,16 @@ internal class RoutineViews(private val context: MainActivity) {
         })
     }
 
-    fun showGoal(playback: GoalPlayback?, onImpact: () -> Unit) {
-        val landscape = context.resources.configuration.screenHeightDp < 460
-        page.addView(GoalScene(context, playback, onImpact = onImpact),
-            LinearLayout.LayoutParams(-1, dp(if (landscape) 140 else 194)))
+    fun showGoal(playback: GoalPlayback?, onImpact: (Boolean) -> Unit) {
+        val height = context.resources.configuration.run {
+            when {
+                screenHeightDp < 460 -> 140
+                fontScale > 1.3f -> 184
+                screenHeightDp < 720 -> 240
+                else -> 286
+            }
+        }
+        page.addView(GoalScene(context, playback, onImpact = onImpact), LinearLayout.LayoutParams(-1, dp(height)))
     }
 
     fun showProntoCard(card: View) {

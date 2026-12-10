@@ -15,7 +15,7 @@ class GoalPreviewActivity : Activity() {
         val frame = intent.getLongExtra("frame_ms", -1L).takeIf { it >= 0 }
         val playback = if (frame == null) GoalPlayback() else null
         val stage = GoalScene(this, playback, fixedFrame = frame)
-        val height = (194 * resources.displayMetrics.density).roundToInt()
+        val height = (286 * resources.displayMetrics.density).roundToInt()
         val night = getColor(R.color.club_night_ink)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowCompat.getInsetsController(window, window.decorView).apply {
