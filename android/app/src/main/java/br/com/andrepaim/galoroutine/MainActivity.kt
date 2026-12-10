@@ -721,7 +721,7 @@ class MainActivity : AppCompatActivity() {
         val title = item.optString("title")
         val description = (item.text("summary") ?: item.text("body")).orEmpty()
         val summary = if (isMatch) listOfNotNull(item.text("time"), item.text("competition")).joinToString(" · ")
-            else description.takeUnless { normalizedHeadline(it) == normalizedHeadline(title) }.orEmpty()
+            else headlineExcerpt(title, description)
         views.showProntoCard(cards.present("news", mapOf(
             "headline" to title,
             "byline" to byline.joinToString(" · "),
@@ -859,6 +859,12 @@ private data class ManageData(
 )
 
 private data class PeriodData(val periods: List<JSONObject>, val settings: JSONObject?, val zone: ZoneId)
+
+internal fun headlineExcerpt(title: String, description: String): String {
+    val footer = "O post $title apareceu primeiro em Clube Atlético Mineiro."
+    val excerpt = if (title.isNotBlank()) description.trimEnd().removeSuffix(footer).trimEnd() else description
+    return excerpt.takeUnless { normalizedHeadline(it) == normalizedHeadline(title) }.orEmpty()
+}
 
 private fun normalizedHeadline(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)

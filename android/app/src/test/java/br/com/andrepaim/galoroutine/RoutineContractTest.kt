@@ -25,6 +25,17 @@ class RoutineContractTest {
     }
 
     @Test
+    fun publisherFooterIsRemovedOnlyWhenItRepeatsThisStory() {
+        val title = "Paulo Bracks deixa o comando do futebol do Atlético"
+        val excerpt = "Executivo se despede do Clube após dois anos"
+        val footer = "O post $title apareceu primeiro em Clube Atlético Mineiro."
+        assertEquals(excerpt, headlineExcerpt(title, "$excerpt $footer"))
+        assertEquals("", headlineExcerpt(title, footer))
+        assertEquals("", headlineExcerpt(title, "$title!"))
+        assertEquals(footer, headlineExcerpt("Outra manchete", footer))
+    }
+
+    @Test
     fun queuedCommandsPreserveTheBalanceAndIgnoreOtherDates() {
         val snapshot = jsonObject("date" to "2026-12-10", "starBalance" to 3,
             "tasks" to JSONArray(listOf(
