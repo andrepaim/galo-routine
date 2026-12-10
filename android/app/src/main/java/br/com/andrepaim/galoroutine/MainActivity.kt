@@ -27,6 +27,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.text.Normalizer
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.Executors
@@ -49,6 +50,7 @@ class MainActivity : AppCompatActivity() {
     private var headline: JSONObject? = null
     private var headlineLoading = false
     private var visiblyActive = false
+    private var foregroundGeneration = 0
     private var initialized = false
     private var busy = false
     private var refreshing = false
@@ -83,6 +85,7 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setContentView(views.root)
+        if (android.os.Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (!initialized || (screen == "pair" && device == null) || !navigate("back")) finish()
@@ -109,15 +112,19 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStart() {
         super.onStart()
+        foregroundGeneration += 1
         visiblyActive = true
         if (initialized) {
             refresh()
             startLiveConnection()
+            if (screen == "celebration") startCelebration()
+            if (screen == "news") markHeadlineSeen()
         }
     }
 
     override fun onStop() {
         visiblyActive = false
+        celebration?.cancel()
         liveConnection?.cancel()
         offlineRetry?.cancel()
         midnight?.cancel()
@@ -146,13 +153,7 @@ class MainActivity : AppCompatActivity() {
         if (target == "news" && previous != "celebration") headlineLoading = true
         render()
         when (target) {
-            "celebration" -> {
-                celebration?.cancel()
-                celebration = activities.launch {
-                    delay(program.celebrationDelayMs)
-                    if (screen == "celebration") navigate("advance")
-                }
-            }
+            "celebration" -> startCelebration()
             "news" -> {
                 if (previous == "celebration") markHeadlineSeen()
                 else pickHeadline()
@@ -160,6 +161,15 @@ class MainActivity : AppCompatActivity() {
             else -> if (reload) refresh()
         }
         return true
+    }
+
+    private fun startCelebration() {
+        if (!visiblyActive) return
+        celebration?.cancel()
+        celebration = activities.launch {
+            delay(program.celebrationDelayMs)
+            if (visiblyActive && screen == "celebration") navigate("advance")
+        }
     }
 
     private fun applyToday(result: TodayResult) {
@@ -250,14 +260,15 @@ class MainActivity : AppCompatActivity() {
                 else -> repository.refreshToday(session)
             }
         }, onError = {
-            if (device === session) {
-                if (it is ApiError && it.code in setOf("UNAUTHORIZED", "PARENT_LOCKED")) showError(it)
-                else if (!quiet && activeScreen == screen) showError(it)
+            if (device === session && visiblyActive) {
+                val stillCurrent = activeScreen == screen && grant == parentToken
+                if (it is ApiError && it.code == "UNAUTHORIZED") showError(it)
+                else if (stillCurrent && (!quiet || (it is ApiError && it.code == "PARENT_LOCKED"))) showError(it)
             }
             finishRefresh()
         }) { data ->
             try {
-                if (device !== session) return@runIo
+                if (device !== session || !visiblyActive) return@runIo
                 if (data is TodayResult) {
                     val changed = today?.toString() != data.data?.toString() ||
                         offline != data.offline || data.message != null
@@ -333,6 +344,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun unlock(pin: String) {
         val session = device ?: return
+        val generation = foregroundGeneration
         if (pin.length !in 4..6) {
             banner = "Digite o PIN da família."
             views.message(banner, false)
@@ -341,7 +353,7 @@ class MainActivity : AppCompatActivity() {
         perform({
             GaloApi(session.origin).objectAt("/parent/unlock", session.token, method = "POST", body = jsonObject("pin" to pin))
         }) { grant ->
-            if (visiblyActive && screen == "pin") {
+            if (visiblyActive && foregroundGeneration == generation && device === session && screen == "pin") {
                 parentToken = grant.getString("token")
                 grantExpiry?.cancel()
                 grantExpiry = activities.launch {
@@ -403,6 +415,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun markHeadlineSeen() {
+        if (!visiblyActive) return
         val item = headline ?: return
         val session = device ?: return
         runIo({ repository.markSeen(item, session) }, onError = {
@@ -493,6 +506,8 @@ class MainActivity : AppCompatActivity() {
         if (parentToken != null && session != null) revokeParent(session)
         parentToken = null
         grantExpiry?.cancel()
+        activeDialog?.dismiss()
+        activeDialog = null
         clearParentData()
     }
 
@@ -517,8 +532,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (error is ApiError && error.code == "PARENT_LOCKED") {
+            val needsPin = visiblyActive && parentToken != null
             lockParent()
             navigate("go_to_today", reload = false)
+            if (!needsPin) return
             navigate("parent")
         }
         banner = when ((error as? ApiError)?.code) {
@@ -540,8 +557,7 @@ class MainActivity : AppCompatActivity() {
         liveConnection?.cancel()
         offlineRetry?.cancel()
         midnight?.cancel()
-        parentToken = null
-        grantExpiry?.cancel()
+        lockParent()
         today = null
         rewards = null
         headline = null
@@ -608,10 +624,12 @@ class MainActivity : AppCompatActivity() {
             if (isMatch) "Próximo jogo" else null, item.text("source"), formatted,
             "Salva no aparelho".takeIf { offline && headline != null }
         ).filter(String::isNotBlank)
+        val title = item.optString("title")
+        val description = (item.text("summary") ?: item.text("body")).orEmpty()
         val summary = if (isMatch) listOfNotNull(item.text("time"), item.text("competition")).joinToString(" · ")
-            else (item.text("summary") ?: item.text("body")).orEmpty()
+            else description.takeUnless { normalizedHeadline(it) == normalizedHeadline(title) }.orEmpty()
         views.showProntoCard(cards.present("news", mapOf(
-            "headline" to item.optString("title"),
+            "headline" to title,
             "byline" to byline.joinToString(" · "),
             "summary" to summary
         )) { target ->
@@ -624,12 +642,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun <T> perform(task: () -> T, success: (T) -> Unit) {
         if (busy) return
+        val activeScreen = screen
+        val session = device
+        val grant = parentToken
+        val generation = foregroundGeneration
         busy = true
         views.progress(true)
         runIo(task, onError = {
             busy = false
             views.progress(false)
-            showError(it)
+            if (device === session && visiblyActive && foregroundGeneration == generation &&
+                activeScreen == screen && grant == parentToken) showError(it)
             flushRequestedRefresh()
         }) {
             busy = false
@@ -701,3 +724,8 @@ private data class ManageData(
 )
 
 private data class PeriodData(val periods: List<JSONObject>, val settings: JSONObject?)
+
+private fun normalizedHeadline(value: String): String =
+    Normalizer.normalize(value, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()

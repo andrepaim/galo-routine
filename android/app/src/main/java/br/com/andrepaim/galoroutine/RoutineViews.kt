@@ -66,21 +66,23 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         screen = current
         page.removeAllViews()
         page.setPadding(dp(20), dp(18), dp(20), dp(28))
-        val brand = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        val badge = ImageView(context).apply {
-            setImageResource(R.drawable.atletico_badge)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            this.background = shape(this@RoutineViews.textColor, this@RoutineViews.textColor, 8)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        if (includeTitle) {
+            val brand = row().apply { gravity = Gravity.CENTER_VERTICAL }
+            val badge = ImageView(context).apply {
+                setImageResource(R.drawable.atletico_badge)
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                this.background = shape(this@RoutineViews.textColor, this@RoutineViews.textColor, 8)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            brand.addView(badge, LinearLayout.LayoutParams(dp(37), dp(37)).apply { marginEnd = dp(9) })
+            brand.addView(label("Rotina do Atleticano", 14, muted, bold = true))
+            page.addView(brand)
+            page.addView(heading(title, 36).apply {
+                id = R.id.screen_title
+                setPadding(0, dp(12), 0, dp(14))
+            })
         }
-        brand.addView(badge, LinearLayout.LayoutParams(dp(37), dp(37)).apply { marginEnd = dp(9) })
-        brand.addView(label("Rotina do Atleticano", 14, muted, bold = true))
-        page.addView(brand)
-        if (includeTitle) page.addView(heading(title, 36).apply {
-            id = R.id.screen_title
-            setPadding(0, dp(12), 0, dp(14))
-        })
         message = label("", 15, warning).apply {
             setPadding(0, 0, 0, dp(12))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -117,6 +119,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         val code = input("Código de pareamento", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS).apply {
             filters = arrayOf(InputFilter.LengthFilter(24))
             id = R.id.pair_code
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             isSaveEnabled = false
         }
         addInputWithLabel("Endereço do servidor", server)
@@ -147,6 +150,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         val pin = input("PIN da família", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
             .apply {
                 id = R.id.parent_pin
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
                 isSaveEnabled = false
                 filters = arrayOf(InputFilter.LengthFilter(6))
             }
