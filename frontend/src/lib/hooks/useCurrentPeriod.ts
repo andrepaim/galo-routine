@@ -1,24 +1,22 @@
 import { useEffect } from 'react';
-import { useAuthStore, usePeriodStore, useTaskStore } from '../stores';
+import { useAuthStore, usePeriodStore } from '../stores';
 
 export function useCurrentPeriod() {
-  const familyId = useAuthStore((s) => s.familyId);
-  const family = useAuthStore((s) => s.family);
-  const tasks = useTaskStore((s) => s.tasks);
-  const activePeriod = usePeriodStore((s) => s.activePeriod);
-  const isLoading = usePeriodStore((s) => s.isLoading);
-  const ensureActivePeriod = usePeriodStore((s) => s.ensureActivePeriod);
-
-  const periodType = family?.settings?.periodType;
-  const periodStartDay = family?.settings?.periodStartDay;
-  const rewardThreshold = family?.settings?.rewardThresholdPercent;
-
+  const familyId = useAuthStore((store) => store.familyId);
+  const activePeriod = usePeriodStore((store) => store.activePeriod);
+  const isLoading = usePeriodStore((store) => store.isLoading);
+  const ensureActivePeriod = usePeriodStore((store) => store.ensureActivePeriod);
+  // Refresh on return to the tab and across a household midnight.
   useEffect(() => {
-    if (!familyId || !family?.settings || tasks.length === 0) return;
-    ensureActivePeriod(familyId, family.settings, tasks).catch((err) => {
-      console.error('Failed to ensure active period:', err);
-    });
-  }, [familyId, periodType, periodStartDay, rewardThreshold, tasks.length]);
+    if (!familyId || familyId === 'dev-family-123') return;
+    const refresh = () => { void ensureActivePeriod(familyId).catch(console.error); };
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [familyId, ensureActivePeriod]);
 
   return { activePeriod, isLoading };
 }

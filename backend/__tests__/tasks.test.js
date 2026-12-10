@@ -119,9 +119,9 @@ describe('Tasks API', () => {
     const res = await request(app)
       .put(`/api/tasks/${createdTaskId}`)
       .set('Cookie', authCookie())
-      .send({ recurrence: { type: 'weekly', days: [1, 3, 5] } });
+      .send({ recurrence: { type: 'specific_days', days: [1, 3, 5] } });
     expect(res.status).toBe(200);
-    expect(res.body.recurrence).toEqual({ type: 'weekly', days: [1, 3, 5] });
+    expect(res.body.recurrence).toEqual({ type: 'specific_days', days: [1, 3, 5] });
   });
 
   it('DELETE /api/tasks/:id removes the task', async () => {

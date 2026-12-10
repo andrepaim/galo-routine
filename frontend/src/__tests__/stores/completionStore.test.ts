@@ -4,16 +4,11 @@ vi.mock('../../lib/api/db');
 
 import { useCompletionStore } from '../../lib/stores/completionStore';
 import {
-  createCompletion,
-  updateCompletion,
+  completeTask,
+  reviewTask,
   subscribeCompletions,
-  incrementFamilyField,
 } from '../../lib/api/db';
 import type { Task, TaskCompletion } from '../../lib/types';
-
-const mockedCreateCompletion = vi.mocked(createCompletion);
-const mockedUpdateCompletion = vi.mocked(updateCompletion);
-const mockedIncrementFamilyField = vi.mocked(incrementFamilyField);
 
 const FAMILY_ID = 'test-family';
 const PERIOD_ID = 'period-1';
@@ -37,89 +32,20 @@ beforeEach(() => {
 });
 
 describe('completionStore', () => {
-  describe('markTaskDone', () => {
-    it('creates a pending completion', async () => {
-      const task: Task = {
-        id: 'task-1',
-        name: 'Brush teeth',
-        description: '',
-        starValue: 2,
-        isActive: true,
-        recurrence: { type: 'daily' },
-      };
-      await useCompletionStore.getState().markTaskDone(FAMILY_ID, PERIOD_ID, task);
-      expect(mockedCreateCompletion).toHaveBeenCalledWith(
-        FAMILY_ID,
-        PERIOD_ID,
-        expect.objectContaining({
-          taskId: 'task-1',
-          taskName: 'Brush teeth',
-          taskStarValue: 2,
-          status: 'pending',
-        }),
-        expect.any(String),
-      );
-    });
-
-    it('generates a deterministic completion ID with taskId and date', async () => {
-      const task: Task = {
-        id: 'task-1',
-        name: 'Test',
-        description: '',
-        starValue: 1,
-        isActive: true,
-        recurrence: { type: 'daily' },
-      };
-      await useCompletionStore.getState().markTaskDone(FAMILY_ID, PERIOD_ID, task);
-      const completionId = mockedCreateCompletion.mock.calls[0][3];
-      expect(completionId).toContain('task-1_');
-    });
-
-    it('detects on-time bonus when task has startTime+endTime and completed before endTime', async () => {
-      const task: Task = {
-        id: 'task-1',
-        name: 'Morning brush',
-        description: '',
-        starValue: 2,
-        isActive: true,
-        recurrence: { type: 'daily' },
-        startTime: '00:00',
-        endTime: '23:59', // far future to ensure on-time
-      };
-      await useCompletionStore.getState().markTaskDone(FAMILY_ID, PERIOD_ID, task);
-      const completion = mockedCreateCompletion.mock.calls[0][2];
-      expect(completion.onTimeBonus).toBe(true);
-    });
+  it('reports a task ID and the household date for completion', async () => {
+    const task: Task = {
+      id: 'task-1', name: 'Brush teeth', description: '', starValue: 2,
+      isActive: true, recurrence: { type: 'daily' },
+    };
+    await useCompletionStore.getState().markTaskDone(FAMILY_ID, PERIOD_ID, task, '2026-01-06');
+    expect(vi.mocked(completeTask)).toHaveBeenCalledWith('task-1', '2026-01-06');
   });
 
-  describe('approveCompletion', () => {
-    it('updates status (backend handles star crediting)', async () => {
-      useCompletionStore.setState({
-        completions: [makeCompletion({ id: 'comp-1', taskStarValue: 3 })],
-      });
-      await useCompletionStore.getState().approveCompletion(FAMILY_ID, PERIOD_ID, 'comp-1');
-      expect(mockedUpdateCompletion).toHaveBeenCalledWith(FAMILY_ID, PERIOD_ID, 'comp-1', expect.objectContaining({
-        status: 'approved',
-      }));
-      // Star balance is now handled atomically by the backend, not the frontend
-    });
-
-    it('handles missing completion gracefully', async () => {
-      useCompletionStore.setState({ completions: [] });
-      await useCompletionStore.getState().approveCompletion(FAMILY_ID, PERIOD_ID, 'nonexistent');
-      expect(mockedUpdateCompletion).toHaveBeenCalled();
-      expect(mockedIncrementFamilyField).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('rejectCompletion', () => {
-    it('updates status with reason', async () => {
-      await useCompletionStore.getState().rejectCompletion(FAMILY_ID, PERIOD_ID, 'comp-1', 'Not done properly');
-      expect(mockedUpdateCompletion).toHaveBeenCalledWith(FAMILY_ID, PERIOD_ID, 'comp-1', expect.objectContaining({
-        status: 'rejected',
-        rejectionReason: 'Not done properly',
-      }));
-    });
+  it('sends explicit approve and reject actions', async () => {
+    await useCompletionStore.getState().approveCompletion(FAMILY_ID, PERIOD_ID, 'comp-1');
+    await useCompletionStore.getState().rejectCompletion(FAMILY_ID, PERIOD_ID, 'comp-2', 'Tente novamente');
+    expect(vi.mocked(reviewTask)).toHaveBeenNthCalledWith(1, 'comp-1', 'approve');
+    expect(vi.mocked(reviewTask)).toHaveBeenNthCalledWith(2, 'comp-2', 'reject', 'Tente novamente');
   });
 
   describe('getPendingCompletions', () => {
@@ -147,6 +73,15 @@ describe('completionStore', () => {
       const result = useCompletionStore.getState().getCompletionForTask('task-1', today);
       expect(result).toBeDefined();
       expect(result?.taskId).toBe('task-1');
+    });
+
+    it('matches a server-generated completion ID by household date', () => {
+      useCompletionStore.setState({
+        completions: [makeCompletion({ id: 'canonical-id', taskId: 'task-1', localDate: '2026-01-06' })],
+      });
+      expect(useCompletionStore.getState().getCompletionForTask(
+        'task-1', new Date('2026-01-07T01:00:00Z'), 'America/Sao_Paulo',
+      )?.id).toBe('canonical-id');
     });
 
     it('returns undefined for non-existing completion', () => {

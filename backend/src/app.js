@@ -3,7 +3,7 @@
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
-const { authMiddleware } = require('./middleware/auth');
+const { authMiddleware, requireFamily } = require('./middleware/auth');
 
 const app = express();
 
@@ -25,11 +25,15 @@ const { sseHandler } = require('./sse');
 // Auth (public routes inside handle their own auth check)
 app.use('/api/auth', require('./routes/auth'));
 
+app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
+app.use('/api/v1', require('./routes/v1'));
+
 // SSE event stream
-app.get('/api/events', sseHandler);
+app.get('/api/events', requireFamily, sseHandler);
 
 // Family
 app.use('/api/family', require('./routes/family'));
+app.use('/api', requireFamily);
 
 // Tasks
 app.use('/api/tasks', require('./routes/tasks'));
@@ -53,7 +57,14 @@ app.use('/api/galo', require('./routes/galo'));
 // Canguru
 app.use('/api/canguru', require('./routes/canguru'));
 
-// Health check
-app.get('/api/health', (req, res) => res.json({ ok: true, ts: new Date().toISOString() }));
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err instanceof require('./services/errors').ApiError) {
+    return res.status(err.status).json({ error: err.message, code: err.code });
+  }
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.', code: 'INVALID_JSON' });
+  console.error('[api]', err);
+  res.status(500).json({ error: 'Internal server error.', code: 'INTERNAL_ERROR' });
+});
 
 module.exports = app;

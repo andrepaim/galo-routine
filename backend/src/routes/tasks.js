@@ -5,25 +5,15 @@ const router = express.Router();
 const db = require('../db');
 const { broadcast } = require('../sse');
 const { nanoid } = require('nanoid');
+const { requireParentForWrites } = require('../middleware/auth');
+const { validateTask } = require('../services/admin');
+const { updateBudget } = require('../services/periods');
+
+router.use(requireParentForWrites);
 
 
 
-function rowToTask(row) {
-  return {
-    id: row.id,
-    familyId: row.family_id,
-    name: row.name,
-    description: row.description,
-    starValue: row.star_value,
-    icon: row.icon,
-    isActive: row.is_active === 1,
-    recurrence: JSON.parse(row.recurrence || '{}'),
-    startTime: row.start_time,
-    endTime: row.end_time,
-    category: row.category,
-    requiresProof: row.requires_proof === 1,
-  };
-}
+const { rowToTask } = require('../services/rows');
 
 // GET /api/tasks
 router.get('/', (req, res) => {
@@ -34,6 +24,7 @@ router.get('/', (req, res) => {
 // POST /api/tasks
 router.post('/', (req, res) => {
   const t = req.body;
+  validateTask(t);
   const id = t.id || nanoid();
   db.prepare(`
     INSERT INTO tasks (id, family_id, name, description, star_value, icon, is_active, recurrence, start_time, end_time, category, requires_proof)
@@ -51,14 +42,17 @@ router.post('/', (req, res) => {
     t.category ?? null,
     (t.requiresProof ?? t.requires_proof ?? false) ? 1 : 0,
   );
+  updateBudget(req.user.familyId);
   broadcast('tasks', req.user.familyId);
-  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(id);
+  broadcast('periods', req.user.familyId);
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ? AND family_id = ?').get(id, req.user.familyId);
   res.status(201).json(rowToTask(row));
 });
 
 // PUT /api/tasks/:id
 router.put('/:id', (req, res) => {
   const t = req.body;
+  validateTask(t);
   const updates = [];
   const params = [];
 
@@ -75,11 +69,13 @@ router.put('/:id', (req, res) => {
   if (t.requiresProof !== undefined) { updates.push('requires_proof = ?'); params.push(t.requiresProof ? 1 : 0); }
 
   if (updates.length > 0) {
-    params.push(req.params.id);
-    db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+    params.push(req.params.id, req.user.familyId);
+    db.prepare(`UPDATE tasks SET ${updates.join(', ')} WHERE id = ? AND family_id = ?`).run(...params);
   }
+  updateBudget(req.user.familyId);
   broadcast('tasks', req.user.familyId);
-  const row = db.prepare('SELECT * FROM tasks WHERE id = ?').get(req.params.id);
+  broadcast('periods', req.user.familyId);
+  const row = db.prepare('SELECT * FROM tasks WHERE id = ? AND family_id = ?').get(req.params.id, req.user.familyId);
   if (!row) return res.status(404).json({ error: 'Not found' });
   res.json(rowToTask(row));
 });
@@ -87,7 +83,9 @@ router.put('/:id', (req, res) => {
 // DELETE /api/tasks/:id
 router.delete('/:id', (req, res) => {
   db.prepare('DELETE FROM tasks WHERE id = ? AND family_id = ?').run(req.params.id, req.user.familyId);
+  updateBudget(req.user.familyId);
   broadcast('tasks', req.user.familyId);
+  broadcast('periods', req.user.familyId);
   res.json({ ok: true });
 });
 

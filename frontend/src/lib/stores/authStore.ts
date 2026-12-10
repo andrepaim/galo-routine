@@ -11,17 +11,21 @@ interface GoogleUser {
   name: string;
   picture: string;
   familyId: string | null;
+  parentUnlocked?: boolean;
+  recentSignIn?: boolean;
 }
 
 interface AuthStore extends AuthState {
   family: Family | null;
   googleUser: GoogleUser | null;
   needsOnboarding: boolean;
+  parentExpiresAt: string | null;
   logout: () => Promise<void>;
   setRole: (role: UserRole) => Promise<void>;
   checkChildPin: (pin: string) => Promise<boolean>;
   initAuth: () => () => void;
-  createFamily: (parentName: string, childName: string, childPin: string) => Promise<void>;
+  createFamily: (parentName: string, childName: string, childPin: string, parentPin: string, timeZone: string) => Promise<void>;
+  unlockParent: (pin: string, configure?: boolean) => Promise<void>;
 }
 
 export const useAuthStore = create<AuthStore>((set, get) => ({
@@ -36,6 +40,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   family: null,
   googleUser: null,
   needsOnboarding: false,
+  parentExpiresAt: null,
 
   logout: async () => {
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
@@ -43,6 +48,10 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   setRole: async (role: UserRole) => {
+    if (role !== 'parent' && get().role === 'parent') {
+      await apiFetch('/v1/parent/lock', { method: 'POST' });
+      set({ parentExpiresAt: null });
+    }
     if (role) {
       localStorage.setItem(ROLE_KEY, role);
     } else {
@@ -63,15 +72,27 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     }
   },
 
-  createFamily: async (parentName: string, childName: string, childPin: string) => {
+  unlockParent: async (pin, configure = false) => {
+    const { expiresAt } = await apiFetch<{ expiresAt: string }>(
+      configure ? '/v1/parent/setup-pin' : '/v1/parent/unlock',
+      { method: 'POST', body: JSON.stringify({ pin }) },
+    );
+    const family = get().family;
+    if (configure && family) set({ family: { ...family, parentPinConfigured: true } });
+    set({ parentExpiresAt: expiresAt });
+    await get().setRole('parent');
+  },
+
+  createFamily: async (parentName, childName, childPin, parentPin, timeZone) => {
     const family = await apiFetch<Family>('/family', {
       method: 'POST',
-      body: JSON.stringify({ parentName, childName, childPin }),
+      body: JSON.stringify({ parentName, childName, childPin, parentPin, timeZone }),
     });
     const gUser = get().googleUser;
     set({
       family,
-      familyId: gUser?.familyId ?? null,
+      familyId: family.id ?? null,
+      googleUser: gUser ? { ...gUser, familyId: family.id ?? null } : null,
       parentName: family.parentName,
       childName: family.childName,
       needsOnboarding: false,
@@ -80,7 +101,12 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   initAuth: () => {
-    const storedRole = (localStorage.getItem(ROLE_KEY) as UserRole) ?? 'child';
+    const storedRole = localStorage.getItem(ROLE_KEY);
+    const lock = () => {
+      localStorage.removeItem(ROLE_KEY);
+      set({ role: 'child', parentExpiresAt: null });
+    };
+    window.addEventListener('galo-parent-locked', lock);
 
     // Safety timeout — never stay stuck on loading screen
     const timeout = setTimeout(() => {
@@ -94,6 +120,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
     // Check if logged in via Google
     apiFetch<GoogleUser>('/auth/me')
       .then(async (gUser) => {
+        const role = gUser.parentUnlocked && storedRole === 'parent' ? 'parent' : 'child';
         set({ googleUser: gUser, email: gUser.email, uid: gUser.userId });
 
         if (!gUser.familyId) {
@@ -107,14 +134,14 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
             isAuthenticated: true,
             isLoading: false,
             familyId: gUser.familyId,
-            role: storedRole,
+            role,
             childName: family?.childName ?? null,
             parentName: family?.parentName ?? null,
             family,
             needsOnboarding: false,
           });
         } catch {
-          set({ isAuthenticated: true, isLoading: false, familyId: gUser.familyId, role: storedRole });
+          set({ isAuthenticated: true, isLoading: false, familyId: gUser.familyId, role });
         }
 
         // Only subscribe to SSE when authenticated
@@ -139,6 +166,9 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       .finally(() => clearTimeout(timeout));
 
     let cleanup = () => {};
-    return () => cleanup();
+    return () => {
+      cleanup();
+      window.removeEventListener('galo-parent-locked', lock);
+    };
   },
 }));

@@ -21,7 +21,6 @@ describe('Family API', () => {
 
     it('returns existing family data', async () => {
       // Insert a known family row
-      db.prepare('DELETE FROM families WHERE id = ?').run(FAMILY_ID);
       db.prepare(
         "INSERT INTO families (id, parent_name, child_name, child_pin, star_balance) VALUES (?, ?, ?, ?, ?)"
       ).run(FAMILY_ID, 'Andre', 'Vitor', '297xku', 10);
@@ -31,6 +30,8 @@ describe('Family API', () => {
       expect(res.body.parentName).toBe('Andre');
       expect(res.body.childName).toBe('Vitor');
       expect(res.body.starBalance).toBe(10);
+      expect(res.body.childPin).toBeUndefined();
+      expect(res.body.parentPinHash).toBeUndefined();
     });
   });
 
@@ -65,51 +66,29 @@ describe('Family API', () => {
       expect(res.body.settings).toHaveProperty('rewardThresholdPercent');
     });
 
-    it('returns 200 and ok:true with empty body (no-op)', async () => {
+    it('returns unchanged data with an empty body', async () => {
       const res = await request(app)
         .put('/api/family')
         .set('Cookie', authCookie())
         .send({});
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ ok: true });
+      expect(res.body.parentName).toBe('NewParent');
     });
   });
 
-  describe('PUT /api/family/increment', () => {
-    beforeEach(() => {
-      db.prepare('DELETE FROM families WHERE id = ?').run(FAMILY_ID);
-      db.prepare(
-        "INSERT INTO families (id, parent_name, child_name, child_pin, star_balance) VALUES (?, ?, ?, ?, ?)"
-      ).run(FAMILY_ID, 'Andre', 'Vitor', '297xku', 0);
-    });
+  it('requires a parent grant to change profile settings', async () => {
+    const res = await request(app).put('/api/family').set('Cookie', authCookie({ unlocked: false }))
+      .send({ parentName: 'Different' });
+    expect(res.status).toBe(403);
+  });
 
-    it('increments starBalance by 5', async () => {
-      const res = await request(app)
-        .put('/api/family/increment')
-        .set('Cookie', authCookie())
-        .send({ field: 'starBalance', amount: 5 });
-      expect(res.status).toBe(200);
-      expect(res.body.starBalance).toBe(5);
-    });
-
-    it('decrements starBalance by 3', async () => {
-      // First set to 10
-      db.prepare('UPDATE families SET star_balance = 10 WHERE id = ?').run(FAMILY_ID);
-      const res = await request(app)
-        .put('/api/family/increment')
-        .set('Cookie', authCookie())
-        .send({ field: 'starBalance', amount: -3 });
-      expect(res.status).toBe(200);
-      expect(res.body.starBalance).toBe(7);
-    });
-
-    it('returns 400 for invalid field', async () => {
-      const res = await request(app)
-        .put('/api/family/increment')
-        .set('Cookie', authCookie())
-        .send({ field: 'childName', amount: 1 });
-      expect(res.status).toBe(400);
-      expect(res.body).toHaveProperty('error');
-    });
+  it('rejects direct writes to the star balance on both legacy routes', async () => {
+    const cookie = authCookie();
+    const edit = await request(app).put('/api/family').set('Cookie', cookie).send({ starBalance: 999 });
+    const credit = await request(app).put('/api/family/increment').set('Cookie', cookie)
+      .send({ field: 'starBalance', amount: 100 });
+    expect(edit.status).toBe(400);
+    expect(credit.status).toBe(410);
+    expect(db.prepare('SELECT star_balance FROM families WHERE id = ?').get(FAMILY_ID).star_balance).toBe(10);
   });
 });

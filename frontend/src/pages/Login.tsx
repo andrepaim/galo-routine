@@ -1,4 +1,8 @@
+import { useSearchParams } from 'react-router-dom';
+
 export default function Login() {
+  const [query] = useSearchParams();
+  const pairing = query.get('next') === 'pair';
   return (
     <div style={{
       minHeight: '100vh',
@@ -27,7 +31,7 @@ export default function Login() {
       </div>
 
       <a
-        href="/api/auth/google"
+        href={pairing ? "/api/auth/google?next=pair" : "/api/auth/google"}
         style={{
           display: 'flex',
           alignItems: 'center',

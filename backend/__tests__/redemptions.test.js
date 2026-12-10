@@ -16,6 +16,8 @@ beforeAll(() => {
     "INSERT INTO families (id, parent_name, child_name, child_pin, star_balance) VALUES (?, ?, ?, ?, ?)"
   ).run(FAMILY_ID, 'Andre', 'Vitor', '297xku', 50);
 
+  db.prepare('INSERT INTO rewards (id, family_id, name, star_cost) VALUES (?, ?, ?, ?)')
+    .run('reward-001', FAMILY_ID, 'Ice cream', 5);
   // Create a limited reward for quantity-restore tests
   db.prepare(
     "INSERT INTO rewards (id, family_id, name, star_cost, is_active, availability, quantity) VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -37,8 +39,8 @@ describe('Redemptions API', () => {
       .set('Cookie', authCookie())
       .send({
         rewardId: 'reward-001',
-        rewardName: 'Ice cream',
-        starCost: 5,
+        rewardName: 'Fake name',
+        starCost: 1,
         redeemedAt: '2026-02-10T15:00:00.000Z',
       });
     expect(res.status).toBe(201);
@@ -60,10 +62,11 @@ describe('Redemptions API', () => {
     expect(found.rewardName).toBe('Ice cream');
   });
 
-  it('PUT /api/redemptions/:id with status=fulfilled deducts stars from family balance', async () => {
+  it('reserves stars up front and marks the redemption fulfilled without a second deduction', async () => {
     // Check balance before
     const familyBefore = await request(app).get('/api/family').set('Cookie', authCookie());
     const balanceBefore = familyBefore.body.starBalance;
+    expect(balanceBefore).toBe(45);
 
     const res = await request(app)
       .put(`/api/redemptions/${redemptionId}`)
@@ -73,9 +76,9 @@ describe('Redemptions API', () => {
     expect(res.body.status).toBe('fulfilled');
     expect(res.body.fulfilledAt).toBeTruthy();
 
-    // Check balance after — should be reduced by starCost (5)
+    // Fulfillment consumes the existing reservation.
     const familyAfter = await request(app).get('/api/family').set('Cookie', authCookie());
-    expect(familyAfter.body.starBalance).toBe(balanceBefore - 5);
+    expect(familyAfter.body.starBalance).toBe(balanceBefore);
   });
 
   it('PUT /api/redemptions/:id fulfillment is idempotent — does not double-deduct', async () => {

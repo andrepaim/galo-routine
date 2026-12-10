@@ -4,7 +4,6 @@ import type { CanguruQuestion } from './QuizCard';
 import { apiFetch } from '../../lib/api/client';
 
 const STORAGE_KEY = 'canguru_answered_ids';
-const STARS_BY_DIFF: Record<string, number> = { easy: 1, medium: 2, hard: 3 };
 
 function getAnsweredIds(): string[] {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
@@ -56,23 +55,17 @@ export function CanguruBonusModal({ onDone }: Props) {
   const handleAnswer = async (letter: string) => {
     if (!question) return;
     setAnswered(letter);
-    const correct = letter === question.correct;
-    const stars = correct ? STARS_BY_DIFF[question.difficulty] : 0;
-    setStarsEarned(stars);
     addAnsweredId(question.id);
 
     try {
-      await apiFetch('/canguru/session', {
+      const { duplicate, session } = await apiFetch<{ duplicate?: boolean; session: { stars_earned: number } }>('/canguru/session', {
         method: 'POST',
         body: JSON.stringify({
           mode: 'bonus',
-          correct: correct ? 1 : 0,
-          wrong: correct ? 0 : 1,
-          skipped: 0,
-          score: stars,
-          starsEarned: stars,
+          answers: [{ id: question.id, letter }],
         }),
       });
+      setStarsEarned(duplicate ? 0 : session.stars_earned);
     } catch (e) {
       console.error('[CanguruBonus] failed to save session', e);
     }

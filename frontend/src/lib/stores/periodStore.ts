@@ -1,14 +1,6 @@
 import { create } from 'zustand';
-import type { Period, Task, FamilySettings } from '../types';
-import {
-  createPeriod,
-  updatePeriod,
-  subscribePeriods,
-  getActivePeriod,
-} from '../api/db';
-import { buildPeriod } from '../utils/periodUtils';
-import { determinePeriodOutcome } from '../utils/starCalculations';
-import { useCompletionStore } from './completionStore';
+import type { Period } from '../types';
+import { closePeriod, subscribePeriods, getActivePeriod } from '../api/db';
 
 interface PeriodStore {
   periods: Period[];
@@ -16,7 +8,7 @@ interface PeriodStore {
   isLoading: boolean;
   _ensureLock: boolean;
   subscribe: (familyId: string) => () => void;
-  ensureActivePeriod: (familyId: string, settings: FamilySettings, tasks: Task[]) => Promise<void>;
+  ensureActivePeriod: (familyId: string) => Promise<void>;
   completePeriod: (familyId: string, periodId: string) => Promise<void>;
 }
 
@@ -26,53 +18,25 @@ export const usePeriodStore = create<PeriodStore>((set, get) => ({
   isLoading: true,
   _ensureLock: false,
 
-  subscribe: (familyId: string) => {
+  subscribe: (familyId) => {
     set({ isLoading: true });
-    const unsubscribe = subscribePeriods(familyId, (periods) => {
-      const active = periods.find((p) => p.status === 'active') ?? null;
+    return subscribePeriods(familyId, (periods) => {
+      const active = periods.find((period) => period.status === 'active') ?? null;
       set({ periods, activePeriod: active, isLoading: false });
     });
-    return unsubscribe;
   },
 
-  ensureActivePeriod: async (familyId: string, settings: FamilySettings, tasks: Task[]) => {
+  ensureActivePeriod: async (familyId) => {
     if (get()._ensureLock) return;
     set({ _ensureLock: true });
     try {
-      const existing = await getActivePeriod(familyId);
-      if (existing) {
-        set({ activePeriod: existing });
-        return;
-      }
-      const period = buildPeriod(settings, tasks);
-      const id = await createPeriod(familyId, period);
-      set({ activePeriod: { ...period, id } });
+      set({ activePeriod: await getActivePeriod(familyId) });
     } finally {
       set({ _ensureLock: false });
     }
   },
 
-  completePeriod: async (familyId: string, periodId: string) => {
-    const period = get().periods.find((p) => p.id === periodId);
-    if (!period) return;
-
-    const completions = useCompletionStore.getState().completions;
-    const starsEarned = completions
-      .filter((c) => c.status === 'approved')
-      .reduce((sum, c) => sum + c.taskStarValue, 0);
-
-    const outcome = determinePeriodOutcome(
-      starsEarned,
-      period.starBudget,
-      period.thresholds.rewardPercent,
-      period.thresholds.penaltyPercent,
-    );
-
-    await updatePeriod(familyId, periodId, {
-      status: 'completed',
-      outcome,
-      starsEarned,
-      starsPending: 0,
-    });
+  completePeriod: async (familyId, periodId) => {
+    if (get().periods.some((period) => period.id === periodId)) await closePeriod(familyId, periodId);
   },
 }));

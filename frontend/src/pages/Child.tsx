@@ -12,6 +12,7 @@ import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import { CanguruBonusModal } from '../components/canguru/CanguruBonusModal';
 import type { TodayTask, GaloNewsItem } from '../lib/types';
 import type { Reward } from '../lib/types';
+import { familyDate } from '../lib/utils/time';
 import { GaloBadge } from '../components/galo/GaloBadge';
 
 export default function Child() {
@@ -28,6 +29,9 @@ export default function Child() {
   const rewards = React.useMemo(() => allRewards.filter((r) => r.isActive), [allRewards]);
 
   const starBalance = family?.starBalance || 0;
+  const [actionError, setActionError] = useState('');
+  const [taskBusy, setTaskBusy] = useState(false);
+  const [redeeming, setRedeeming] = useState(false);
   const [confirmTask, setConfirmTask] = useState<TodayTask | null>(null);
   const [tasksOpen, setTasksOpen] = useState(true);
   const [rewardsOpen, setRewardsOpen] = useState(false);
@@ -48,14 +52,21 @@ export default function Child() {
   };
 
   const confirmCompleteTask = async () => {
-    if (!familyId || !activePeriod?.id || !confirmTask) return;
+    if (!familyId || !activePeriod?.id || !confirmTask || taskBusy) return;
+    setTaskBusy(true);
+    setActionError('');
     navigator.vibrate?.(50);
     const taskName = confirmTask.name;
     const stars = confirmTask.starValue || 1;
-    await markTaskDone(familyId, activePeriod.id, confirmTask);
-    setConfirmTask(null);
-    // Show celebration
-    setCelebrationTask({ name: taskName, stars });
+    try {
+      await markTaskDone(familyId, activePeriod.id, confirmTask, familyDate(new Date(), family?.timeZone));
+      setCelebrationTask({ name: taskName, stars });
+    } catch {
+      setActionError('Não foi possível enviar a tarefa. Tente novamente.');
+    } finally {
+      setConfirmTask(null);
+      setTaskBusy(false);
+    }
   };
 
   const handleCelebrationDone = () => {
@@ -87,9 +98,17 @@ export default function Child() {
   };
 
   const handleRedeemReward = async (reward: Reward) => {
-    if (!familyId || starBalance < reward.starCost) return;
+    if (!familyId || starBalance < reward.starCost || redeeming) return;
+    setRedeeming(true);
+    setActionError('');
     navigator.vibrate?.(80);
-    await redeemReward(familyId, reward);
+    try {
+      await redeemReward(familyId, reward);
+    } catch {
+      setActionError('Não foi possível resgatar o prêmio. Verifique seu saldo e a disponibilidade.');
+    } finally {
+      setRedeeming(false);
+    }
   };
 
   const ballTapCount = useRef(0);
@@ -151,6 +170,8 @@ export default function Child() {
             <span className="text-xl font-extrabold text-star-gold">{formatStars(starBalance)}</span>
           </div>
         </div>
+
+        {actionError && <p role="alert" className="mb-4 text-accent-red">{actionError}</p>}
 
         {/* Tasks Section */}
         <div className="mb-6 animate-fade-in-down">
@@ -292,7 +313,8 @@ export default function Child() {
                     const isPending = redemptions.some(
                       (r) => r.rewardId === item.id && r.status === 'pending',
                     );
-                    const canAfford = !isPending && starBalance >= item.starCost;
+                    const canAfford = !isPending && !redeeming && starBalance >= item.starCost &&
+                      (item.availability !== 'limited' || (item.quantity ?? 0) > 0);
                     return (
                       <div key={item.id}>
                         <div className={`bg-card-bg rounded-xl border p-4 transition-colors ${
@@ -363,6 +385,7 @@ export default function Child() {
               </button>
               <button
                 onClick={confirmCompleteTask}
+                disabled={taskBusy}
                 className="flex-1 py-3 rounded-xl bg-star-gold text-galo-black font-bold hover:bg-star-gold-dark active:scale-95 transition-all"
               >
                 Fiz sim! ✅

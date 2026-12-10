@@ -6,46 +6,87 @@ const db = require('../db');
 const { broadcast } = require('../sse');
 const { randomUUID } = require('crypto');
 
-// familyId from req.user || 'EXmCPl8hrnOYDzrPewHoXlGa5762';
+const { existsSync } = require('fs');
+const path = require('path');
+const { fail } = require('../services/errors');
+const { localTime } = require('../services/calendar');
+const { forFamily } = require('../services/periods');
+const { writeLedger } = require('../services/commands');
 
-// POST /api/canguru/session — save a completed quiz session + credit stars
-router.post('/session', (req, res) => {
-  try {
-    const { mode, correct, wrong, skipped, score, starsEarned } = req.body;
-    if (!mode) return res.status(400).json({ error: 'mode required' });
+const MODES = { quick: { easy: 4, medium: 4, hard: 2 }, full: { easy: 8, medium: 8, hard: 8 } };
+const BONUS = { easy: 1, medium: 2, hard: 3 };
+let questions;
 
-    const id = randomUUID();
-    const now = new Date().toISOString();
-    const date = now.slice(0, 10);
-    const total = (correct || 0) + (wrong || 0) + (skipped || 0);
-
-    // Bug 8: Deduplication — only one session per mode per day
-    const existing = db.prepare(
-      'SELECT id FROM canguru_sessions WHERE family_id = ? AND date = ? AND mode = ?'
-    ).get(req.user.familyId, date, mode);
-    if (existing) {
-      return res.json({ ok: true, duplicate: true, session: existing });
-    }
-
-    db.prepare(`
-      INSERT INTO canguru_sessions (id, family_id, date, mode, total_questions, correct, wrong, skipped, score, stars_earned, completed_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, req.user.familyId, date, mode, total, correct || 0, wrong || 0, skipped || 0, score || 0, starsEarned || 0, now);
-
-    // Credit stars if earned
-    if (starsEarned > 0) {
-      db.prepare(`
-        UPDATE families SET star_balance = star_balance + ?, lifetime_stars_earned = lifetime_stars_earned + ? WHERE id = ?
-      `).run(starsEarned, starsEarned, req.user.familyId);
-      broadcast('family', req.user.familyId);
-    }
-
-    const session = db.prepare('SELECT * FROM canguru_sessions WHERE id = ?').get(id);
-    res.json({ ok: true, session });
-  } catch (err) {
-    console.error('[canguru] POST /session error:', err);
-    res.status(500).json({ error: 'Internal server error' });
+function questionBank() {
+  if (!questions) {
+    const candidates = [
+      process.env.FRONTEND_DIST && path.join(process.env.FRONTEND_DIST, 'canguru/questions.json'),
+      path.resolve(__dirname, '../../../frontend/public/canguru/questions.json'),
+      path.resolve(__dirname, '../../../frontend/dist/canguru/questions.json'),
+    ];
+    const file = candidates.find(candidate => candidate && existsSync(candidate));
+    if (!file) fail(503, 'QUESTION_BANK_UNAVAILABLE', 'The question bank is unavailable.');
+    questions = new Map(require(file).map(question => [question.id, question]));
   }
+  return questions;
+}
+
+function grade(mode, answers) {
+  if (!Object.hasOwn(MODES, mode) && mode !== 'bonus') fail(400, 'INVALID_MODE', 'Choose a quiz mode.');
+  const expected = mode === 'bonus' ? 1 : Object.values(MODES[mode]).reduce((sum, count) => sum + count, 0);
+  if (!Array.isArray(answers) || answers.length !== expected) fail(400, 'INVALID_ANSWERS', 'Submit all quiz answers.');
+  const bank = questionBank();
+  const answered = new Set();
+  const quantities = { easy: 0, medium: 0, hard: 0 };
+  let correct = 0;
+  let wrong = 0;
+  let skipped = 0;
+  let score = mode === 'bonus' ? 0 : 24;
+  for (const answer of answers) {
+    const question = bank.get(answer?.id);
+    if (!question || answered.has(answer.id) ||
+        (answer.letter !== null && !Object.hasOwn(question.options, answer.letter))) {
+      fail(400, 'INVALID_ANSWERS', 'Invalid quiz question or answer.');
+    }
+    quantities[question.difficulty]++;
+    answered.add(answer.id);
+    if (answer.letter === null) skipped++;
+    else if (answer.letter === question.correct) {
+      correct++;
+      score += mode === 'bonus' ? BONUS[question.difficulty] : question.points;
+    } else {
+      wrong++;
+      if (mode !== 'bonus') score--;
+    }
+  }
+  if (mode !== 'bonus' && Object.keys(quantities).some(key => quantities[key] !== MODES[mode][key])) {
+    fail(400, 'INVALID_ANSWERS', 'The quiz has an invalid set of questions.');
+  }
+  const thresholds = [[100, 10], [80, 6], [60, 3], [40, 1]];
+  const stars = mode === 'bonus' ? score : thresholds.find(([minimum]) => score >= minimum)?.[1] ?? 0;
+  return { correct, wrong, skipped, score, stars };
+}
+
+const saveSession = db.transaction((familyId, mode, answers) => {
+  const result = grade(mode, answers);
+  const now = new Date();
+  const { day } = localTime(now, forFamily(familyId).time_zone);
+  const existing = db.prepare('SELECT * FROM canguru_sessions WHERE family_id = ? AND date = ? AND mode = ?')
+    .get(familyId, day, mode);
+  if (existing) return { ok: true, duplicate: true, session: existing };
+  const id = randomUUID();
+  const session = db.prepare(`
+    INSERT INTO canguru_sessions (id, family_id, date, mode, total_questions, correct, wrong, skipped, score, stars_earned, completed_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
+  `).get(id, familyId, day, mode, answers.length, result.correct, result.wrong, result.skipped, result.score, result.stars, now.toISOString());
+  if (result.stars) writeLedger(familyId, 'quiz_bonus', id, result.stars, result.stars);
+  return { ok: true, session };
+});
+
+router.post('/session', (req, res) => {
+  const result = saveSession.immediate(req.user.familyId, req.body.mode, req.body.answers);
+  if (!result.duplicate && result.session.stars_earned) broadcast('family', req.user.familyId);
+  res.json(result);
 });
 
 // GET /api/canguru/sessions — last 10 sessions

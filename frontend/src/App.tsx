@@ -8,6 +8,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Onboarding from './pages/Onboarding';
 import ParentPin from './pages/ParentPin';
+import PairDevice from './pages/PairDevice';
 import Child from './pages/Child';
 import Parent from './pages/Parent';
 import Manage from './pages/Manage';
@@ -26,8 +27,18 @@ function AppRoutes() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isLoading = useAuthStore((s) => s.isLoading);
   const role = useAuthStore((s) => s.role);
+  const parentExpiresAt = useAuthStore((s) => s.parentExpiresAt);
   const needsOnboarding = useAuthStore((s) => s.needsOnboarding);
 
+
+  useEffect(() => {
+    if (!parentExpiresAt) return;
+    const timeout = window.setTimeout(
+      () => window.dispatchEvent(new Event('galo-parent-locked')),
+      Math.max(0, Date.parse(parentExpiresAt) - Date.now()),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [parentExpiresAt]);
 
   if (isLoading) {
     return (
@@ -44,6 +55,11 @@ function AppRoutes() {
       {isAuthenticated && <DataSubscriptions />}
       <Routes>
         <Route path="/login" element={<Login />} />
+        <Route path="/parent/pair" element={
+          !isAuthenticated ? <Navigate to="/login?next=pair" replace />
+          : role === 'parent' ? <PairDevice />
+          : <Navigate to="/parent-pin?next=pair" replace />
+        } />
         <Route path="/register" element={<Register />} />
         <Route
           path="/parent-pin"
@@ -62,7 +78,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <Parent />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route
@@ -70,7 +86,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <Manage />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route
@@ -78,7 +94,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <NewTask />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route
@@ -86,7 +102,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <EditTask />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route
@@ -94,7 +110,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <NewReward />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route
@@ -102,7 +118,7 @@ function AppRoutes() {
           element={
             !isAuthenticated ? <Navigate to="/login" replace />
             : role === 'parent' ? <EditReward />
-            : <Navigate to="/child" replace />
+            : <Navigate to="/parent-pin" replace />
           }
         />
         <Route

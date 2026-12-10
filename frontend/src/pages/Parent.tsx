@@ -1,7 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { subscribePendingCompletions } from '../lib/api/db';
+import type { TaskCompletion } from '../lib/types';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore, useCompletionStore, useRewardStore } from '../lib/stores';
 import { useCurrentPeriod } from '../lib/hooks/useCurrentPeriod';
+import { DevicePairing } from '../components/galo/DevicePairing';
 import { useTodayTasks } from '../lib/hooks/useTodayTasks';
 
 export default function Parent() {
@@ -12,39 +15,49 @@ export default function Parent() {
   const logout = useAuthStore((s) => s.logout);
   const family = useAuthStore((s) => s.family);
   const familyId = useAuthStore((s) => s.familyId);
-  const { activePeriod } = useCurrentPeriod();
+  useCurrentPeriod();
   const { todayTasks, isLoading } = useTodayTasks();
-  const { completions, approveCompletion, rejectCompletion } = useCompletionStore();
+  const { approveCompletion, rejectCompletion } = useCompletionStore();
   const { rewards, redemptions, fulfillRedemption, rejectRedemption } = useRewardStore();
   const pendingRedemptions = redemptions.filter((r) => r.status === 'pending');
 
-  const pendingCompletions = completions.filter((c) => c.status === 'pending');
+  const [pendingCompletions, setPendingCompletions] = useState<TaskCompletion[]>([]);
+  const [actionError, setActionError] = useState('');
+  useEffect(() => subscribePendingCompletions(setPendingCompletions), []);
+  const review = async (action: () => Promise<void>) => {
+    setActionError('');
+    try {
+      await action();
+    } catch {
+      setActionError('Não foi possível atualizar o pedido. Tente novamente.');
+    }
+  };
   const completedCount = todayTasks.filter((t) => t.completion?.status === 'approved').length;
   const totalTasks = todayTasks.length;
   const starBalance = family?.starBalance || 0;
 
   const handleApprove = async (completionId: string) => {
-    if (!familyId || !activePeriod?.id) return;
+    if (!familyId) return;
     navigator.vibrate?.([50, 30, 50]);
-    await approveCompletion(familyId, activePeriod.id, completionId);
+    await review(() => approveCompletion(familyId, '', completionId));
   };
 
   const handleReject = async (completionId: string) => {
-    if (!familyId || !activePeriod?.id) return;
+    if (!familyId) return;
     navigator.vibrate?.([100]);
-    await rejectCompletion(familyId, activePeriod.id, completionId, 'Não aprovado');
+    await review(() => rejectCompletion(familyId, '', completionId, 'Não aprovado'));
   };
 
   const handleFulfillRedemption = async (redemptionId: string) => {
     if (!familyId) return;
     navigator.vibrate?.([50, 30, 50]);
-    await fulfillRedemption(familyId, redemptionId);
+    await review(() => fulfillRedemption(familyId, redemptionId));
   };
 
   const handleRejectRedemption = async (redemptionId: string) => {
     if (!familyId) return;
     navigator.vibrate?.([100]);
-    await rejectRedemption(familyId, redemptionId);
+    await review(() => rejectRedemption(familyId, redemptionId));
   };
 
   if (isLoading) {
@@ -68,7 +81,7 @@ export default function Parent() {
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => { navigate('/child', { replace: true }); setRole('child'); }}
+              onClick={() => { void setRole('child').then(() => navigate('/child', { replace: true })); }}
               className="border border-star-gold text-star-gold px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-star-gold/10 transition-colors active:scale-95"
             >
               👶 Filho
@@ -110,6 +123,9 @@ export default function Parent() {
             </div>
           </div>
         </div>
+
+        <DevicePairing />
+        {actionError && <p role="alert" className="mb-4 text-accent-red">{actionError}</p>}
 
         {/* Pending Approvals */}
         {pendingCompletions.length > 0 && (
