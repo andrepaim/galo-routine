@@ -122,12 +122,12 @@ Os vetores `club_*` usam prancheta de 24 × 24 e recebem a cor do componente. As
 
 ## O gol da criança
 
-A bola, a rede e a luz devem parecer de um jogo de futebol. O palco usa o ângulo do atacante e a fotografia do estádio. Mede 194 dp em retrato e 140 dp quando a altura disponível é inferior a 460 dp. Acompanhamos a trajetória até o fundo da rede. O impacto move a malha e a câmera acompanha a bola. Os dados aparecem como texto nativo abaixo da cena. [Imagem do estádio](../android/app/src/main/res/drawable-nodpi/night_goal_stadium.webp) · [Bola](../android/app/src/main/res/drawable-nodpi/night_match_ball.webp)
+A bola, a rede e a luz devem parecer de um jogo de futebol. O palco usa o ângulo do atacante e a fotografia do estádio. A cena parte do topo e preenche a largura em retrato. O recorte acompanha a bola da esquerda até o canto da rede, onde o impacto move a malha. Em telas muito largas, o estádio cabe inteiro no quadro. A altura do palco é 286 dp em retrato comum e 240 dp em telas com menos de 720 dp de altura. Com a fonte acima de 130%, passa a 184 dp. Abaixo de 460 dp de altura, usa 140 dp em qualquer escala. Os dados aparecem como texto nativo abaixo da cena. [Imagem do estádio](../android/app/src/main/res/drawable-nodpi/night_goal_stadium.webp) · [Bola](../android/app/src/main/res/drawable-nodpi/night_match_ball.webp)
 
 | Momento | O que aparece |
 | --- | --- |
-| Tarefa gravada | A cena começa. O nome e as estrelas correspondem à tarefa enviada. |
-| Cerca de 1,03 s | A bola atinge a rede. O impacto acompanha a confirmação tátil quando a preferência do aparelho permite. |
+| Tarefa gravada | A cena começa no gramado com a bola em primeiro plano. O nome da tarefa, o aviso de aprovação, o progresso e o botão de avançar já estão legíveis. O chute sai aos 0,3 s. |
+| Cerca de 1,03 s | A bola atinge a rede. “Golaço!”, o escudo e o valor em estrelas aparecem em 145 ms, sem deslocar os controles. A confirmação tátil acompanha o gol quando a preferência do aparelho permite. |
 | Cerca de 2,2 s | A rede e a câmera se acomodam. O estado final permanece legível. |
 | 2,8 s na configuração padrão | A manchete real da família abre. “Ver notícia do Galo” permite avançar a qualquer momento. O Android pode ampliar o prazo para leitura de texto e controles. |
 
