@@ -105,6 +105,8 @@ As alturas de componentes com texto são mínimas. A página rola com texto ampl
 
 **Cadastro e extrato.** A área da família permite editar o nome do responsável, o nome da criança e o fuso horário. Erros aparecem junto ao campo e a tela conserva a edição. Em Prêmios, “Extrato de estrelas” mostra o saldo disponível e a data, o motivo, o valor e o saldo após cada movimento. [Cadastro e movimentações](../android/app/src/main/java/br/com/andrepaim/galoroutine/FamilyDialogs.kt)
 
+**Períodos.** O cartão informa datas, estado, estrelas aprovadas, total possível e, quando conhecida, a meta para recompensa do período. As estrelas em revisão ficam separadas. Ao encerrar, exibir o resultado em texto e a mensagem registrada para aquele período. O encerramento preserva o saldo disponível. [Cálculo do orçamento e do resultado](../backend/src/services/periods.js)
+
 ## Navegação e ícones
 
 A barra superior em tinta tem mínimo de 52 dp. Em Hoje e Prêmios a barra inferior distribui três destinos com larguras iguais quando os nomes cabem. Com fonte ampliada, a largura acompanha a palavra. Se os três nomes não couberem na mesma linha, a barra empilha os destinos. Cada um preserva alvo mínimo de 62 dp, ícone de 21 dp e rótulo de 13 sp. A seleção combina painel preenchido, traço superior de 26 × 2 dp, ícone e texto dourados e estado selecionado para acessibilidade. As ações da barra superior têm alvo de 48 × 48 dp.
