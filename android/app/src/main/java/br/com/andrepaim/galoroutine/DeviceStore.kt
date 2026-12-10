@@ -90,8 +90,17 @@ internal class DeviceStore(context: Context) {
     fun pendingShownItems(): Set<String> =
         preferences.getStringSet("outbox-shown-news", emptySet()).orEmpty().toSet()
 
+    fun readOrder(): List<String> {
+        val order = JSONArray(preferences.getString("read-order", "[]"))
+        return (0 until order.length()).map { order.getString(it) }
+    }
+
     fun saveShownItem(id: String, shared: Boolean) {
-        val edit = preferences.edit().putStringSet("shown-news", shownItems() + id)
+        val order = readOrder()
+        val seen = shownItems()
+        if (!shared && id in seen && order.lastOrNull() == id) return
+        val edit = preferences.edit().putStringSet("shown-news", seen + id)
+            .putString("read-order", JSONArray((order.filterNot { it == id } + id).takeLast(100)).toString())
         if (shared) edit.putStringSet("outbox-shown-news", pendingShownItems() + id)
         verifyWrite(edit.commit())
     }

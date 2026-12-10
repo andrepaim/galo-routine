@@ -83,7 +83,7 @@ function safeLink(value) {
   return null;
 }
 
-function cachedFeed(familyId, date, shownIds) {
+function cachedFeed(familyId, date) {
   const schedule = getGaloSchedule(familyId);
   if (!schedule) return [];
   const matches = (Array.isArray(schedule.matches) ? schedule.matches : [])
@@ -99,7 +99,7 @@ function cachedFeed(familyId, date, shownIds) {
       competition: match.competition,
     }));
   const news = (Array.isArray(schedule.news) ? schedule.news : [])
-    .filter(item => item.id && item.title && !shownIds.includes(item.id))
+    .filter(item => item.id && item.title)
     .map(item => ({
       id: item.id, title: item.title, url: safeLink(item.url), kind: 'news',
       source: item.source || 'Google News', publishedAt: item.publishedAt, summary: item.summary,
@@ -125,9 +125,13 @@ const today = db.transaction((familyId) => {
     }];
   });
   const shownIds = getShownIds(familyId);
+  const all = cachedFeed(familyId, day);
+  const seen = new Set(shownIds);
+  const read = item => item.kind === 'news' && seen.has(item.id);
   return {
     date: day, timeZone: family.time_zone, childName: family.child_name, starBalance: family.star_balance,
-    period: period ? rowToPeriod(period) : null, tasks, shownIds, feed: cachedFeed(familyId, day, shownIds),
+    period: period ? rowToPeriod(period) : null, tasks, shownIds,
+    feed: all.filter(item => !read(item)), previousNews: all.filter(read).slice(0, 24),
   };
 });
 

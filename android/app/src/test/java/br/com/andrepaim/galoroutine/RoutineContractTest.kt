@@ -36,6 +36,21 @@ class RoutineContractTest {
     }
 
     @Test
+    fun exhaustedNewsReturnsARealPreviouslyReadStoryWithoutSpoilingFreshHeadlines() {
+        fun article(id: String) = jsonObject("id" to id, "title" to id, "kind" to "news")
+        val old = article("old")
+        val recent = article("recent")
+        val data = jsonObject("previousNews" to JSONArray(listOf(recent, old)))
+        val replay = chooseHeadline(data, setOf("old", "recent"), listOf("old", "recent"))!!
+        assertEquals("old", replay.getString("id"))
+        assertEquals(true, replay.getBoolean("revisited"))
+        assertEquals(false, old.has("revisited"))
+        data.put("feed", JSONArray(listOf(article("fresh"))))
+        assertEquals("fresh", chooseHeadline(data, setOf("old", "recent"), emptyList())?.getString("id"))
+        assertNull(chooseHeadline(null, emptySet(), emptyList()))
+    }
+
+    @Test
     fun queuedCommandsPreserveTheBalanceAndIgnoreOtherDates() {
         val snapshot = jsonObject("date" to "2026-12-10", "starBalance" to 3,
             "tasks" to JSONArray(listOf(

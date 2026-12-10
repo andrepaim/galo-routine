@@ -97,17 +97,12 @@ internal class RoutineRepository(private val store: DeviceStore) {
         return TodayResult(overlayCommands(snapshot, pending), offline = true)
     }
 
-    fun headline(data: JSONObject?): JSONObject? {
-        val feed = data?.rows("feed").orEmpty()
-        val shown = store.shownItems()
-        return feed.asSequence().filter { !it.optString("title").isBlank() && it.optString("id") !in shown }
-            .sortedBy { it.optString("kind") == "match" }.firstOrNull()
-    }
+    fun headline(data: JSONObject?) = chooseHeadline(data, store.shownItems(), store.readOrder())
 
     fun markSeen(item: JSONObject, session: DeviceSession) {
-        val id = item.text("id") ?: return
-        if (id.isBlank() || id in store.shownItems()) return
-        val shared = item.optString("kind") != "match" && id.length <= 300
+        val id = item.text("id")?.takeIf(String::isNotBlank) ?: return
+        val firstRead = id !in store.shownItems()
+        val shared = firstRead && !item.optBoolean("revisited") && item.optString("kind") != "match" && id.length <= 300
         store.saveShownItem(id, shared)
         if (shared) syncSeenItems(session)
     }
@@ -126,6 +121,21 @@ internal class RoutineRepository(private val store: DeviceStore) {
         } catch (_: java.io.IOException) {
             // Acknowledgements stay in the outbox for the next refresh.
         }
+    }
+}
+
+internal fun chooseHeadline(data: JSONObject?, seen: Set<String>, order: List<String>): JSONObject? {
+    val feed = data?.rows("feed").orEmpty().filter { !it.text("title").isNullOrBlank() }
+    val day = LocalDate.now(familyZone(data)).toString()
+    val upcoming = feed.filter { it.optString("kind") == "match" && it.optString("date") >= day }
+    val news = feed.filter { it.optString("kind") != "match" }
+    val fresh = (news + upcoming).firstOrNull { it.optString("id") !in seen }
+    if (fresh != null) return fresh
+    val saved = data?.rows("previousNews").orEmpty().filter { !it.text("title").isNullOrBlank() }
+    val candidates = (news + saved).ifEmpty { upcoming }
+    val ranks = order.withIndex().associate { it.value to it.index }
+    return candidates.minByOrNull { ranks[it.optString("id")] ?: -1 }?.let {
+        JSONObject(it.toString()).put("revisited", true)
     }
 }
 

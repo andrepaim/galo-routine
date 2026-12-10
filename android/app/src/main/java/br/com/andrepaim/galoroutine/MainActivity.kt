@@ -734,6 +734,7 @@ class MainActivity : AppCompatActivity() {
         val isMatch = item.optString("kind") == "match"
         val byline = listOfNotNull(
             if (isMatch) "Próximo jogo" else null, item.text("source"), formatted,
+            "Já lida".takeIf { item.optBoolean("revisited") && !isMatch },
             "Salva no aparelho".takeIf { offline && headline != null }
         ).filter(String::isNotBlank)
         val title = item.optString("title")

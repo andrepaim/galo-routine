@@ -294,6 +294,7 @@ describe('family Android API', () => {
     const view = await device(second, 'get', '/today');
     expect(view.body.shownIds).toEqual(['story-1']);
     expect(view.body.feed.map(item => item.id)).toEqual(['espn:42']);
+    expect(view.body.previousNews.map(item => item.id)).toEqual(['story-1']);
     expect((await device(second, 'get', '/galo/schedule')).body.news).toHaveLength(1);
   });
 });
