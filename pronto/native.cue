@@ -87,21 +87,23 @@ cardStyles: {
 		}
 		"return-arrow": #Arrow
 		"return-label": #Type & {font_size: 16, font_weight: "medium", text_color: P.primary}
+		"news-identity": {
+			background:   [#Gold]
+			item_spacing: 0
+			paddings:     {bottom: 2}
+			margins:      #Inset
+		}
 		"news-masthead": {
-			background: [{type:                         "image"
-				image_url:                    "luzes-da-arena.svg"
-				scale:                        "fill"
-				content_alignment_horizontal: "right"
-				preload_required:             true}]
+			background:                 [#Panel]
 			layout_mode:                "no_wrap"
-			content_alignment_vertical: "bottom"
-			item_spacing:               9
-			height:                     {type: "wrap_content", min_size: {value: 108}}
-			paddings:                   #Inset & {top: 16, bottom: 16}
+			content_alignment_vertical: "center"
+			item_spacing:               10
+			height:                     {type: "wrap_content", min_size: {value: 56}}
+			paddings:                   {left: 12, right: 12, top: 9, bottom: 9}
 		}
 		"news-crest": #Crest
 		"news-title": #Display & {
-			font_size:      25
+			font_size:      24
 			text_color:     P.primary
 			letter_spacing: -0.5
 			width:          {type: "match_parent"}
