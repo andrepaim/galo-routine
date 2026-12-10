@@ -116,7 +116,10 @@ class RoutineContractTest {
     fun childSnapshotRestoresOnlyWithinTheSamePairingAndFamily() {
         val session = DeviceSession("private-token", "parent", "family", "https://family.example", "paired-device")
         val item = jsonObject("id" to "headline-a", "title" to "Notícia do Galo")
-        val task = jsonObject("name" to "Ler", "starValue" to 3, "sentToday" to 2, "totalToday" to 3, "requiresProof" to true)
+        val task = jsonObject(
+            "name" to "Ler", "starValue" to 3, "sentToday" to 2, "totalToday" to 3,
+            "requiresProof" to true, "proofRecorded" to true, "proofNote" to "Nota privada."
+        )
         val encoded = checkNotNull(SavedChildScreen.encode("celebration", session, item, task, 10_000, offline = true))
 
         assertNull(SavedChildScreen.restore(encoded, session.copy(localId = "paired-again")))
@@ -129,10 +132,12 @@ class RoutineContractTest {
         assertEquals(3, saved.task?.optInt("starValue"))
         assertEquals(2, saved.task?.optInt("sentToday"))
         assertEquals(3, saved.task?.optInt("totalToday"))
+        assertEquals(true, saved.task?.optBoolean("proofRecorded"))
         assertEquals(10_000L, saved.celebrationDeadline)
         assertEquals(true, saved.offline)
         assertEquals(false, encoded.contains("private-token"))
         assertEquals(false, encoded.contains("requiresProof"))
+        assertEquals(false, encoded.contains("Nota privada."))
 
         for (screen in listOf("pin", "review", "manage", "periods", "pair")) {
             assertNull(SavedChildScreen.encode(screen, session, item, task, 0, offline = false))

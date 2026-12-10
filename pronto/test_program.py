@@ -67,7 +67,7 @@ class ProductContract(unittest.TestCase):
     def test_news_card_can_be_hydrated_and_dismissed_without_network(self):
         cards = {
             'news': ({'{headline}', '{byline}', '{summary}'}, 'today'),
-            'celebration': ({'{taskName}', '{taskStars}', '{winProgress}'}, 'news')
+            'celebration': ({'{taskName}', '{taskStars}', '{winProgress}', '{submissionState}'}, 'news')
         }
         for screen, (expected_bindings, destination) in cards.items():
             nodes = list(tree(self.cards[screen]['card']['states'][0]['div']))

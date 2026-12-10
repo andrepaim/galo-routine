@@ -531,7 +531,8 @@ class MainActivity : AppCompatActivity() {
                 val tasks = result.first.data?.rows("tasks").orEmpty()
                 celebratingTask = jsonObject(
                     "name" to task.optString("name"), "starValue" to task.optInt("starValue"),
-                    "sentToday" to tasks.sentTaskCount(), "totalToday" to tasks.size
+                    "sentToday" to tasks.sentTaskCount(), "totalToday" to tasks.size,
+                    "proofRecorded" to (proof != null)
                 )
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
@@ -804,8 +805,10 @@ class MainActivity : AppCompatActivity() {
         val task = celebratingTask
         val sent = task?.optInt("sentToday") ?: 0
         val total = task?.optInt("totalToday") ?: 0
+        val proofRecorded = task?.optBoolean("proofRecorded") == true
         val progress = when {
             sent !in 1..total -> ""
+            proofRecorded -> getString(R.string.club_tasks_recorded, sent, total)
             sent == total -> getString(R.string.club_day_sent, sent, total)
             else -> getString(R.string.club_tasks_sent, sent, total)
         }
@@ -813,6 +816,7 @@ class MainActivity : AppCompatActivity() {
         val hidden = if (playback?.beforeImpact() == true) GOAL_REVEAL_IDS else emptySet()
         val card = cards.present("celebration", mapOf(
             "winProgress" to progress,
+            "submissionState" to getString(if (proofRecorded) R.string.club_proof_recorded else R.string.club_completion_pending),
             "taskName" to task?.optString("name").orEmpty(),
             "taskStars" to "${task?.optInt("starValue") ?: 0} ★"
         ), invisibleIds = hidden) { target ->

@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.RadioButton
@@ -76,6 +77,14 @@ class EditorAccessibilityTest {
                 send.performClick()
                 assertFalse(dialog.isShowing)
                 assertEquals(TaskProof.Note("Separei os livros."), proof)
+
+                var pickingPhoto = false
+                val photoDialog = ProofDialogs(activity).entry("Ler", pickPhoto = { pickingPhoto = true }) {}
+                val choosePhoto = photoDialog.findViewById<Button>(R.id.choose_proof_photo)
+                assertEquals("Escolher foto", choosePhoto.text.toString())
+                choosePhoto.performClick()
+                assertTrue(pickingPhoto)
+                assertFalse(photoDialog.isShowing)
             }
         }
     }

@@ -2,10 +2,16 @@ package br.com.andrepaim.galoroutine
 
 import android.app.AlertDialog
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
 import android.text.InputType
+import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -20,11 +26,7 @@ internal class ProofDialogs(private val context: Context) {
             text = taskName
             textSize = 18f
             isAccessibilityHeading = true
-        })
-        fields.addView(TextView(context).apply {
-            text = "Envie uma nota ou escolha uma foto."
-            textSize = 16f
-            setPadding(0, dp(5), 0, dp(12))
+            setPadding(0, 0, 0, dp(12))
         })
         fields.addView(TextView(context).apply {
             text = "Nota sobre a tarefa"
@@ -39,11 +41,43 @@ internal class ProofDialogs(private val context: Context) {
             filters = arrayOf(InputFilter.LengthFilter(MAX_PROOF_NOTE))
         }
         fields.addView(note)
+        fields.addView(TextView(context).apply {
+            text = "ou"
+            gravity = Gravity.CENTER
+            textSize = 14f
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            setPadding(0, dp(6), 0, dp(6))
+        })
+        val choosePhoto = Button(context).apply {
+            id = R.id.choose_proof_photo
+            text = "Escolher foto"
+            isAllCaps = false
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setTextColor(context.getColor(R.color.club_ink))
+            stateListAnimator = null
+            val outline = GradientDrawable().apply {
+                setColor(context.getColor(R.color.club_paper_panel))
+                setStroke(dp(1), context.getColor(R.color.club_paper_muted))
+                cornerRadius = dp(8).toFloat()
+            }
+            background = RippleDrawable(ColorStateList.valueOf(0x22694D0D), outline, null)
+            backgroundTintList = null
+        }
+        fields.addView(choosePhoto, LinearLayout.LayoutParams(-1, -2))
+
         val dialog = AlertDialog.Builder(context).setTitle("Comprovante")
             .setView(scroll(fields)).setNegativeButton("Cancelar", null)
-            .setNeutralButton("Escolher foto") { _, _ -> pickPhoto() }
             .setPositiveButton("Enviar nota", null).create()
+        choosePhoto.setOnClickListener {
+            dialog.dismiss()
+            pickPhoto()
+        }
         dialog.setOnShowListener {
+            dialog.window?.setSoftInputMode(
+                WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            )
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val text = note.text.toString().trim()
                 if (text.isBlank()) {

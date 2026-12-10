@@ -35,7 +35,7 @@ internal data class SavedChildScreen(
                 jsonObject(
                     "name" to it.optString("name").take(500), "starValue" to it.optInt("starValue"),
                     "sentToday" to it.optInt("sentToday"), "totalToday" to it.optInt("totalToday"),
-                    "replay" to it.optBoolean("replay")
+                    "replay" to it.optBoolean("replay"), "proofRecorded" to it.optBoolean("proofRecorded")
                 )
             }
             return jsonObject(
