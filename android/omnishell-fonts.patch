@@ -11,7 +11,7 @@
 @@ -81,9 +82,12 @@
      private var lastAppliedAstCount = -1
      private var unsubscribeVars: (() -> Unit)? = null
- 
+
 -    fun mountView(activity: AppCompatActivity): Div2View {
 +    fun mountView(activity: AppCompatActivity): Div2View = mountView(activity, emptyMap())
 +
