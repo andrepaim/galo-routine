@@ -4,8 +4,12 @@ set -eu
 android_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 destination="$android_dir/.omnishell"
 revision=fccb2e668fe8767ae5bc295374c933fec72b6198
+fonts_patch="$android_dir/omnishell-fonts.patch"
 if [ -f "$destination/.galo-pinned-revision" ] &&
    [ "$(cat "$destination/.galo-pinned-revision")" = "$revision" ]; then
+    if ! git -C "$destination" apply --reverse --check "$fonts_patch" 2>/dev/null; then
+        git -C "$destination" apply "$fonts_patch"
+    fi
     exit 0
 fi
 if [ -e "$destination" ]; then
@@ -23,5 +27,6 @@ git -C "$temporary" checkout -q --detach FETCH_HEAD
 sed 's/api("com.pronto:omnishell-android:0.1.0")/api(project(":"))/' \
     "$temporary/android/divkit-android/build.gradle.kts" >"$temporary/gradle.patched"
 mv "$temporary/gradle.patched" "$temporary/android/divkit-android/build.gradle.kts"
+git -C "$temporary" apply "$fonts_patch"
 printf '%s\n' "$revision" >"$temporary/.galo-pinned-revision"
 mv "$temporary" "$destination"
