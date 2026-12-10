@@ -65,10 +65,12 @@ internal fun familySettingsDialog(
                         else -> null
                     }
                     if (invalidField != null) {
-                        invalidField.error = context.getString(if (invalidField == zone) {
+                        error.setText(if (invalidField == zone) {
                             R.string.club_family_time_zone_error
                         } else R.string.club_family_name_error)
+                        error.visibility = View.VISIBLE
                         invalidField.requestFocus()
+                        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
                         return@setOnClickListener
                     }
                     error.visibility = View.GONE
