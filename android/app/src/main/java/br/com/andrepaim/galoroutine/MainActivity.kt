@@ -7,10 +7,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.DecelerateInterpolator
-import androidx.core.view.doOnLayout
 import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.content.Intent
@@ -61,6 +62,9 @@ class MainActivity : AppCompatActivity() {
     private var refreshing = false
     private var celebration: Job? = null
     private var celebrationDeadline = 0L
+    private var goalPlayback: GoalPlayback? = null
+    private var goalHapticPending = false
+    private var goalCard: View? = null
     private var liveConnection: Job? = null
     private var offlineRetry: Job? = null
     private var midnight: Job? = null
@@ -147,6 +151,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         visiblyActive = false
+        endGoalMotion()
         celebration?.cancel()
         liveConnection?.cancel()
         offlineRetry?.cancel()
@@ -177,6 +182,9 @@ class MainActivity : AppCompatActivity() {
         screen = target
         banner = null
         if (target == "news" && previous != "celebration") headlineLoading = true
+        endGoalMotion()
+        goalPlayback = if (target == "celebration" && ValueAnimator.areAnimatorsEnabled()) GoalPlayback() else null
+        goalHapticPending = event == "complete" && target == "celebration"
         if (target == "celebration") celebrationDeadline = SystemClock.elapsedRealtime() + celebrationTimeout()
         render(enteringCelebration = target == "celebration")
         when (target) {
@@ -433,7 +441,6 @@ class MainActivity : AppCompatActivity() {
                     "name" to task.optString("name"), "starValue" to task.optInt("starValue"),
                     "sentToday" to tasks.sentTaskCount(), "totalToday" to tasks.size
                 )
-                views.root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
                     if (session === device) {
@@ -648,17 +655,40 @@ class MainActivity : AppCompatActivity() {
         )) { target ->
             if (target == program.next(screen, "advance")) navigate("advance")
         }
-        views.showProntoCard(card)
-        if (entering && ValueAnimator.areAnimatorsEnabled()) {
-            card.doOnLayout {
-                card.pivotX = card.width * 0.5f
-                card.pivotY = 0f
-                card.rotation = -1.6f
-                card.translationY = -12f * resources.displayMetrics.density
-                card.animate().rotation(0f).translationY(0f)
-                    .setInterpolator(DecelerateInterpolator()).setDuration(300).start()
+        val playback = goalPlayback
+        goalCard = card
+        card.animate().cancel()
+        card.translationY = 0f
+        card.alpha = if (playback?.beforeImpact() == true) 0.72f else 1f
+
+        views.showGoal(playback) {
+            if (visiblyActive && screen == "celebration" && goalPlayback === playback) {
+                confirmGoal()
+                card.translationY = 5f * resources.displayMetrics.density
+                card.animate().alpha(1f).translationY(0f).setDuration(230)
+                    .setInterpolator(DecelerateInterpolator()).start()
             }
         }
+        views.showProntoCard(card)
+        if (entering && playback == null) confirmGoal()
+    }
+
+    private fun confirmGoal() {
+        if (!goalHapticPending) return
+        goalHapticPending = false
+        views.root.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    }
+
+    private fun endGoalMotion() {
+        goalPlayback?.stop()
+        goalPlayback = null
+        goalHapticPending = false
+        goalCard?.let { card ->
+            card.animate().cancel()
+            card.alpha = 1f
+            card.translationY = 0f
+        }
+        goalCard = null
     }
 
     private fun showHeadline() {

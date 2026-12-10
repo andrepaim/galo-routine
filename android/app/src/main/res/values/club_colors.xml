@@ -1,5 +1,6 @@
 <resources>
     <color name="club_ink">#101110</color>
+    <color name="club_night_ink">#0B1119</color>
     <color name="club_ink_panel">#20211F</color>
     <color name="club_ink_rule">#424138</color>
     <color name="club_ink_pending">#2A2418</color>
