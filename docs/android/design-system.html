@@ -471,7 +471,7 @@
           <h3>Linhas compactas de tarefa</h3>
           <div class="task-list">
             <div class="task">
-              <span class="tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
+              <span class="tile" aria-hidden="true"><svg class="icon"><use href="#club_open"/></svg></span>
               <div><h3>Organizar a mochila</h3><div class="task-meta"><p class="time">07:00 – 19:00</p><span class="chip">3 ★</span></div><p>Conferir o material para amanhã</p></div>
               <div class="row-actions"><span class="mock-action secondary">Concluir</span></div>
             </div>
@@ -480,12 +480,12 @@
               <div><h3>Arrumar o quarto</h3><div class="task-meta"><p class="time">18:00 – 20:00</p><span class="chip">2 ★</span></div><span class="state approved">Aprovada</span></div>
             </div>
             <div class="task is-pending">
-              <span class="tile" aria-hidden="true"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 7v5l4 2" fill="none" stroke="currentColor" stroke-width="1.7"/></svg></span>
+              <span class="tile" aria-hidden="true"><svg class="icon"><use href="#club_clock"/></svg></span>
               <div><h3>Praticar leitura</h3><div class="task-meta"><span class="chip">2 ★</span></div><p>Ler por 15 minutos</p><span class="state pending">Aguardando revisão</span></div>
               <div class="row-actions"><span class="mock-action quiet">Desfazer</span></div>
             </div>
             <div class="task is-rejected">
-              <span class="tile"><svg class="icon" aria-hidden="true"><use href="#club_checklist"/></svg></span>
+              <span class="tile"><svg class="icon" aria-hidden="true"><use href="#club_open"/></svg></span>
               <div><h3>Separar uniforme</h3><div class="task-meta"><span class="chip">1 ★</span></div><span class="state rejected">Precisa refazer</span><p>Faltaram as meias.</p><span class="mock-action secondary">Concluir de novo</span></div>
             </div>
           </div>
@@ -725,7 +725,7 @@
         </li>
         <li>
           <span class="icon-box gold"><svg class="icon" aria-hidden="true"><use href="#club_checklist"/></svg></span>
-          <div><strong>Lista marcada</strong><code>club_checklist</code><small>21 dp em Hoje. Também identifica tarefas. Destino anuncia “Hoje”.</small></div>
+          <div><strong>Lista marcada</strong><code>club_checklist</code><small>21 dp no destino da rotina. A barra anuncia “Hoje”.</small></div>
         </li>
         <li>
           <span class="icon-box dark"><svg class="icon" aria-hidden="true"><use href="#club_prize"/></svg></span>
@@ -752,8 +752,16 @@
           <div><strong>Estrela</strong><code>club_star</code><small>23 dp ao lado do saldo em Hoje e Prêmios. O saldo inteiro é anunciado como “12 estrelas disponíveis”.</small></div>
         </li>
         <li>
+          <span class="icon-box dark"><svg class="icon" aria-hidden="true"><use href="#club_open"/></svg></span>
+          <div><strong>Tarefa disponível</strong><code>club_open</code><small>Círculo de traço simples, em caixa de 27 dp. A linha identifica a tarefa e anuncia a ação de concluir.</small></div>
+        </li>
+        <li>
+          <span class="icon-box gold"><svg class="icon" aria-hidden="true"><use href="#club_clock"/></svg></span>
+          <div><strong>Em revisão</strong><code>club_clock</code><small>Relógio de 27 dp. O texto diz se a tarefa aguarda sincronização ou revisão.</small></div>
+        </li>
+        <li>
           <span class="icon-box light"><svg class="icon" aria-hidden="true"><use href="#club_check"/></svg></span>
-          <div><strong>Confirmação</strong><code>club_check</code><small>A tarefa aprovada troca o emoji pelo visto em uma caixa de 35 dp, ou 42 dp no arranjo ampliado, e margem interna de 5 dp.</small></div>
+          <div><strong>Confirmação</strong><code>club_check</code><small>O visto aparece nas tarefas aprovadas, em uma caixa de 27 dp com margem interna de 3 dp. A linha também informa “Aprovada”.</small></div>
         </li>
         <li>
           <span class="icon-box light"><svg class="icon" aria-hidden="true"><use href="#club_external"/></svg></span>
@@ -883,6 +891,8 @@
       <symbol id="club_star" viewBox="0 0 24 24">
         <path fill="currentColor" d="M12,1.9l3.1,6.28 6.93,1.01 -5.01,4.88 1.18,6.9L12,17.71 5.8,20.97l1.18,-6.9 -5.01,-4.88L8.9,8.18z"/>
       </symbol>
+      <symbol id="club_open" viewBox="0 0 24 24"><path d="M12,3a9,9 0,1 0,0.01 0" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="club_clock" viewBox="0 0 24 24"><path d="M12,3a9,9 0,1 0,0.01 0 M12,7v5l3.5,2" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="club_check" viewBox="0 0 24 24">
         <path fill="currentColor" d="M9,16.17 4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"/>
       </symbol>
