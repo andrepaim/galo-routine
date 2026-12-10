@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="240" viewBox="0 0 960 240" preserveAspectRatio="none">
+  <defs>
+    <pattern id="thread" width="11" height="11" patternUnits="userSpaceOnUse">
+      <path d="m1 0-3 11m14-11-3 11" stroke="#fff0b5" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <!-- Screen-printed stripes follow the seam all the way to the tip. -->
+  <path d="M38 0h884v31L480 216 38 31Z" fill="#e7b849"/>
+  <path d="M38 0h27v18l415 175L895 18V0h27v31L480 216 38 31Z" fill="#d09d38"/>
+  <path d="M75 0v10l405 172L885 10V0" fill="none" stroke="#f1d488" stroke-width="3"/>
+  <path d="M56 0v24l424 179L904 24V0" fill="none" stroke="#876624" stroke-width="3" stroke-dasharray="7 5"/>
+  <path d="m43 32 437 184L917 32v18L480 235 43 50Z" fill="#bb9442"/>
+  <path d="m43 32 437 184L917 32v18L480 235 43 50Z" fill="url(#thread)"/>
+  <g fill="#101110">
+    <path d="m130 0 350 147L830 0h-72L480 117 202 0Z"/>
+    <path d="m244 0 236 99L716 0h-37l-199 84L281 0Z"/>
+    <path d="m322 0 158 66L638 0h-21L480 58 343 0Z"/>
+  </g>
+</svg>

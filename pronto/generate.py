@@ -43,13 +43,16 @@ def projector():
     return directory / 'project-native.ts'
 
 
-def style_card(node, styles, seen):
+def style_card(node, styles, seen, image_uris):
     key = node.get('id')
     if key in styles:
         node.update(styles[key])
         seen.add(key)
+    for background in node.get('background', []):
+        if background['type'] == 'image':
+            background['image_url'] = image_uris[background['image_url']]
     for child in node.get('items', []):
-        style_card(child, styles, seen)
+        style_card(child, styles, seen, image_uris)
 
 
 def compile_assets():
@@ -68,7 +71,7 @@ def compile_assets():
     styles = json.loads(run(cue, 'export', '-e', 'cardStyles'))
     illustrations = {
         'atletico-badge.svg': ROOT.parent / 'frontend/public/atletico-badge.svg',
-        'estrela.svg': ROOT / 'shell/art/estrela.svg',
+        **{image.name: image for image in (ROOT / 'shell/art').glob('*.svg')},
     }
     image_uris = {name: 'data:image/svg+xml;base64,' + base64.b64encode(path.read_bytes()).decode()
                   for name, path in illustrations.items()}
@@ -89,7 +92,7 @@ def compile_assets():
         card = screen['divkit']
         rules = styles.get(name, {})
         seen = set()
-        style_card(card['card']['states'][0]['div'], rules, seen)
+        style_card(card['card']['states'][0]['div'], rules, seen, image_uris)
         if seen != set(rules):
             raise SystemExit(f'{name}: absent node IDs {set(rules) - seen}')
         cards[name] = card

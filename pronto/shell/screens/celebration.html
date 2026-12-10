@@ -1,13 +1,16 @@
 <section class="screen" id="celebration-card" data-screen="celebration" aria-live="polite">
-  <img id="victory-illustration" src="estrela.svg" height="200" alt="">
-  <h1 class="hero-title" id="celebration-title">Arrasou!</h1>
+  <section id="victory-pennant">
+    <img id="victory-illustration" src="flamula-cordao.svg" alt="">
+    <section id="pennant-body">
+      <img id="celebration-crest" src="atletico-badge.svg" width="48" height="48" alt="Atlético Mineiro">
+      <h1 class="hero-title" id="celebration-title">Arrasou!</h1>
+      <output id="task-stars" data-text="{taskStars}"></output>
+    </section>
+    <img id="pennant-tail" src="flamula-ponta.svg" alt="">
+  </section>
   <section id="task-receipt">
-    <header id="submission">
-      <img id="celebration-crest" src="atletico-badge.svg" width="32" height="32" alt="Atlético Mineiro">
-      <p id="submitted-label">Tarefa enviada</p>
-    </header>
+    <p id="submitted-label">Tarefa enviada</p>
     <p id="task-name" data-text="{taskName}"></p>
-    <output class="title" id="task-stars" data-text="{taskStars}"></output>
     <p id="pending-note">As estrelas aguardam aprovação.</p>
   </section>
   <a id="advance-story" data-route="news">Ver notícia do Galo</a>
