@@ -11,6 +11,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.widget.doAfterTextChanged
 import org.json.JSONObject
 import java.text.NumberFormat
 import java.time.Instant
@@ -44,6 +45,19 @@ internal fun familySettingsDialog(
         visibility = View.GONE
     }
     fields.addView(error)
+    val inputs = listOf(parent, child, zone)
+    fun isValid(input: EditText): Boolean {
+        val value = input.text.toString().trim()
+        return if (input === zone) value == "UTC" || value in zones else value.length in 1..100
+    }
+    inputs.forEach { input ->
+        input.doAfterTextChanged {
+            if (error.tag === input && isValid(input)) {
+                error.visibility = View.GONE
+                error.tag = null
+            }
+        }
+    }
     val scroll = ScrollView(context).apply { addView(fields) }
     return AlertDialog.Builder(context)
         .setTitle(R.string.club_edit_family)
@@ -55,16 +69,9 @@ internal fun familySettingsDialog(
                 val positive = getButton(AlertDialog.BUTTON_POSITIVE)
                 val negative = getButton(AlertDialog.BUTTON_NEGATIVE)
                 positive.setOnClickListener {
-                    val parentName = parent.text.toString().trim()
-                    val childName = child.text.toString().trim()
-                    val timeZone = zone.text.toString().trim()
-                    val invalidField = when {
-                        parentName.length !in 1..100 -> parent
-                        childName.length !in 1..100 -> child
-                        timeZone !in zones && timeZone != "UTC" -> zone
-                        else -> null
-                    }
+                    val invalidField = inputs.firstOrNull { !isValid(it) }
                     if (invalidField != null) {
+                        error.tag = invalidField
                         error.setText(if (invalidField == zone) {
                             R.string.club_family_time_zone_error
                         } else R.string.club_family_name_error)
@@ -74,9 +81,13 @@ internal fun familySettingsDialog(
                         return@setOnClickListener
                     }
                     error.visibility = View.GONE
+                    error.tag = null
                     positive.isEnabled = false
                     negative.isEnabled = false
                     setCancelable(false)
+                    val parentName = parent.text.toString().trim()
+                    val childName = child.text.toString().trim()
+                    val timeZone = zone.text.toString().trim()
                     save(jsonObject("parentName" to parentName, "childName" to childName, "timeZone" to timeZone)) { message ->
                         if (message == null) {
                             dismiss()
