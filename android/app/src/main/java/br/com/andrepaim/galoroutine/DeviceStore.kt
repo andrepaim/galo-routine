@@ -43,7 +43,11 @@ internal class DeviceStore(context: Context) {
     private val proofDirectory = File(context.noBackupFilesDir, "task-proof")
 
     fun session(): DeviceSession? {
-        val encrypted = preferences.getString("session", null) ?: return null
+        val encrypted = preferences.getString("session", null)
+        if (encrypted == null) {
+            discardUnusedProofPhotos(emptyList())
+            return null
+        }
         return try {
             val (iv, body) = encrypted.split('.').map { Base64.decode(it, Base64.NO_WRAP) }
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")

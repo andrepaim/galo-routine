@@ -11,6 +11,7 @@ import org.json.JSONArray
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +24,50 @@ import java.util.concurrent.TimeUnit
 
 @RunWith(AndroidJUnit4::class)
 class ProofPersistenceTest {
+    @Test
+    fun familySwitchAndUnpairRemovePrivateProofIncludingInterruptedCleanup() {
+        withPrivateStorage { context, storage ->
+            val store = DeviceStore(context)
+            val first = DeviceSession("first-token", "child", "first-family", "https://family.example")
+            val second = DeviceSession("second-token", "child", "second-family", first.origin)
+            val photo = CompletionCommand(
+                UUID.randomUUID().toString(), "task", "2026-01-01", false, hasProofPhoto = true
+            )
+            val note = CompletionCommand(
+                UUID.randomUUID().toString(), "other-task", photo.date, false, proofNote = "Nota privada."
+            )
+            val file = File(storage, "task-proof/${photo.id}.jpg")
+            val bytes = byteArrayOf(1, 2, 3)
+            fun saveProofs() {
+                store.saveProofPhoto(photo.id, bytes, emptyList())
+                store.saveToday(jsonObject("date" to photo.date), listOf(photo, note))
+                assertTrue(file.isFile)
+            }
+
+            store.pair(first)
+            saveProofs()
+            store.pair(second)
+            assertEquals(second, store.session())
+            assertNull(store.today())
+            assertTrue(store.commands().isEmpty())
+            assertFalse(file.exists())
+
+            saveProofs()
+            store.clear()
+            assertNull(store.session())
+            assertTrue(store.commands().isEmpty())
+            assertFalse(file.exists())
+
+            store.pair(first)
+            saveProofs()
+            val prefs = context.getSharedPreferences("galo.family", Context.MODE_PRIVATE)
+            assertTrue(prefs.edit().clear().commit())
+            assertTrue(file.isFile)
+            assertNull(DeviceStore(context).session())
+            assertFalse(file.exists())
+        }
+    }
+
     @Test
     fun decodedPhotoAndProofCommandsSurviveReopeningTheStoreUntilAcknowledged() {
         withPrivateStorage { context, storage ->
