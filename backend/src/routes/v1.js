@@ -13,6 +13,7 @@ const { rowToTask, rowToReward, rowToCompletion, rowToRedemption, rowToPeriod } 
 const { getShownIds, mergeShownIds } = require('../services/news-state');
 const { getGaloSchedule } = require('../galo-feed');
 const { fail } = require('../services/errors');
+const { completionProof } = require('../services/completion-proof');
 
 router.post('/devices/pair', (req, res) => {
   res.json(pairDevice(req.body.code, req.body.name, req.ip));
@@ -130,6 +131,7 @@ const today = db.transaction((familyId) => {
   const read = item => item.kind === 'news' && seen.has(item.id);
   return {
     date: day, timeZone: family.time_zone, childName: family.child_name, starBalance: family.star_balance,
+    capabilities: { completionProof: true },
     period: period ? rowToPeriod(period) : null, tasks, shownIds,
     feed: all.filter(item => !read(item)), previousNews: all.filter(read).slice(0, 24),
   };
@@ -147,20 +149,50 @@ const taskAdmin = require('./tasks');
 const rewardAdmin = require('./rewards');
 const periods = require('./periods');
 
-router.post('/tasks/:id/complete', (req, res) => {
-  res.json(taskCommand(req.user.familyId, req.params.id, 'complete', req.body.commandId, req.body.date));
-});
+function completeTask(requireProof) {
+  return async (req, res, next) => {
+    try {
+      const { commandId, date, proof } = req.body;
+      const evidence = await completionProof(proof);
+      if (requireProof && !evidence) fail(400, 'PROOF_REQUIRED', 'Add a photo or a note to submit this task.');
+      res.json(taskCommand(req.user.familyId, req.params.id, 'complete', commandId, date, null, evidence));
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+router.post('/tasks/:id/complete', completeTask(false));
+router.post('/completion-proof/tasks/:id', completeTask(true));
 router.post('/tasks/:id/undo', (req, res) => {
   res.json(taskCommand(req.user.familyId, req.params.id, 'undo', req.body.commandId, req.body.date, req.body.completionId));
 });
 
 router.get('/parent/queue', requireParent, (req, res) => {
   const familyId = req.user.familyId;
-  const completions = db.prepare("SELECT * FROM completions WHERE family_id = ? AND status = 'pending' ORDER BY completed_at")
-    .all(familyId).map(rowToCompletion);
+  const completions = db.prepare(`
+    SELECT c.*, p.note AS proof_note, p.photo IS NOT NULL AS has_proof_photo
+    FROM completions c LEFT JOIN completion_proofs p ON p.completion_id = c.id
+    WHERE c.family_id = ? AND c.status = 'pending' ORDER BY c.completed_at
+  `).all(familyId).map(row => ({
+    ...rowToCompletion(row),
+    ...(row.proof_note !== null ? { proofNote: row.proof_note } : {}),
+    ...(row.has_proof_photo ? { hasProofPhoto: true } : {}),
+  }));
   const redemptions = db.prepare("SELECT * FROM redemptions WHERE family_id = ? AND status = 'pending' ORDER BY redeemed_at")
     .all(familyId).map(rowToRedemption);
   res.json({ completions, redemptions });
+});
+
+router.get('/completions/:id/proof', requireParent, (req, res) => {
+  const proof = db.prepare(`
+    SELECT p.photo FROM completion_proofs p JOIN completions c ON c.id = p.completion_id
+    WHERE c.family_id = ? AND p.completion_id = ? AND p.photo IS NOT NULL
+  `).get(req.user.familyId, req.params.id);
+  if (!proof) fail(404, 'NOT_FOUND', 'Proof photo not found.');
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Cross-Origin-Resource-Policy', 'same-origin');
+  res.type('jpeg').send(proof.photo);
 });
 
 for (const action of ['approve', 'reject']) {

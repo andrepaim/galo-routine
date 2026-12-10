@@ -131,6 +131,15 @@ describe('Period and task commands', () => {
     }));
   });
 
+  it('uses the proof-specific operation so an older server cannot drop the evidence', async () => {
+    mockFetch.mockReturnValue(jsonResponse({ completion: {} }));
+    const proof = { kind: 'note', note: 'Separei os livros.' } as const;
+    await completeTask('t1', '2026-01-06', 'proof-id', proof);
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/completion-proof/tasks/t1', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ commandId: 'proof-id', date: '2026-01-06', proof }),
+    }));
+  });
+
   it('sends review as a command with its reason', async () => {
     mockFetch.mockReturnValue(jsonResponse({ completion: {} }));
     await reviewTask('comp-1', 'reject', 'Tente novamente');

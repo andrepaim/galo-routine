@@ -80,6 +80,15 @@ CREATE TABLE IF NOT EXISTS completions (
   on_time_bonus INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS completion_proofs (
+  completion_id TEXT PRIMARY KEY REFERENCES completions(id) ON DELETE CASCADE,
+  note TEXT,
+  photo BLOB,
+  CHECK ((note IS NULL) <> (photo IS NULL)),
+  CHECK (length(note) BETWEEN 1 AND 500),
+  CHECK (length(photo) BETWEEN 1 AND 786432)
+);
+
 CREATE TABLE IF NOT EXISTS rewards (
   id TEXT PRIMARY KEY,
   family_id TEXT NOT NULL,

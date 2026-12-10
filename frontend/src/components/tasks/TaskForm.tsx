@@ -189,9 +189,10 @@ export function TaskForm({
 
         {/* Requires Proof */}
         <div className="flex items-center justify-between py-3 mt-2">
-          <span className="text-sm text-text-primary">Requer comprovante (foto/nota)</span>
+          <label htmlFor="requires-proof" className="text-sm text-text-primary">Requer comprovante (foto/nota)</label>
           <label className="relative inline-flex items-center cursor-pointer">
             <input
+              id="requires-proof"
               type="checkbox"
               checked={requiresProof}
               onChange={(e) => setRequiresProof(e.target.checked)}

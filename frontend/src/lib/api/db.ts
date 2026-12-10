@@ -8,6 +8,7 @@ import type {
   Task,
   Period,
   TaskCompletion,
+  CompletionProof,
   Family,
   FamilySettings,
   Reward,
@@ -130,10 +131,12 @@ function commandId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export async function completeTask(taskId: string, date: string, id: string = commandId()) {
-  return apiFetch<{ completion: TaskCompletion }>(`/v1/tasks/${encodeURIComponent(taskId)}/complete`, {
+export async function completeTask(taskId: string, date: string, id: string = commandId(), proof?: CompletionProof) {
+  const task = encodeURIComponent(taskId);
+  const path = proof ? `/v1/completion-proof/tasks/${task}` : `/v1/tasks/${task}/complete`;
+  return apiFetch<{ completion: TaskCompletion }>(path, {
     method: 'POST',
-    body: JSON.stringify({ commandId: id, date }),
+    body: JSON.stringify({ commandId: id, date, proof }),
   });
 }
 

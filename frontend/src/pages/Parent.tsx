@@ -7,6 +7,38 @@ import { useCurrentPeriod } from '../lib/hooks/useCurrentPeriod';
 import { DevicePairing } from '../components/galo/DevicePairing';
 import { useTodayTasks } from '../lib/hooks/useTodayTasks';
 
+function ReviewProof({ completion }: { completion: TaskCompletion }) {
+  const [showPhoto, setShowPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState(false);
+  if (!completion.proofNote && !completion.hasProofPhoto) return null;
+  return (
+    <div className="mt-3 border-t border-card-border pt-3 text-sm">
+      {completion.proofNote && (
+        <>
+          <p className="font-semibold text-text-primary">Nota do comprovante</p>
+          <p className="mt-1 whitespace-pre-wrap break-words text-text-secondary">{completion.proofNote}</p>
+        </>
+      )}
+      {completion.hasProofPhoto && completion.id && (
+        <>
+          <button type="button" aria-expanded={showPhoto}
+            className="min-h-12 text-left font-semibold text-star-gold"
+            onClick={() => { setShowPhoto(!showPhoto); setPhotoError(false); }}>
+            {showPhoto ? 'Ocultar foto' : 'Ver foto do comprovante'}
+          </button>
+          {showPhoto && (photoError
+            ? <p role="alert" className="text-accent-red">Não foi possível abrir a foto.</p>
+            : <img
+                src={`/api/v1/completions/${encodeURIComponent(completion.id)}/proof`}
+                alt={`Comprovante de ${completion.taskName}`}
+                onError={() => setPhotoError(true)}
+                className="w-full max-h-96 object-contain rounded-lg" />)}
+        </>
+      )}
+    </div>
+  );
+}
+
 export default function Parent() {
   const navigate = useNavigate();
 
@@ -138,7 +170,6 @@ export default function Parent() {
             <div className="flex flex-col gap-3">
               {pendingCompletions.map((completion) => {
                 const task = todayTasks.find((t) => t.id === completion.taskId);
-                if (!task) return null;
                 return (
                   <div
                     key={completion.id}
@@ -146,11 +177,11 @@ export default function Parent() {
                   >
                     <div className="flex items-center gap-3">
                       <div className="w-9 h-9 flex items-center justify-center shrink-0">
-                        <span className="text-2xl">{task.icon || '📝'}</span>
+                        <span className="text-2xl">{task?.icon || '📝'}</span>
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-base font-semibold text-text-primary truncate">{task.name}</p>
-                        <p className="text-sm text-star-gold">⭐ {task.starValue || 1} estrelas</p>
+                        <p className="text-base font-semibold text-text-primary truncate">{completion.taskName}</p>
+                        <p className="text-sm text-star-gold">⭐ {completion.taskStarValue} estrelas</p>
                         {completion.completedAt && (
                           <p className="text-xs text-text-muted">
                             {new Date(completion.completedAt as string).toLocaleTimeString('pt-BR', {
@@ -175,6 +206,7 @@ export default function Parent() {
                         </button>
                       </div>
                     </div>
+                    <ReviewProof completion={completion} />
                   </div>
                 );
               })}
