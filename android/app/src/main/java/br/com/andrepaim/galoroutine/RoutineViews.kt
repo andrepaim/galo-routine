@@ -691,14 +691,16 @@ internal class RoutineViews(private val context: MainActivity) {
         val cost = reward.optInt("starCost")
         val available = reward.optString("availability") != "limited" || reward.optInt("quantity") > 0
         val ticket = ProgrammeTicket(darkPanel, inkRule, density(), rail = goldDark, stubColor = goldPale, stubBelow = below)
-        val card = (if (below) column() else row()).apply { background = ticket }
+        val card = (if (below) column() else row().apply { gravity = Gravity.CENTER_VERTICAL }).apply {
+            background = ticket
+        }
         parent.addView(card, cardParams())
 
         val detail = column().apply {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(10), dp(10), dp(10))
         }
-        card.addView(detail, if (below) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -1, 1f))
+        card.addView(detail, if (below) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
         itemTitle(detail, name, reward.text("description"), reward.text("icon"), R.drawable.club_prize, onInk = true)
 
         val stub = (if (below) row() else column()).apply {
