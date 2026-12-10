@@ -1,6 +1,7 @@
 package br.com.andrepaim.galoroutine
 
 import android.app.AlertDialog
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
@@ -11,12 +12,16 @@ import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.time.LocalDate
+import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class EditorAccessibilityTest {
@@ -112,6 +117,52 @@ class EditorAccessibilityTest {
                 assertEquals("01234567", entered)
                 field.setText("012345678")
                 assertEquals("01234567", field.text.toString())
+            }
+        }
+    }
+
+    @Test
+    fun todayShowsTasksInTheFirstPortraitViewport() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                assumeTrue(activity.resources.configuration.fontScale == 1f)
+                val day = LocalDate.now(familyZone(null)).toString()
+                val tasks = listOf("Organizar a mochila", "Arrumar o quarto", "Praticar leitura").map { name ->
+                    jsonObject("name" to name, "status" to "available", "starValue" to 2,
+                        "description" to "Tarefa de hoje", "startTime" to "07:00", "endTime" to "19:00")
+                }
+                val today = jsonObject(
+                    "childName" to "Bia", "date" to day, "starBalance" to 12,
+                    "period" to jsonObject("status" to "active", "startDay" to day, "endDay" to day),
+                    "tasks" to JSONArray(tasks)
+                )
+                val views = routineViews(activity)
+                views.begin("today")
+                views.toolbar()
+                views.mainNavigation({}, {}, {})
+                views.today(today) { _, _ -> }
+
+                val frame = views.root
+                val density = activity.resources.displayMetrics.density
+                fun pixels(dp: Int) = (dp * density).roundToInt()
+                fun exact(dp: Int) = View.MeasureSpec.makeMeasureSpec(pixels(dp), View.MeasureSpec.EXACTLY)
+                frame.setPadding(0, pixels(24), 0, pixels(24))
+                frame.measure(exact(360), exact(760))
+                frame.layout(0, 0, pixels(360), pixels(760))
+
+                fun bounds(description: String): Rect {
+                    val view = frame.descendants().first { it.contentDescription == description }
+                    return Rect().apply {
+                        view.getDrawingRect(this)
+                        frame.offsetDescendantRectToMyCoords(view, this)
+                    }
+                }
+                val footer = bounds("Hoje")
+                tasks.take(2).forEach { task ->
+                    val name = task.getString("name")
+                    val action = bounds("Concluir: $name")
+                    assertTrue("$name is above bottom navigation at the initial scroll position", action.bottom <= footer.top)
+                }
             }
         }
     }
