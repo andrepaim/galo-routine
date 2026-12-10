@@ -23,10 +23,11 @@ class EditorAccessibilityTest {
     @Test
     fun taskLabelsPersistAndWeekdayControlsFollowRecurrence() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var dialog: AlertDialog
+            var submitted: JSONObject? = null
             scenario.onActivity { activity ->
                 val item = jsonObject("name" to "Ler", "starValue" to 4, "requiresProof" to true)
-                var submitted: JSONObject? = null
-                val dialog = routineViews(activity).itemDialog(item, reward = false) { submitted = it }
+                dialog = routineViews(activity).itemDialog(item, reward = false) { submitted = it }
 
                 assertEquals("Ler", dialog.field<EditText>("Nome").text.toString())
                 assertEquals("4", dialog.field<EditText>("Estrelas").text.toString())
@@ -40,6 +41,9 @@ class EditorAccessibilityTest {
                 assertFalse(dialog.control<CheckBox>("Segunda").isShown)
                 dialog.control<RadioButton>("Dias da semana").performClick()
                 assertTrue(dialog.control<CheckBox>("Segunda").isChecked)
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
                 val values = checkNotNull(submitted)
                 assertEquals(1, values.getJSONObject("recurrence").getJSONArray("days").getInt(0))
