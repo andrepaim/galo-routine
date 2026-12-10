@@ -27,6 +27,38 @@ import kotlin.math.roundToInt
 @RunWith(AndroidJUnit4::class)
 class EditorAccessibilityTest {
     @Test
+    fun familyErrorClearsOnceTheTimeZoneIsValid() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                var saved: JSONObject? = null
+                val profile = jsonObject("parentName" to "Paulo", "childName" to "Bia", "timeZone" to "America/Sao_Paulo")
+                val dialog = familySettingsDialog(activity, profile) { values, result ->
+                    saved = values
+                    result(null)
+                }
+                val zone = dialog.field<EditText>("Fuso horário")
+                val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+
+                zone.setText("Invalid/Nowhere")
+                save.performClick()
+                val message = dialog.control<TextView>("Digite um fuso horário IANA válido.")
+                assertTrue(message.isShown)
+                assertNull(saved)
+
+                zone.setText("Invalid/Somewhere")
+                assertTrue(message.isShown)
+                zone.setText("America/Manaus")
+                assertFalse(message.isShown)
+                assertNull(saved)
+
+                save.performClick()
+                assertEquals("America/Manaus", saved?.getString("timeZone"))
+                assertFalse(dialog.isShowing)
+            }
+        }
+    }
+
+    @Test
     fun requiredProofNoteStaysOpenUntilTextIsEntered() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
