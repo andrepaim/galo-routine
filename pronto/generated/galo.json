@@ -1,0 +1,114 @@
+{
+    "initial": "today",
+    "celebrationDelayMs": 1800,
+    "screens": {
+        "today": {
+            "title": "Hoje",
+            "route": "/"
+        },
+        "celebration": {
+            "title": "Mandou bem!",
+            "route": "/comemoracao"
+        },
+        "news": {
+            "title": "Notícias do Galo",
+            "route": "/noticias"
+        },
+        "pin": {
+            "title": "Área da família",
+            "route": "/familia"
+        },
+        "review": {
+            "title": "Revisar tarefas",
+            "route": "/revisao"
+        },
+        "manage": {
+            "title": "Gerenciar rotina",
+            "route": "/gerenciar"
+        },
+        "rewards": {
+            "title": "Meus prêmios",
+            "route": "/premios"
+        },
+        "periods": {
+            "title": "Períodos",
+            "route": "/periodos"
+        },
+        "pair": {
+            "title": "Conectar à família",
+            "route": "/conectar"
+        }
+    },
+    "transitions": {
+        "today": {
+            "go_to_today": "today",
+            "complete": "celebration",
+            "parent": "pin",
+            "rewards": "rewards",
+            "news": "news",
+            "pair": "pair"
+        },
+        "celebration": {
+            "go_to_today": "today",
+            "advance": "news",
+            "back": "news"
+        },
+        "news": {
+            "go_to_today": "today",
+            "dismiss": "today",
+            "back": "today"
+        },
+        "pin": {
+            "go_to_today": "today",
+            "unlock": "review",
+            "back": "today"
+        },
+        "review": {
+            "go_to_today": "today",
+            "manage": "manage",
+            "periods": "periods",
+            "pair": "pair",
+            "lock": "today",
+            "back": "today"
+        },
+        "manage": {
+            "go_to_today": "today",
+            "review": "review",
+            "periods": "periods",
+            "lock": "today",
+            "back": "review"
+        },
+        "rewards": {
+            "go_to_today": "today",
+            "back": "today",
+            "parent": "pin"
+        },
+        "periods": {
+            "go_to_today": "today",
+            "manage": "manage",
+            "review": "review",
+            "lock": "today",
+            "back": "review"
+        },
+        "pair": {
+            "go_to_today": "today",
+            "paired": "today",
+            "back": "today"
+        }
+    },
+    "colors": {
+        "background": "#101110",
+        "surface": "#20221F",
+        "gold": "#FFD44E",
+        "text": "#F8F5E9",
+        "muted": "#C6C3B6",
+        "border": "#45483E"
+    },
+    "newsFallback": {
+        "title": "Ainda não há notícias salvas",
+        "body": "As manchetes do Galo aparecerão aqui depois da primeira atualização.",
+        "source": "",
+        "date": "",
+        "url": ""
+    }
+}
