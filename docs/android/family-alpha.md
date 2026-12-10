@@ -9,6 +9,14 @@ A criança marca a tarefa, comemora e recebe uma manchete do Galo. As estrelas d
 3. Na área dos pais, abra **Parear Android** e escolha o tipo do aparelho. Use o perfil da criança para o telefone dela. Use o perfil dos pais para um telefone compartilhado que também precisa abrir a área de aprovação.
 4. No Android, informe o endereço HTTPS desse mesmo servidor e digite o código de pareamento. Ele expira em cinco minutos e funciona uma vez. Gere um código para cada aparelho.
 
+## Dados da família e extrato de estrelas
+
+No aparelho pareado como responsável, abra a área da família com o PIN e escolha **Mais opções → Editar família**. A tela permite mudar os nomes e o fuso horário, como `America/Sao_Paulo`. As alterações são enviadas ao tocar em **Salvar**.
+
+Em **Prêmios → Extrato de estrelas**, qualquer perfil pareado pode consultar o saldo atual, os créditos, os débitos e os estornos. O extrato mostra a data no fuso da família e o saldo após cada lançamento.
+
+Essas telas precisam de um servidor com a API v1 do piloto Android. O editor usa `GET` e `PUT /api/v1/family` com a sessão pareada e o acesso de responsável liberado pelo PIN. O extrato usa `GET /api/v1/ledger` com a sessão pareada. Para um servidor anterior à API v1, siga a atualização do servidor abaixo.
+
 ## Testar sem alterar a família
 
 Use Node 22 a partir do checkout correspondente ao release. O servidor de demonstração usa uma família fictícia, um banco temporário e uma notícia identificada como demonstração. Ele escuta em loopback e apaga o banco da demonstração ao encerrar normalmente.

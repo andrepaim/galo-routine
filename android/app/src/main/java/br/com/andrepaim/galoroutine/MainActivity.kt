@@ -217,9 +217,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun applyToday(result: TodayResult) {
+        val zoneChanged = today?.text("timeZone") != result.data?.text("timeZone")
         today = result.data
         offline = result.offline
         if (result.message != null) banner = result.message
+        if (zoneChanged) midnight?.cancel()
         scheduleOfflineRetry()
         scheduleMidnight()
     }
@@ -563,6 +565,44 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun openFamilySettings() {
+        val session = device ?: return
+        val grant = parentToken ?: return
+        val generation = foregroundGeneration
+        val openingScreen = screen
+        val api = GaloApi(session.origin)
+        fun stillEditing() = visiblyActive && device === session && parentToken == grant &&
+            foregroundGeneration == generation && screen == openingScreen
+
+        perform({ api.objectAt("/family", session.token, grant) }) { family ->
+            if (!stillEditing()) return@perform
+            activeDialog = familySettingsDialog(this, family) { values, result ->
+                if (!stillEditing()) return@familySettingsDialog
+                runIo({ api.objectAt("/family", session.token, grant, "PUT", values) }, onError = { error ->
+                    if (stillEditing()) {
+                        if (error is ApiError && error.code in setOf("UNAUTHORIZED", "PARENT_LOCKED")) showError(error)
+                        else result(getString(R.string.club_family_save_error))
+                    }
+                }) {
+                    if (stillEditing()) {
+                        result(null)
+                        refresh()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun openStarLedger() {
+        val session = device ?: return
+        val generation = foregroundGeneration
+        perform({ GaloApi(session.origin).objectAt("/ledger", session.token) }) { ledger ->
+            if (visiblyActive && device === session && foregroundGeneration == generation && screen == "rewards") {
+                activeDialog = starLedgerDialog(this, ledger, familyZone(today))
+            }
+        }
+    }
+
     private fun finishPeriod(period: JSONObject) {
         activeDialog = views.confirm("Encerrar período", "O saldo de estrelas da família permanece disponível.", "Encerrar") {
             mutate("/periods/${segment(period.getString("id"))}/complete", "POST", JSONObject())
@@ -832,7 +872,7 @@ class MainActivity : AppCompatActivity() {
                         navigate("news")
                     }
                 )
-                if (onToday) views.today(today, ::taskAction) else views.rewards(title, rewards, ::redeem)
+                if (onToday) views.today(today, ::taskAction) else views.rewards(title, rewards, ::redeem, ::openStarLedger)
             }
             "celebration" -> showCelebration(enteringCelebration)
             "news" -> showHeadline()
@@ -844,7 +884,8 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     R.string.club_back_today to { navigate("lock") }
                 }
-                views.toolbar(title = getString(R.string.club_family), back = back, options = listOf(refreshOption, extra))
+                views.toolbar(title = getString(R.string.club_family), back = back,
+                    options = listOf(refreshOption, extra, R.string.club_edit_family to ::openFamilySettings))
                 views.familyNavigation { navigate(it) }
                 when (screen) {
                     "review" -> views.review(title, review, { navigate("manage") }, ::reviewCompletion, ::reviewRedemption)

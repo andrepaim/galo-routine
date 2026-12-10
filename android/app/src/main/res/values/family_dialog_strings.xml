@@ -1,0 +1,26 @@
+<resources>
+    <string name="club_edit_family">Editar família</string>
+    <string name="club_family_parent_name">Nome do responsável</string>
+    <string name="club_family_child_name">Nome da criança</string>
+    <string name="club_family_time_zone">Fuso horário</string>
+    <string name="club_family_time_zone_hint">America/Sao_Paulo</string>
+    <string name="club_family_name_error">Digite um nome de 1 a 100 caracteres.</string>
+    <string name="club_family_time_zone_error">Digite um fuso horário IANA válido.</string>
+    <string name="club_family_save_error">Não foi possível salvar os dados da família. Tente de novo.</string>
+    <string name="club_family_cancel">Cancelar</string>
+    <string name="club_family_save">Salvar</string>
+    <string name="club_ledger_title">Extrato de estrelas</string>
+    <string name="club_ledger_close">Fechar</string>
+    <string name="club_ledger_balance">Saldo atual de %1$s ★</string>
+    <string name="club_ledger_empty">Ainda não há movimentações de estrelas.</string>
+    <string name="club_ledger_opening">Saldo inicial</string>
+    <string name="club_ledger_task_credit">Tarefa aprovada</string>
+    <string name="club_ledger_reward_reserve">Reserva de prêmio</string>
+    <string name="club_ledger_reward_deliver">Prêmio entregue</string>
+    <string name="club_ledger_reward_refund">Estorno de prêmio</string>
+    <string name="club_ledger_quiz_bonus">Bônus do quiz</string>
+    <string name="club_ledger_movement">Movimentação</string>
+    <string name="club_ledger_entry">%1$s · %2$s ★</string>
+    <string name="club_ledger_balance_after">Saldo de %1$s ★ após o lançamento</string>
+    <string name="club_ledger_date_unknown">Data indisponível</string>
+</resources>

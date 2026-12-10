@@ -714,7 +714,7 @@ internal class RoutineViews(private val context: MainActivity) {
         }
     }
 
-    fun rewards(title: String, data: JSONObject?, redeem: (JSONObject) -> Unit) {
+    fun rewards(title: String, data: JSONObject?, redeem: (JSONObject) -> Unit, openLedger: () -> Unit) {
         val content = inset(16, top = 16)
         content.addView(display(title, 47, paper).apply {
             id = R.id.screen_title
@@ -736,6 +736,9 @@ internal class RoutineViews(private val context: MainActivity) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        content.addView(button(string(R.string.club_ledger_title), action = openLedger).apply {
+            setTextColor(gold)
+        }, LinearLayout.LayoutParams(-2, -2))
         val rewards = data?.rows("rewards").orEmpty().filter { it.optBoolean("isActive", true) }
         if (data == null) content.addView(note("Carregando recompensas…", darkMuted))
         if (data != null && rewards.isEmpty()) content.addView(note("Nenhuma recompensa disponível.", darkMuted))
