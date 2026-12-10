@@ -8,6 +8,9 @@ import java.util.UUID
 
 internal data class TodayResult(val data: JSONObject?, val offline: Boolean, val message: String? = null)
 
+internal fun List<JSONObject>.sentTaskCount(): Int =
+    count { it.optString("status") == "pending" || it.optString("status") == "approved" }
+
 internal class RoutineRepository(private val store: DeviceStore) {
     fun session() = store.session()
 

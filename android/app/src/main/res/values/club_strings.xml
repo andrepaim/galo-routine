@@ -29,8 +29,11 @@
     <string name="club_greeting">Oi, %1$s!</string>
     <string name="club_task_progress">Tarefas concluídas</string>
     <string name="club_task_fraction">%1$d / %2$d</string>
+    <string name="club_tasks_sent">%1$d de %2$d enviadas hoje</string>
+    <string name="club_day_sent">%1$d de %2$d · Rotina do dia enviada!</string>
     <string name="club_task_count">%1$d de %2$d concluídas</string>
     <string name="club_item_stars">%1$d ★</string>
     <string name="club_action_for_item">%1$s: %2$s</string>
+    <string name="club_replay_goal">Rever meu gol</string>
     <string name="club_read_news">Ler notícia completa</string>
 </resources>

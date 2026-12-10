@@ -7,10 +7,11 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.WindowInsets
 import android.view.accessibility.AccessibilityManager
 import android.view.animation.DecelerateInterpolator
-import androidx.core.view.doOnLayout
 import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.content.Intent
@@ -61,6 +62,9 @@ class MainActivity : AppCompatActivity() {
     private var refreshing = false
     private var celebration: Job? = null
     private var celebrationDeadline = 0L
+    private var goalPlayback: GoalPlayback? = null
+    private var goalHapticPending = false
+    private var goalCard: View? = null
     private var liveConnection: Job? = null
     private var offlineRetry: Job? = null
     private var midnight: Job? = null
@@ -147,6 +151,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         visiblyActive = false
+        endGoalMotion()
         celebration?.cancel()
         liveConnection?.cancel()
         offlineRetry?.cancel()
@@ -170,10 +175,16 @@ class MainActivity : AppCompatActivity() {
     private fun navigate(event: String, reload: Boolean = true): Boolean {
         val target = program.next(screen, event) ?: return false
         if (target == "today" && parentToken != null) lockParent()
+        if (event == "replay" && celebratingTask == null) return false
         val previous = screen
+        if (event == "replay") celebratingTask?.put("replay", true)
+        if (target != "celebration" && !(target == "news" && previous == "celebration")) celebratingTask = null
         screen = target
         banner = null
         if (target == "news" && previous != "celebration") headlineLoading = true
+        endGoalMotion()
+        goalPlayback = if (target == "celebration" && ValueAnimator.areAnimatorsEnabled()) GoalPlayback() else null
+        goalHapticPending = event == "complete" && target == "celebration"
         if (target == "celebration") celebrationDeadline = SystemClock.elapsedRealtime() + celebrationTimeout()
         render(enteringCelebration = target == "celebration")
         when (target) {
@@ -425,8 +436,11 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             } else {
                 headline = result.second
-                celebratingTask = task
-                views.root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+                val tasks = result.first.data?.rows("tasks").orEmpty()
+                celebratingTask = jsonObject(
+                    "name" to task.optString("name"), "starValue" to task.optInt("starValue"),
+                    "sentToday" to tasks.sentTaskCount(), "totalToday" to tasks.size
+                )
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
                     if (session === device) {
@@ -451,7 +465,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun markHeadlineSeen() {
-        if (!visiblyActive) return
+        if (!visiblyActive || celebratingTask?.optBoolean("replay") == true) return
         val item = headline ?: return
         val session = device ?: return
         runIo({ repository.markSeen(item, session) }, onError = {
@@ -627,23 +641,59 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCelebration(entering: Boolean) {
         val task = celebratingTask
+        val sent = task?.optInt("sentToday") ?: 0
+        val total = task?.optInt("totalToday") ?: 0
+        val progress = when {
+            sent !in 1..total -> ""
+            sent == total -> getString(R.string.club_day_sent, sent, total)
+            else -> getString(R.string.club_tasks_sent, sent, total)
+        }
+        val playback = goalPlayback
+        val hidden = if (playback?.beforeImpact() == true) GOAL_REVEAL_IDS else emptySet()
         val card = cards.present("celebration", mapOf(
+            "winProgress" to progress,
             "taskName" to task?.optString("name").orEmpty(),
             "taskStars" to "${task?.optInt("starValue") ?: 0} ★"
-        )) { target ->
+        ), invisibleIds = hidden) { target ->
             if (target == program.next(screen, "advance")) navigate("advance")
         }
-        views.showProntoCard(card)
-        if (entering && ValueAnimator.areAnimatorsEnabled()) {
-            card.doOnLayout {
-                card.pivotX = card.width * 0.5f
-                card.pivotY = 0f
-                card.rotation = -1.6f
-                card.translationY = -12f * resources.displayMetrics.density
-                card.animate().rotation(0f).translationY(0f)
-                    .setInterpolator(DecelerateInterpolator()).setDuration(300).start()
+        goalCard = card
+
+        views.showGoal(playback) { timely ->
+            if (visiblyActive && screen == "celebration" && goalPlayback === playback) {
+                if (timely) confirmGoal() else goalHapticPending = false
+                revealGoal(card, animate = timely)
             }
         }
+        views.showProntoCard(card)
+        if (entering && playback == null) confirmGoal()
+    }
+
+    private fun revealGoal(card: View, animate: Boolean) {
+        GOAL_REVEAL_IDS.forEach { tag ->
+            val view = card.findViewWithTag<View>(tag) ?: return@forEach
+            view.animate().cancel()
+            val showWithMotion = animate && view.visibility != View.VISIBLE
+            view.alpha = if (showWithMotion) 0f else 1f
+            view.visibility = View.VISIBLE
+            if (showWithMotion) {
+                view.animate().alpha(1f).setDuration(145).setInterpolator(DecelerateInterpolator()).start()
+            }
+        }
+    }
+
+    private fun confirmGoal() {
+        if (!goalHapticPending) return
+        goalHapticPending = false
+        views.root.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+    }
+
+    private fun endGoalMotion() {
+        goalPlayback?.stop()
+        goalPlayback = null
+        goalHapticPending = false
+        goalCard?.let { revealGoal(it, animate = false) }
+        goalCard = null
     }
 
     private fun showHeadline() {
@@ -671,7 +721,7 @@ class MainActivity : AppCompatActivity() {
         val title = item.optString("title")
         val description = (item.text("summary") ?: item.text("body")).orEmpty()
         val summary = if (isMatch) listOfNotNull(item.text("time"), item.text("competition")).joinToString(" · ")
-            else description.takeUnless { normalizedHeadline(it) == normalizedHeadline(title) }.orEmpty()
+            else headlineExcerpt(title, description)
         views.showProntoCard(cards.present("news", mapOf(
             "headline" to title,
             "byline" to byline.joinToString(" · "),
@@ -682,6 +732,7 @@ class MainActivity : AppCompatActivity() {
         if (!offline) item.text("url")?.takeIf { it.startsWith("https://") }?.let { url ->
             views.newsLink { openNews(url) }
         }
+        if (celebratingTask != null) views.replayGoal { navigate("replay") }
     }
 
     private fun <T> perform(task: () -> T, success: (T) -> Unit) {
@@ -799,6 +850,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 private const val CHILD_SCREEN_STATE = "child-screen"
+private val GOAL_REVEAL_IDS = setOf("victory-titlebar", "task-stars")
 
 private data class ManageData(
     val tasks: List<JSONObject>,
@@ -807,6 +859,12 @@ private data class ManageData(
 )
 
 private data class PeriodData(val periods: List<JSONObject>, val settings: JSONObject?, val zone: ZoneId)
+
+internal fun headlineExcerpt(title: String, description: String): String {
+    val footer = "O post $title apareceu primeiro em Clube Atlético Mineiro."
+    val excerpt = if (title.isNotBlank()) description.trimEnd().removeSuffix(footer).trimEnd() else description
+    return excerpt.takeUnless { normalizedHeadline(it) == normalizedHeadline(title) }.orEmpty()
+}
 
 private fun normalizedHeadline(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)

@@ -20,8 +20,19 @@ class RoutineContractTest {
         assertEquals("news", program.next("celebration", "advance"))
         assertEquals("news", program.next("celebration", "back"))
         assertEquals("today", program.next("news", "dismiss"))
-        assertEquals(1_800L, program.celebrationDelayMs)
+        assertEquals(2_800L, program.celebrationDelayMs)
         assertNull(program.next("today", "unlock"))
+    }
+
+    @Test
+    fun publisherFooterIsRemovedOnlyWhenItRepeatsThisStory() {
+        val title = "Paulo Bracks deixa o comando do futebol do Atlético"
+        val excerpt = "Executivo se despede do Clube após dois anos"
+        val footer = "O post $title apareceu primeiro em Clube Atlético Mineiro."
+        assertEquals(excerpt, headlineExcerpt(title, "$excerpt $footer"))
+        assertEquals("", headlineExcerpt(title, footer))
+        assertEquals("", headlineExcerpt(title, "$title!"))
+        assertEquals(footer, headlineExcerpt("Outra manchete", footer))
     }
 
     @Test
@@ -38,6 +49,7 @@ class RoutineContractTest {
             CompletionCommand("three", "c", "2026-12-09", undo = false)
         ))
 
+        assertEquals(1, projected.rows("tasks").sentTaskCount())
         assertEquals(3, projected.getInt("starBalance"))
         assertEquals(listOf("pending", "available", "available"), projected.rows("tasks").map { it.getString("status") })
         assertEquals(listOf(true, true, false), projected.rows("tasks").map { it.optBoolean("queued") })
@@ -71,7 +83,7 @@ class RoutineContractTest {
     fun childSnapshotRestoresOnlyWithinTheSamePairingAndFamily() {
         val session = DeviceSession("private-token", "parent", "family", "https://family.example", "paired-device")
         val item = jsonObject("id" to "headline-a", "title" to "Notícia do Galo")
-        val task = jsonObject("name" to "Ler", "starValue" to 3, "requiresProof" to true)
+        val task = jsonObject("name" to "Ler", "starValue" to 3, "sentToday" to 2, "totalToday" to 3, "requiresProof" to true)
         val encoded = checkNotNull(SavedChildScreen.encode("celebration", session, item, task, 10_000, offline = true))
 
         assertNull(SavedChildScreen.restore(encoded, session.copy(localId = "paired-again")))
@@ -82,6 +94,8 @@ class RoutineContractTest {
         assertEquals("headline-a", saved.headline?.optString("id"))
         assertEquals("Ler", saved.task?.optString("name"))
         assertEquals(3, saved.task?.optInt("starValue"))
+        assertEquals(2, saved.task?.optInt("sentToday"))
+        assertEquals(3, saved.task?.optInt("totalToday"))
         assertEquals(10_000L, saved.celebrationDeadline)
         assertEquals(true, saved.offline)
         assertEquals(false, encoded.contains("private-token"))
@@ -94,8 +108,11 @@ class RoutineContractTest {
             val viewer = SavedChildScreen.encode(screen, session, item, task, 0, offline = false)
             val restored = SavedChildScreen.restore(viewer, session)
             assertEquals(screen, restored?.screen)
-            assertNull(restored?.task)
+            if (screen == "news") assertEquals("Ler", restored?.task?.optString("name"))
+            else assertNull(restored?.task)
         }
+        val standaloneNews = SavedChildScreen.encode("news", session, item, null, 0, false)
+        assertNull(SavedChildScreen.restore(standaloneNews, session)?.task)
     }
 
     @Test
