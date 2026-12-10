@@ -9,6 +9,18 @@ A criança marca a tarefa, comemora e recebe uma manchete do Galo. As estrelas d
 3. Na área dos pais, abra **Parear Android** e escolha o tipo do aparelho. Use o perfil da criança para o telefone dela. Use o perfil dos pais para um telefone compartilhado que também precisa abrir a área de aprovação.
 4. No Android, informe o endereço HTTPS desse mesmo servidor e digite o código de pareamento. Ele expira em cinco minutos e funciona uma vez. Gere um código para cada aparelho.
 
+## Uma rotina completa
+
+Em **Hoje**, toque em **Concluir**. Se o responsável marcou **Requer comprovante**, escreva uma nota ou escolha uma foto no seletor do Android. A tarefa e o comprovante podem aguardar sincronização no aparelho. Quando a família recebe o envio, o responsável vê o comprovante em **Revisões** e pode aprovar ou pedir para refazer. A criança vê o motivo da recusa ao voltar para Hoje.
+
+A comemoração mostra as estrelas em aprovação e o progresso do dia. Depois abre uma notícia do Galo com publicação e data. **Rever meu gol** repete aquele lance. Quando a família já leu as notícias disponíveis, **Já lida** identifica a matéria que voltou a aparecer.
+
+Em **Rotina**, o responsável cria ou edita tarefas, horários, dias da semana, valores em estrelas e prêmios. Um catálogo vazio oferece quatro prêmios iniciais. Nas sugestões do Galo, confira o jogo e ajuste o preço e a disponibilidade antes de salvar. Em **Prêmios**, a criança pode resgatar um item imediato ou pedir um que dependa de aprovação.
+
+Em **Períodos**, o responsável acompanha as estrelas aprovadas, a meta e as datas da família. As configurações permitem definir duração, limites, mensagens de resultado e abertura automática. Ao encerrar, a família vê o resultado daquele período. O saldo disponível continua no extrato.
+
+Para usar comprovantes e criar os quatro prêmios iniciais, atualize o servidor e o site para a mesma tag do APK. No servidor, instale as dependências da tag com `npm ci --prefix backend` e gere o site com `npm ci --prefix frontend` e `npm run build --prefix frontend`. Siga as instruções de atualização e de cópia do banco abaixo.
+
 ## Dados da família e extrato de estrelas
 
 No aparelho pareado como responsável, abra a área da família com o PIN e escolha **Mais opções → Editar família**. A tela permite mudar os nomes e o fuso horário, como `America/Sao_Paulo`. As alterações são enviadas ao tocar em **Salvar**.
