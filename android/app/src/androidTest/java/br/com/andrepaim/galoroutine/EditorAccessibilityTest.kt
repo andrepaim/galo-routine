@@ -30,13 +30,17 @@ class EditorAccessibilityTest {
     @Test
     fun familyErrorClearsOnceTheTimeZoneIsValid() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var saved: JSONObject? = null
+            lateinit var dialog: AlertDialog
             scenario.onActivity { activity ->
-                var saved: JSONObject? = null
                 val profile = jsonObject("parentName" to "Paulo", "childName" to "Bia", "timeZone" to "America/Sao_Paulo")
-                val dialog = familySettingsDialog(activity, profile) { values, result ->
+                dialog = familySettingsDialog(activity, profile) { values, result ->
                     saved = values
                     result(null)
                 }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity {
                 val zone = dialog.field<EditText>("Fuso horário")
                 val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
 
@@ -62,9 +66,13 @@ class EditorAccessibilityTest {
     @Test
     fun requiredProofNoteStaysOpenUntilTextIsEntered() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            var proof: TaskProof.Note? = null
+            lateinit var dialog: AlertDialog
             scenario.onActivity { activity ->
-                var proof: TaskProof.Note? = null
-                val dialog = ProofDialogs(activity).entry("Ler", pickPhoto = {}) { proof = it }
+                dialog = ProofDialogs(activity).entry("Ler", pickPhoto = {}) { proof = it }
+            }
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            scenario.onActivity { activity ->
                 val note = dialog.findViewById<EditText>(R.id.task_proof_note)
                 val send = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
 
