@@ -1,5 +1,6 @@
 package br.com.andrepaim.galoroutine
 
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -27,9 +28,11 @@ internal class RoutineRepository(private val store: DeviceStore) {
         }
     }
 
-    fun recoverToday(): TodayResult = TodayResult(
-        store.today()?.let { overlayCommands(it, store.commands()) }, offline = true
-    )
+    fun recoverToday(): TodayResult {
+        val commands = store.commands()
+        store.discardUnusedProofPhotos(commands)
+        return TodayResult(store.today()?.let { overlayCommands(it, commands) }, offline = true)
+    }
 
     fun refreshToday(session: DeviceSession): TodayResult {
         val api = GaloApi(session.origin)
@@ -40,12 +43,25 @@ internal class RoutineRepository(private val store: DeviceStore) {
         while (commands.isNotEmpty()) {
             val command = commands.first()
             var next = commands.drop(1)
+            val withProof = command.proofNote != null || command.hasProofPhoto
             try {
-                val action = if (command.undo) "undo" else "complete"
+                val taskPath = segment(command.taskId)
+                val path = when {
+                    command.undo -> "/tasks/$taskPath/undo"
+                    withProof -> "/completion-proof/tasks/$taskPath"
+                    else -> "/tasks/$taskPath/complete"
+                }
                 val result = api.objectAt(
-                    "/tasks/${segment(command.taskId)}/$action", session.token, method = "POST",
+                    path, session.token, method = "POST",
                     body = jsonObject("commandId" to command.id, "date" to command.date).apply {
                         command.completionId?.let { put("completionId", it) }
+                        command.proofNote?.let {
+                            put("proof", jsonObject("kind" to "note", "note" to it))
+                        }
+                        if (command.hasProofPhoto) {
+                            val jpeg = Base64.encodeToString(store.proofPhoto(command.id), Base64.NO_WRAP)
+                            put("proof", jsonObject("kind" to "photo", "jpeg" to jpeg))
+                        }
                     }
                 )
                 val completion = result.optJSONObject("completion")
@@ -55,11 +71,20 @@ internal class RoutineRepository(private val store: DeviceStore) {
                 }
             } catch (error: ApiError) {
                 if (error.status == 401) throw error
+                if (withProof && error.status == 404 && error.code.isBlank()) {
+                    return recoverToday().copy(message = PROOF_SERVER_UPDATE)
+                }
                 if (error.status == 429 || error.status >= 500) return recoverToday()
                 commandMessage = when (error.code) {
                     "STALE_DATE", "PERIOD_CLOSED" -> "Uma tarefa salva ficou fora do período aberto. Confira as tarefas de hoje."
+                    "PROOF_REQUIRED", "INVALID_PROOF", "INVALID_PROOF_NOTE", "INVALID_PROOF_PHOTO", "PROOF_PHOTO_TOO_LARGE" ->
+                        "Envie um novo comprovante para sincronizar a tarefa."
                     else -> "Uma tarefa salva não pôde ser sincronizada. Confira o status na lista."
                 }
+                next = discardUndoForFailedCompletion(next, command)
+            } catch (_: ProofError) {
+                commandMessage = "A foto salva não está disponível. Envie um novo comprovante."
+                next = discardUndoForFailedCompletion(next, command)
             } catch (_: java.io.IOException) {
                 return recoverToday()
             }
@@ -80,7 +105,7 @@ internal class RoutineRepository(private val store: DeviceStore) {
         }
     }
 
-    fun queueCompletion(taskId: String, undo: Boolean): TodayResult? {
+    fun queueCompletion(taskId: String, undo: Boolean, proof: TaskProof? = null): TodayResult? {
         val snapshot = store.today() ?: return null
         if (!canChangeTodayTasks(snapshot)) return null
         val commands = store.commands()
@@ -88,11 +113,17 @@ internal class RoutineRepository(private val store: DeviceStore) {
         val task = projected.rows("tasks").firstOrNull { it.optString("id") == taskId } ?: return null
         val status = task.optString("status")
         if ((undo && status != "pending") || (!undo && status !in setOf("available", "rejected"))) return null
+        if (!undo && (task.optBoolean("requiresProof") || proof != null)) {
+            if (!snapshot.supportsCompletionProof()) throw ProofError(PROOF_SERVER_UPDATE)
+            if (proof == null) throw ProofError("Esta tarefa precisa de uma foto ou nota como comprovante.")
+        }
         val completionId = task.text("completionId").takeIf { undo && !task.optBoolean("queued") }
         val command = CompletionCommand(
-            UUID.randomUUID().toString(), taskId, snapshot.getString("date"), undo, completionId
+            UUID.randomUUID().toString(), taskId, snapshot.getString("date"), undo, completionId,
+            proofNote = (proof as? TaskProof.Note)?.text, hasProofPhoto = proof is TaskProof.Photo
         )
         val pending = commands + command
+        if (proof is TaskProof.Photo) store.saveProofPhoto(command.id, proof.bytes, commands)
         store.saveToday(snapshot, pending)
         return TodayResult(overlayCommands(snapshot, pending), offline = true)
     }
@@ -173,4 +204,11 @@ internal fun assignCompletionToUndo(
     val next = queued.indexOfFirst { it.date == complete.date && it.taskId == complete.taskId }
     if (next == -1 || !queued[next].undo || queued[next].completionId != null) return queued
     return queued.toMutableList().apply { this[next] = this[next].copy(completionId = completionId) }
+}
+
+private fun discardUndoForFailedCompletion(queued: List<CompletionCommand>, failed: CompletionCommand): List<CompletionCommand> {
+    if (failed.undo) return queued
+    val dependent = queued.indexOfFirst { it.date == failed.date && it.taskId == failed.taskId }
+    if (dependent == -1 || !queued[dependent].undo || queued[dependent].completionId != null) return queued
+    return queued.toMutableList().apply { removeAt(dependent) }
 }

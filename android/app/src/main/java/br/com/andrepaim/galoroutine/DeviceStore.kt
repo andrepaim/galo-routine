@@ -3,9 +3,11 @@ package br.com.andrepaim.galoroutine
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.util.AtomicFile
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.io.IOException
 import java.security.KeyStore
 import java.util.UUID
@@ -22,18 +24,23 @@ internal data class DeviceSession(
     val localId: String = UUID.randomUUID().toString()
 )
 internal data class CompletionCommand(
-    val id: String, val taskId: String, val date: String, val undo: Boolean, val completionId: String? = null
+    val id: String, val taskId: String, val date: String, val undo: Boolean, val completionId: String? = null,
+    val proofNote: String? = null, val hasProofPhoto: Boolean = false
 ) {
     constructor(value: JSONObject) : this(
         value.getString("id"), value.getString("taskId"), value.getString("date"), value.getBoolean("undo"),
-        value.text("completionId")
+        value.text("completionId"), value.text("proofNote"), value.optBoolean("hasProofPhoto")
     )
 
-    fun json() = jsonObject("id" to id, "taskId" to taskId, "date" to date, "undo" to undo, "completionId" to completionId)
+    fun json() = jsonObject("id" to id, "taskId" to taskId, "date" to date, "undo" to undo, "completionId" to completionId).apply {
+        proofNote?.let { put("proofNote", it) }
+        if (hasProofPhoto) put("hasProofPhoto", true)
+    }
 }
 
 internal class DeviceStore(context: Context) {
     private val preferences = context.getSharedPreferences("galo.family", Context.MODE_PRIVATE)
+    private val proofDirectory = File(context.noBackupFilesDir, "task-proof")
 
     fun session(): DeviceSession? {
         val encrypted = preferences.getString("session", null) ?: return null
@@ -69,9 +76,13 @@ internal class DeviceStore(context: Context) {
         val edit = preferences.edit()
         if (resetCache) edit.clear()
         verifyWrite(edit.putString("session", encrypted).commit())
+        if (resetCache) discardUnusedProofPhotos(emptyList())
     }
 
-    fun clear() = verifyWrite(preferences.edit().clear().commit())
+    fun clear() {
+        verifyWrite(preferences.edit().clear().commit())
+        discardUnusedProofPhotos(emptyList())
+    }
 
     fun today(): JSONObject? = preferences.getString("today", null)?.let(::JSONObject)
 
@@ -83,6 +94,43 @@ internal class DeviceStore(context: Context) {
             .putString("today", value.toString())
             .putString("commands", JSONArray(commands.map(CompletionCommand::json)).toString())
             .commit())
+        discardUnusedProofPhotos(commands)
+    }
+
+    fun saveProofPhoto(id: String, bytes: ByteArray, commands: List<CompletionCommand>) {
+        if (bytes.size !in 1..MAX_PROOF_PHOTO) throw ProofError("Escolha uma foto menor.")
+        discardUnusedProofPhotos(commands)
+        val pendingBytes = proofDirectory.listFiles().orEmpty().sumOf(File::length)
+        if (pendingBytes + bytes.size > 12L * 1024 * 1024) {
+            throw ProofError("Há fotos aguardando sincronização. Você pode enviar uma nota.")
+        }
+        if (!proofDirectory.isDirectory && !proofDirectory.mkdirs()) throw ProofError("Não foi possível salvar a foto.")
+        val photo = AtomicFile(proofFile(id))
+        val stream = photo.startWrite()
+        try {
+            stream.write(bytes)
+            photo.finishWrite(stream)
+        } catch (error: Exception) {
+            photo.failWrite(stream)
+            throw error
+        }
+    }
+
+    fun proofPhoto(id: String): ByteArray = try {
+        AtomicFile(proofFile(id)).openRead().use { it.readBounded(MAX_PROOF_PHOTO, "Foto muito grande.") }
+            .takeIf { it.isNotEmpty() } ?: throw ProofError("A foto salva não está disponível.")
+    } catch (_: IOException) {
+        throw ProofError("A foto salva não está disponível.")
+    }
+
+    fun discardUnusedProofPhotos(commands: List<CompletionCommand>) {
+        val retained = commands.asSequence().filter { it.hasProofPhoto }.map { "${it.id}.jpg" }.toSet()
+        proofDirectory.listFiles()?.forEach { file -> if (file.name !in retained) file.delete() }
+    }
+
+    private fun proofFile(id: String): File {
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) throw ProofError("A foto salva não está disponível.")
+        return File(proofDirectory, "$id.jpg")
     }
 
     fun shownItems(): Set<String> = preferences.getStringSet("shown-news", emptySet()).orEmpty().toSet()

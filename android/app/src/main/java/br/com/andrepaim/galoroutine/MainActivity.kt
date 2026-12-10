@@ -4,6 +4,8 @@ import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.os.SystemClock
@@ -81,9 +83,16 @@ class MainActivity : AppCompatActivity() {
     private var periodZone: ZoneId? = null
     private var celebratingTask: JSONObject? = null
     private var activeDialog: AlertDialog? = null
+    private var proofSelection: ProofSelection? = null
+    private var selectedProofUri: Uri? = null
+    private val pickProofPhoto = registerForActivityResult(PickVisualMedia()) { uri ->
+        selectedProofUri = uri
+        if (uri == null) proofSelection = null else openSelectedProof()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        proofSelection = savedInstanceState?.getBundle(PROOF_SELECTION_STATE)?.let(ProofSelection::restore)
         program = assets.open("galo.json").bufferedReader().use { ProntoProgram(it.readText()) }
         views = RoutineViews(this)
         cards = ProntoCards(this)
@@ -123,6 +132,7 @@ class MainActivity : AppCompatActivity() {
             }
             initialized = true
             render()
+            openSelectedProof()
             refresh()
             startLiveConnection()
             if (screen == "celebration") startCelebration()
@@ -132,6 +142,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        proofSelection?.let { outState.putBundle(PROOF_SELECTION_STATE, it.save()) }
         SavedChildScreen.encode(screen, device, headline, celebratingTask, celebrationDeadline, offline)?.let {
             outState.putString(CHILD_SCREEN_STATE, it)
         }
@@ -142,6 +153,7 @@ class MainActivity : AppCompatActivity() {
         foregroundGeneration += 1
         visiblyActive = true
         if (initialized) {
+            openSelectedProof()
             refresh()
             startLiveConnection()
             if (screen == "celebration") startCelebration()
@@ -424,11 +436,72 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun taskAction(task: JSONObject, undo: Boolean) {
+        if (undo || !task.optBoolean("requiresProof")) {
+            submitTask(task, undo)
+            return
+        }
+        if (busy) return
+        if (!today.supportsCompletionProof()) {
+            showError(ProofError(PROOF_SERVER_UPDATE))
+            refresh()
+            return
+        }
+        val session = device ?: return
+        val date = today?.text("date") ?: return
+        val selection = ProofSelection(task.getString("id"), date, session.localId)
+        activeDialog = ProofDialogs(this).entry(task.getString("name"), pickPhoto = {
+            if (availableProofTask(selection) != null) {
+                proofSelection = selection
+                pickProofPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+            }
+        }) { proof -> submitProof(selection, proof) }
+    }
+
+    private fun availableProofTask(selection: ProofSelection): JSONObject? {
+        if (!visiblyActive || screen != "today" || selection.sessionId != device?.localId ||
+            selection.date != today?.text("date")
+        ) return null
+        return today?.rows("tasks")?.firstOrNull {
+            it.optString("id") == selection.taskId && it.optString("status") in setOf("available", "rejected")
+        }
+    }
+
+    private fun openSelectedProof() {
+        if (!initialized || !visiblyActive) return
+        val selection = proofSelection ?: return
+        val uri = selectedProofUri ?: return
+        proofSelection = null
+        selectedProofUri = null
+        if (availableProofTask(selection) == null) return
+        val generation = foregroundGeneration
+        runIo({
+            val proof = decodeSelectedProof(contentResolver, uri)
+            proof to previewProofPhoto(proof.bytes)
+        }, onError = { error ->
+            if (foregroundGeneration == generation && availableProofTask(selection) != null) showError(error)
+        }) { (proof, image) ->
+            val task = availableProofTask(selection)
+            if (task != null && foregroundGeneration == generation) {
+                activeDialog = ProofDialogs(this).photo(task.getString("name"), image) { submitProof(selection, proof) }
+            }
+        }
+    }
+
+    private fun submitProof(selection: ProofSelection, proof: TaskProof) {
+        val task = availableProofTask(selection)
+        if (task != null) submitTask(task, undo = false, proof = proof)
+        else {
+            views.message("A tarefa mudou. Atualize para ver seu status.", offline)
+            refresh()
+        }
+    }
+
+    private fun submitTask(task: JSONObject, undo: Boolean, proof: TaskProof? = null) {
         val session = device ?: return
         val taskId = task.getString("id")
         val snapshot = today
         perform({
-            val update = repository.queueCompletion(taskId, undo) ?: return@perform null
+            val update = repository.queueCompletion(taskId, undo, proof) ?: return@perform null
             update to if (undo) null else repository.headline(snapshot)
         }) { result ->
             if (device !== session) return@perform
@@ -479,6 +552,23 @@ class MainActivity : AppCompatActivity() {
         runIo({ repository.markSeen(item, session) }, onError = {
             if (it is ApiError && it.code == "UNAUTHORIZED") showError(it)
         }) {}
+    }
+
+    private fun reviewProofPhoto(item: JSONObject) {
+        if (busy) return
+        val session = device ?: return
+        val grant = parentToken ?: return
+        val generation = foregroundGeneration
+        perform({
+            val bytes = GaloApi(session.origin).proofPhoto(item.getString("id"), session.token, grant)
+            previewProofPhoto(bytes)
+        }) { image ->
+            if (device === session && parentToken == grant && screen == "review" &&
+                visiblyActive && foregroundGeneration == generation
+            ) {
+                activeDialog = ProofDialogs(this).photo(item.getString("taskName"), image)
+            }
+        }
     }
 
     private fun reviewCompletion(item: JSONObject, accept: Boolean) {
@@ -653,7 +743,7 @@ class MainActivity : AppCompatActivity() {
             "PARENT_LOCKED" -> "Seu acesso expirou. Digite o PIN para continuar."
             "PARENT_PIN_SETUP_REQUIRED" -> "Configure o PIN dos responsáveis no site da família."
             "PERIOD_CLOSED" -> "O período encerrado ainda abrange hoje."
-            else -> if (error is ApiError) error.message else {
+            else -> if (error is ApiError || error is ProofError) error.message else {
                 "Não foi possível conectar. Tente de novo."
             }
         }
@@ -663,6 +753,8 @@ class MainActivity : AppCompatActivity() {
     private fun pairAgain(revoke: Boolean = false) {
         val oldSession = device
         device = null
+        selectedProofUri = null
+        proofSelection = null
         liveConnection?.cancel()
         offlineRetry?.cancel()
         midnight?.cancel()
@@ -888,7 +980,7 @@ class MainActivity : AppCompatActivity() {
                     options = listOf(refreshOption, extra, R.string.club_edit_family to ::openFamilySettings))
                 views.familyNavigation { navigate(it) }
                 when (screen) {
-                    "review" -> views.review(title, review, { navigate("manage") }, ::reviewCompletion, ::reviewRedemption)
+                    "review" -> views.review(title, review, { navigate("manage") }, ::reviewCompletion, ::reviewRedemption, ::reviewProofPhoto)
                     "manage" -> views.manage(
                         title, managedTasks, managedRewards, suggestions, familyZone(today),
                         ::manageItem, ::removeItem, ::addSuggestedReward, ::createStarterRewards
@@ -911,6 +1003,7 @@ class MainActivity : AppCompatActivity() {
 }
 
 private const val CHILD_SCREEN_STATE = "child-screen"
+private const val PROOF_SELECTION_STATE = "proof-selection"
 private val GOAL_REVEAL_IDS = setOf("victory-titlebar", "task-stars")
 
 private data class ManageData(
@@ -931,3 +1024,20 @@ private fun normalizedHeadline(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)
         .replace(Regex("\\p{M}+"), "")
         .lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+
+private data class ProofSelection(val taskId: String, val date: String, val sessionId: String) {
+    fun save() = Bundle().apply {
+        putString("task", taskId)
+        putString("date", date)
+        putString("session", sessionId)
+    }
+
+    companion object {
+        fun restore(bundle: Bundle): ProofSelection? {
+            val task = bundle.getString("task") ?: return null
+            val date = bundle.getString("date") ?: return null
+            val session = bundle.getString("session") ?: return null
+            return ProofSelection(task, date, session)
+        }
+    }
+}

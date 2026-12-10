@@ -16,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -25,6 +26,28 @@ import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 class EditorAccessibilityTest {
+    @Test
+    fun requiredProofNoteStaysOpenUntilTextIsEntered() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                var proof: TaskProof.Note? = null
+                val dialog = ProofDialogs(activity).entry("Ler", pickPhoto = {}) { proof = it }
+                val note = dialog.findViewById<EditText>(R.id.task_proof_note)
+                val send = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+
+                send.performClick()
+                assertTrue(dialog.isShowing)
+                assertNull(proof)
+                assertEquals("Escreva uma nota para enviar.", note.error)
+
+                note.setText("  Separei os livros.  ")
+                send.performClick()
+                assertFalse(dialog.isShowing)
+                assertEquals(TaskProof.Note("Separei os livros."), proof)
+            }
+        }
+    }
+
     @Test
     fun taskLabelsPersistAndWeekdayControlsFollowRecurrence() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
@@ -37,7 +60,10 @@ class EditorAccessibilityTest {
                 assertEquals("Ler", dialog.field<EditText>("Nome").text.toString())
                 assertEquals("4", dialog.field<EditText>("Estrelas").text.toString())
                 assertFalse(dialog.control<CheckBox>("Domingo").isShown)
-                assertFalse(dialog.labels().any { it.text.toString() == "Exige comprovação" })
+                val proof = dialog.control<CheckBox>("Requer comprovante (foto/nota)")
+                assertTrue(proof.isChecked)
+                proof.performClick()
+                assertFalse(proof.isChecked)
 
                 dialog.control<RadioButton>("Dias da semana").performClick()
                 assertTrue(dialog.control<CheckBox>("Domingo").isShown)
@@ -52,7 +78,8 @@ class EditorAccessibilityTest {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
                 val values = checkNotNull(submitted)
                 assertEquals(1, values.getJSONObject("recurrence").getJSONArray("days").getInt(0))
-                assertFalse(values.has("requiresProof"))
+                assertTrue(values.has("requiresProof"))
+                assertFalse(values.getBoolean("requiresProof"))
             }
         }
     }

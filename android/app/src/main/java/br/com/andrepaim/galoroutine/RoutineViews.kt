@@ -548,7 +548,7 @@ internal class RoutineViews(private val context: MainActivity) {
 
     fun review(
         title: String, data: JSONObject?, manage: () -> Unit, completed: (JSONObject, Boolean) -> Unit,
-        redemption: (JSONObject, Boolean) -> Unit
+        redemption: (JSONObject, Boolean) -> Unit, viewProofPhoto: (JSONObject) -> Unit
     ) {
         val content = screenContent(title)
         val tasks = data?.rows("completions").orEmpty()
@@ -577,6 +577,14 @@ internal class RoutineViews(private val context: MainActivity) {
             val name = task.optString("taskName")
             item.addView(heading(name, 19))
             item.addView(label("${task.optInt("taskStarValue")} ★ · ${date(task.text("date"))}", 14, muted))
+            task.text("proofNote")?.takeIf(String::isNotBlank)?.let { note ->
+                item.addView(label("Nota do comprovante", 14, ink, bold = true).apply { setPadding(0, dp(8), 0, 0) })
+                item.addView(label(note, 15, muted))
+            }
+            if (task.optBoolean("hasProofPhoto")) {
+                item.addView(taskButton("Ver foto do comprovante", name) { viewProofPhoto(task) },
+                    LinearLayout.LayoutParams(-2, -2))
+            }
             actionGroup(item, taskButton("Aprovar", name, true) { completed(task, true) },
                 taskButton("Recusar", name) { completed(task, false) })
         }
@@ -976,6 +984,7 @@ internal class RoutineViews(private val context: MainActivity) {
         val start = dialogInput(fields, "Horário inicial (HH:mm)", item?.text("startTime"))
         val end = dialogInput(fields, "Horário final (HH:mm)", item?.text("endTime"))
         val category = dialogInput(fields, "Categoria", item?.text("category"))
+        val proof = check(fields, "Requer comprovante (foto/nota)", item?.optBoolean("requiresProof") == true)
         val recurrence = item?.optJSONObject("recurrence")
         val type = recurrence?.optString("type") ?: "daily"
         val repeat = android.widget.RadioGroup(context)
@@ -1022,6 +1031,7 @@ internal class RoutineViews(private val context: MainActivity) {
                 "startTime" to start.text.toString().trim().ifBlank { null },
                 "endTime" to end.text.toString().trim().ifBlank { null },
                 "recurrence" to newRecurrence,
+                "requiresProof" to proof.isChecked,
                 "category" to category.text.toString().trim().ifBlank { null }
             )
         }

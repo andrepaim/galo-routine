@@ -11,6 +11,24 @@ import java.time.ZoneId
 
 class RoutineContractTest {
     @Test
+    fun completionAttachmentsAndOldOutboxRecordsRoundTrip() {
+        val legacy = jsonObject("id" to "old", "taskId" to "task", "date" to "2026-12-10", "undo" to false)
+        val ordinary = CompletionCommand(legacy)
+        assertNull(ordinary.proofNote)
+        assertEquals(false, ordinary.hasProofPhoto)
+        assertEquals(false, ordinary.json().has("hasProofPhoto"))
+
+        val note = ordinary.copy(proofNote = "Separei os livros.")
+        val photo = ordinary.copy(hasProofPhoto = true)
+        assertEquals(note, CompletionCommand(note.json()))
+        assertEquals(photo, CompletionCommand(photo.json()))
+
+        assertEquals(false, jsonObject("tasks" to JSONArray()).supportsCompletionProof())
+        val newSnapshot = jsonObject("capabilities" to jsonObject("completionProof" to true))
+        assertEquals(true, newSnapshot.supportsCompletionProof())
+    }
+
+    @Test
     fun projectedFlowAdvancesAutomaticallyAndBackFromCelebrationAlsoShowsNews() {
         val root = generateSequence(File(".").canonicalFile) { it.parentFile }
             .first { File(it, "pronto/generated/galo.json").exists() }
