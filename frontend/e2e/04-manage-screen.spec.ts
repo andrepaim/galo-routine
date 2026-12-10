@@ -56,11 +56,11 @@ test.describe('Manage screen', () => {
     });
 
     test('renders task cards from the test household', async ({ page }) => {
-      await expect(page.getByText(/Escovar os dentes/)).toBeVisible();
+      await expect(page.getByRole('button', {name:/Escovar os dentes/})).toBeVisible();
     });
 
     test('tapping task card navigates to edit page', async ({ page }) => {
-      await page.getByText(/Escovar os dentes/).click();
+      await page.getByRole('button', {name:/Escovar os dentes/}).click();
       await expect(page).toHaveURL(/\/parent\/tasks\/task-1/);
     });
   });

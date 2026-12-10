@@ -9,6 +9,7 @@ fi
 : "${JAVA_HOME:?Set JAVA_HOME to the build JDK}"
 : "${GALO_KEYSTORE:?Set GALO_KEYSTORE to the release PKCS12 file}"
 : "${GALO_PASSWORD_FILE:?Set GALO_PASSWORD_FILE to the private password file}"
+export PATH="$JAVA_HOME/bin:$PATH"
 build_tools="$ANDROID_HOME/build-tools/${GALO_BUILD_TOOLS:-35.0.0}"
 work_dir=$(mktemp -d)
 trap 'rm -rf -- "$work_dir"' EXIT
