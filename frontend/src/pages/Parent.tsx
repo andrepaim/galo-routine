@@ -81,7 +81,9 @@ export default function Parent() {
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => { void setRole('child').then(() => navigate('/child', { replace: true })); }}
+              onClick={() => { void setRole('child')
+                .then(() => navigate('/child', { replace: true }))
+                .catch(() => setActionError('Não foi possível bloquear a área dos pais. Tente novamente.')); }}
               className="border border-star-gold text-star-gold px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-star-gold/10 transition-colors active:scale-95"
             >
               👶 Filho

@@ -57,20 +57,22 @@ function periodById(familyId, id) {
   return db.prepare('SELECT * FROM periods WHERE family_id = ? AND id = ?').get(familyId, id);
 }
 
-function thresholdPercent(value, fallback) {
+function thresholdPercent(value, fallback, unit) {
   if (typeof value !== 'number') return fallback;
   // Some imported periods used fractions and the web application used percentages.
-  return value > 0 && value < 1 ? value * 100 : value;
+  return unit !== 'percent' && value > 0 && value < 1 ? value * 100 : value;
 }
 
-function refreshPeriod(period, close = false) {
+function refreshPeriod(period, close = false, approvedDelta = 0) {
   if (!period) return null;
-  const { earned, pending } = db.prepare(`
+  if (period.status === 'completed' && !approvedDelta) return period;
+  const { earned: summedEarned, pending } = db.prepare(`
     SELECT
       COALESCE(SUM(CASE WHEN status = 'approved' THEN task_star_value ELSE 0 END), 0) AS earned,
       COALESCE(SUM(CASE WHEN status = 'pending' THEN task_star_value ELSE 0 END), 0) AS pending
     FROM completions WHERE family_id = ? AND period_id = ?
   `).get(period.family_id, period.id);
+  const earned = period.status === 'completed' ? period.stars_earned + approvedDelta : summedEarned;
   const outcome = JSON.parse(period.thresholds || '{}');
   const completed = close || period.status === 'completed';
   const percent = period.star_budget ? earned * 100 / period.star_budget : 0;
@@ -78,8 +80,8 @@ function refreshPeriod(period, close = false) {
   if (completed) {
     result = 'neutral';
     if (period.star_budget > 0) {
-      if (percent >= thresholdPercent(outcome.rewardPercent, 80)) result = 'reward';
-      else if (percent < thresholdPercent(outcome.penaltyPercent, 50)) result = 'penalty';
+      if (percent >= thresholdPercent(outcome.rewardPercent, 80, outcome.unit)) result = 'reward';
+      else if (percent < thresholdPercent(outcome.penaltyPercent, 50, outcome.unit)) result = 'penalty';
     }
   }
   db.prepare('UPDATE periods SET stars_earned = ?, stars_pending = ?, status = ?, outcome = ? WHERE family_id = ? AND id = ?')
@@ -87,7 +89,7 @@ function refreshPeriod(period, close = false) {
   return periodById(period.family_id, period.id);
 }
 
-function ensurePeriod(family, now = Date.now()) {
+function ensurePeriod(family, now = Date.now(), manual = false) {
   const { time_zone: timeZone, id: familyId } = family;
   const { day } = localTime(now, timeZone);
   const settings = settingsFor(family);
@@ -95,20 +97,19 @@ function ensurePeriod(family, now = Date.now()) {
     SELECT * FROM periods WHERE family_id = ? AND start_day <= ? AND end_day >= ?
     ORDER BY status = 'active' DESC, start_day DESC, rowid DESC LIMIT 1
   `).get(familyId, day, day);
-  if (settings.autoRollPeriods) {
-    const expired = db.prepare(`
-      SELECT * FROM periods WHERE family_id = ? AND status = 'active' AND end_day < ?
-    `).all(familyId, day);
-    for (const period of expired) refreshPeriod(period, true);
-  }
+  const expired = db.prepare(`
+    SELECT * FROM periods WHERE family_id = ? AND status = 'active' AND end_day < ?
+  `).all(familyId, day);
+  for (const period of expired) refreshPeriod(period, true);
   if (current) return current;
   const previous = db.prepare('SELECT MAX(end_day) AS day FROM periods WHERE family_id = ? AND end_day < ?')
     .get(familyId, day).day;
-  if (!settings.autoRollPeriods && previous) return null;
+  if (!manual && !settings.autoRollPeriods && previous) return null;
 
   const { start, end } = bounds(settings, day, previous);
   const id = randomUUID();
   const thresholds = JSON.stringify({
+    unit: 'percent',
     rewardPercent: settings.rewardThresholdPercent,
     penaltyPercent: settings.penaltyThresholdPercent,
     rewardDescription: settings.rewardDescription,
@@ -123,7 +124,7 @@ function ensurePeriod(family, now = Date.now()) {
   return periodById(familyId, id);
 }
 
-const currentPeriod = db.transaction((familyId) => ensurePeriod(forFamily(familyId)));
+const currentPeriod = db.transaction((familyId, manual = false) => ensurePeriod(forFamily(familyId), Date.now(), manual));
 
 function updateBudget(familyId) {
   const period = currentPeriod.immediate(familyId);

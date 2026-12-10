@@ -14,11 +14,6 @@ const { getShownIds, mergeShownIds } = require('../services/news-state');
 const { getGaloSchedule } = require('../galo-feed');
 const { fail } = require('../services/errors');
 
-router.use((req, res, next) => {
-  res.set('Cache-Control', 'no-store');
-  next();
-});
-
 router.post('/devices/pair', (req, res) => {
   res.json(pairDevice(req.body.code, req.body.name, req.ip));
 });
@@ -152,7 +147,7 @@ router.post('/tasks/:id/complete', (req, res) => {
   res.json(taskCommand(req.user.familyId, req.params.id, 'complete', req.body.commandId, req.body.date));
 });
 router.post('/tasks/:id/undo', (req, res) => {
-  res.json(taskCommand(req.user.familyId, req.params.id, 'undo', req.body.commandId, req.body.date));
+  res.json(taskCommand(req.user.familyId, req.params.id, 'undo', req.body.commandId, req.body.date, req.body.completionId));
 });
 
 router.get('/parent/queue', requireParent, (req, res) => {

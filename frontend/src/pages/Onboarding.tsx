@@ -68,12 +68,12 @@ export default function Onboarding() {
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div>
-            <label style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
+            <label htmlFor="parentName" style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
               Seu nome (responsável)
             </label>
             <input
               style={inputStyle}
-              value={parentName}
+              id="parentName" value={parentName}
               onChange={e => setParentName(e.target.value)}
               placeholder="Ex: André"
               required
@@ -81,12 +81,12 @@ export default function Onboarding() {
           </div>
 
           <div>
-            <label style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
+            <label htmlFor="childName" style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
               Nome da criança
             </label>
             <input
               style={inputStyle}
-              value={childName}
+              id="childName" value={childName}
               onChange={e => setChildName(e.target.value)}
               placeholder="Ex: Vitor"
               required
@@ -94,7 +94,7 @@ export default function Onboarding() {
           </div>
 
           <div>
-            <label style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
+            <label htmlFor="childPin" style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
               PIN da criança (opcional)
             </label>
             <input
@@ -103,7 +103,7 @@ export default function Onboarding() {
               inputMode="numeric"
               autoComplete="new-password"
               pattern="[0-9]{4,8}"
-              value={pin}
+              id="childPin" value={pin}
               onChange={e => setPin(e.target.value)}
               placeholder="Ex: 1234"
               maxLength={8}
@@ -111,16 +111,16 @@ export default function Onboarding() {
           </div>
 
           <div>
-            <label style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
+            <label htmlFor="parentPin" style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
               PIN dos pais (4 a 8 dígitos)
             </label>
             <input style={inputStyle} type="password" inputMode="numeric" autoComplete="new-password"
-              pattern="[0-9]{4,8}" maxLength={8} value={parentPin}
+              pattern="[0-9]{4,8}" maxLength={8} id="parentPin" value={parentPin}
               onChange={e => setParentPin(e.target.value)} required />
           </div>
 
           <div>
-            <label style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
+            <label htmlFor="parentPinConfirm" style={{ color: '#d1d5db', fontSize: 13, fontWeight: 600, display: 'block', marginBottom: 6 }}>
               Confirme o PIN dos pais
             </label>
             <input
@@ -130,7 +130,7 @@ export default function Onboarding() {
               autoComplete="new-password"
               pattern="[0-9]{4,8}"
               maxLength={8}
-              value={pinConfirm}
+              id="parentPinConfirm" value={pinConfirm}
               onChange={e => setPinConfirm(e.target.value)}
               placeholder="Repita o PIN"
               required

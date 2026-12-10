@@ -55,8 +55,10 @@ function onceAlreadyDone(familyId, taskId, periodId) {
   `).get(familyId, taskId, periodId));
 }
 
-function taskCommand(familyId, taskId, action, commandId, requestedDay) {
-  return runCommand(familyId, commandId, [action, taskId, requestedDay ?? null], () => {
+function taskCommand(familyId, taskId, action, commandId, requestedDay, expectedCompletionId) {
+  const operation = [action, taskId, requestedDay ?? null];
+  if (expectedCompletionId != null) operation.push(expectedCompletionId);
+  return runCommand(familyId, commandId, operation, () => {
     const family = forFamily(familyId);
     const now = new Date();
     const { day: today, time } = localTime(now, family.time_zone);
@@ -72,6 +74,9 @@ function taskCommand(familyId, taskId, action, commandId, requestedDay) {
     const existing = taskOccurrence(familyId, taskId, day);
     if (action === 'undo') {
       if (!existing) return { response: { completion: null }, changed: [] };
+      if (expectedCompletionId != null && existing.id !== expectedCompletionId) {
+        fail(409, 'COMPLETION_CHANGED', 'This task has a different submitted completion.');
+      }
       if (existing.status !== 'pending') fail(409, 'ALREADY_REVIEWED', 'This completion has already been reviewed.');
       db.prepare('DELETE FROM completions WHERE family_id = ? AND id = ?').run(familyId, existing.id);
       refreshPeriod(periodById(familyId, existing.period_id));
@@ -117,10 +122,9 @@ function reviewCompletion(familyId, completionId, action, commandId, reason, exp
       UPDATE completions SET status = ?, reviewed_at = ?, rejection_reason = ?
       WHERE family_id = ? AND id = ? RETURNING *
     `).get(status, new Date().toISOString(), status === 'rejected' ? reason ?? null : null, familyId, completionId);
-    if (status === 'approved') {
-      writeLedger(familyId, 'task_approved', completionId, completion.task_star_value, completion.task_star_value);
-    }
-    refreshPeriod(periodById(familyId, completion.period_id));
+    const stars = status === 'approved' ? Math.max(0, completion.task_star_value || 0) : 0;
+    if (stars > 0) writeLedger(familyId, 'task_approved', completionId, stars, stars);
+    refreshPeriod(periodById(familyId, completion.period_id), false, stars);
     return { response: { completion: rowToCompletion(updated) }, changed: ['completions', 'periods', 'family'] };
   });
 }

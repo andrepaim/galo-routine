@@ -5,9 +5,8 @@ const router = express.Router();
 const { nanoid } = require('nanoid');
 const db = require('../db');
 const { broadcast } = require('../sse');
-const { requireParent, requireWeb } = require('../middleware/auth');
+const { requireParent, requireWeb, PARENT_COOKIE, cookieOptions } = require('../middleware/auth');
 const { hashPin, matchesPin, makeGrant, PARENT_AGE } = require('../services/access');
-const { PARENT_COOKIE, cookieOptions } = require('../middleware/auth');
 const { settingsFor } = require('../services/settings');
 const { DEFAULT_TIME_ZONE, validTimeZone } = require('../services/calendar');
 const { fail } = require('../services/errors');
@@ -63,7 +62,7 @@ router.post('/', (req, res) => {
 
   const grant = makeGrant({ ...req.user, familyId });
   res.cookie(PARENT_COOKIE, grant.token, { ...cookieOptions(req), maxAge: PARENT_AGE });
-  res.status(201).json(rowToFamily(getFamily.get(familyId)));
+  res.status(201).json({ ...rowToFamily(getFamily.get(familyId)), parentExpiresAt: grant.expiresAt });
 });
 
 router.put('/', requireParent, (req, res) => {
@@ -84,14 +83,15 @@ router.put('/', requireParent, (req, res) => {
     fail(400, 'PINS_MUST_DIFFER', 'Use different child and parent PINs.');
   }
   if (!validTimeZone(updates.timeZone)) fail(400, 'INVALID_TIME_ZONE', 'Enter a valid time zone.');
-  const { periodType, periodStartDay, customPeriodDays, rewardThresholdPercent, penaltyThresholdPercent, autoRollPeriods } = updates.settings;
+  const { periodType, periodStartDay, customPeriodDays, rewardThresholdPercent, penaltyThresholdPercent, rewardDescription, penaltyDescription, autoRollPeriods } = updates.settings;
   if ((settings !== undefined && (!settings || typeof settings !== 'object' || Array.isArray(settings))) ||
       (periodType !== undefined && !['weekly', 'biweekly', 'monthly', 'custom'].includes(periodType)) ||
       (periodStartDay !== undefined && (!Number.isInteger(periodStartDay) || periodStartDay < 0 || periodStartDay > 6)) ||
       (customPeriodDays !== undefined && (!Number.isInteger(customPeriodDays) || customPeriodDays < 1 || customPeriodDays > 365)) ||
       (autoRollPeriods !== undefined && typeof autoRollPeriods !== 'boolean') ||
       [rewardThresholdPercent, penaltyThresholdPercent].some(value =>
-        value !== undefined && (!Number.isFinite(value) || value < 0 || value > 100))) {
+        value !== undefined && (!Number.isFinite(value) || value < 0 || value > 100)) ||
+      [rewardDescription, penaltyDescription].some(value => value !== undefined && (typeof value !== 'string' || value.length > 500))) {
     fail(400, 'INVALID_SETTINGS', 'Invalid period settings.');
   }
 

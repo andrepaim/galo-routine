@@ -3,6 +3,7 @@
 const express = require('express');
 const cors = require('cors');
 const cookieParser = require('cookie-parser');
+const { ApiError } = require('./services/errors');
 const { authMiddleware, requireFamily } = require('./middleware/auth');
 
 const app = express();
@@ -17,6 +18,10 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
 app.use(authMiddleware);
 
 // ── Routes ────────────────────────────────────────────────────────
@@ -59,8 +64,11 @@ app.use('/api/canguru', require('./routes/canguru'));
 
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
-  if (err instanceof require('./services/errors').ApiError) {
+  if (err instanceof ApiError) {
     return res.status(err.status).json({ error: err.message, code: err.code });
+  }
+  if (err.code === 'SQLITE_CONSTRAINT_PRIMARYKEY') {
+    return res.status(409).json({ error: 'This ID is already in use.', code: 'ID_CONFLICT' });
   }
   if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON.', code: 'INVALID_JSON' });
   console.error('[api]', err);

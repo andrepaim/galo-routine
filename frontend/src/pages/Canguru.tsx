@@ -148,15 +148,15 @@ export default function Canguru() {
     setPhase('saving');
     setSaveError(false);
     try {
-      const { session, duplicate } = await apiFetch<{
-        duplicate?: boolean;
-        session: { score: number; stars_earned: number };
+      const { score, starsEarned } = await apiFetch<{
+        score: number;
+        starsEarned: number;
       }>('/canguru/session', {
         method: 'POST',
         body: JSON.stringify({ mode, answers: answers.current }),
       });
-      setFinalScore(session.score);
-      setStarsEarned(duplicate ? 0 : session.stars_earned);
+      setFinalScore(score);
+      setStarsEarned(starsEarned);
     } catch {
       setSaveError(true);
     } finally {

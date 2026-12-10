@@ -12,6 +12,7 @@ interface GoogleUser {
   picture: string;
   familyId: string | null;
   parentUnlocked?: boolean;
+  parentExpiresAt?: string | null;
   recentSignIn?: boolean;
 }
 
@@ -84,7 +85,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   },
 
   createFamily: async (parentName, childName, childPin, parentPin, timeZone) => {
-    const family = await apiFetch<Family>('/family', {
+    const { parentExpiresAt, ...family } = await apiFetch<Family & { parentExpiresAt: string }>('/family', {
       method: 'POST',
       body: JSON.stringify({ parentName, childName, childPin, parentPin, timeZone }),
     });
@@ -95,9 +96,11 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
       googleUser: gUser ? { ...gUser, familyId: family.id ?? null } : null,
       parentName: family.parentName,
       childName: family.childName,
+      parentExpiresAt,
       needsOnboarding: false,
       uid: gUser?.userId ?? 'local',
     });
+    await get().setRole('parent');
   },
 
   initAuth: () => {
@@ -135,6 +138,7 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
             isLoading: false,
             familyId: gUser.familyId,
             role,
+            parentExpiresAt: role === 'parent' ? gUser.parentExpiresAt ?? null : null,
             childName: family?.childName ?? null,
             parentName: family?.parentName ?? null,
             family,

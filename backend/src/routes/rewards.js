@@ -8,12 +8,9 @@ const { nanoid } = require('nanoid');
 const { requireParentForWrites } = require('../middleware/auth');
 const { validateReward } = require('../services/admin');
 const { fail } = require('../services/errors');
+const { rowToReward } = require('../services/rows');
 
 router.use(requireParentForWrites);
-
-
-
-const { rowToReward } = require('../services/rows');
 
 // GET /api/rewards
 router.get('/', (req, res) => {
@@ -24,7 +21,7 @@ router.get('/', (req, res) => {
 // POST /api/rewards
 router.post('/', (req, res) => {
   const r = req.body;
-  validateReward(r);
+  validateReward(r, null, true);
   const id = r.id || nanoid();
   db.prepare(`
     INSERT INTO rewards (id, family_id, name, description, star_cost, icon, is_active, availability, quantity, requires_approval)

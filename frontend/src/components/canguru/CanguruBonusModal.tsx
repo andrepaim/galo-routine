@@ -36,6 +36,8 @@ export function CanguruBonusModal({ onDone }: Props) {
   const [question, setQuestion] = useState<CanguruQuestion | null>(null);
   const [answered, setAnswered] = useState<string | null>(null);
   const [starsEarned, setStarsEarned] = useState(0);
+  const [alreadyPlayed, setAlreadyPlayed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const startQuestion = async () => {
@@ -58,15 +60,17 @@ export function CanguruBonusModal({ onDone }: Props) {
     addAnsweredId(question.id);
 
     try {
-      const { duplicate, session } = await apiFetch<{ duplicate?: boolean; session: { stars_earned: number } }>('/canguru/session', {
+      const { duplicate, starsEarned } = await apiFetch<{ duplicate?: boolean; starsEarned: number }>('/canguru/session', {
         method: 'POST',
         body: JSON.stringify({
           mode: 'bonus',
           answers: [{ id: question.id, letter }],
         }),
       });
-      setStarsEarned(duplicate ? 0 : session.stars_earned);
+      setAlreadyPlayed(Boolean(duplicate));
+      setStarsEarned(starsEarned);
     } catch (e) {
+      setSaveFailed(true);
       console.error('[CanguruBonus] failed to save session', e);
     }
 
@@ -153,7 +157,9 @@ export function CanguruBonusModal({ onDone }: Props) {
           </h2>
           {correct ? (
             <p className="text-star-gold text-center font-bold text-lg">
-              +{starsEarned} ⭐ {starsEarned > 1 ? 'estrelas' : 'estrela'}!
+              {saveFailed ? 'Não foi possível salvar as estrelas.'
+                : alreadyPlayed ? 'O bônus de hoje já foi registrado.'
+                : `+${starsEarned} ⭐ ${starsEarned > 1 ? 'estrelas' : 'estrela'}!`}
             </p>
           ) : (
             <p className="text-text-secondary text-center text-sm">

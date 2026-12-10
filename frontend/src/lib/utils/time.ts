@@ -33,7 +33,9 @@ export function compareTimeStrings(a?: string, b?: string): number {
 
 /** Calendar date in the household timezone, independently of the browser timezone. */
 export function familyDate(date: Date, timeZone?: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
+  const parts = new Intl.DateTimeFormat('en-CA', {
     year: 'numeric', month: '2-digit', day: '2-digit', timeZone,
-  }).format(date);
+  }).formatToParts(date);
+  const { year, month, day } = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${year}-${month}-${day}`;
 }

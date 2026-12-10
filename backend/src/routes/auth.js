@@ -5,7 +5,7 @@ const router = express.Router();
 const crypto = require('crypto');
 const { google } = require('googleapis');
 const db = require('../db');
-const { createToken, webUser, isParent, COOKIE, PARENT_COOKIE, MAX_AGE } = require('../middleware/auth');
+const { createToken, webUser, parentGrantExpiresAt, COOKIE, PARENT_COOKIE, MAX_AGE } = require('../middleware/auth');
 
 const { verifyPin, lockParent } = require('../services/access');
 
@@ -128,6 +128,7 @@ router.get('/me', (req, res) => {
   if (!user) return res.status(401).json({ error: 'Unauthorized', code: 'UNAUTHORIZED' });
   req.user = user;
   const family = db.prepare('SELECT parent_pin_hash FROM families WHERE id = ?').get(user.familyId);
+  const parentExpiresAt = parentGrantExpiresAt(req);
   return res.json({
     userId: user.userId,
     email: user.email,
@@ -135,7 +136,8 @@ router.get('/me', (req, res) => {
     picture: user.picture,
     familyId: user.familyId,
     parentPinConfigured: Boolean(family?.parent_pin_hash),
-    parentUnlocked: isParent(req),
+    parentUnlocked: Boolean(parentExpiresAt),
+    parentExpiresAt,
     recentSignIn: Boolean(user.oauthAt && Date.now() - user.oauthAt < 5 * 60_000),
   });
 });

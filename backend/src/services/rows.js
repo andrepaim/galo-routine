@@ -51,16 +51,19 @@ function rowToCompletion(row) {
 }
 
 function rowToPeriod(row) {
+  const { unit, ...thresholds } = JSON.parse(row.thresholds || '{}');
   return {
     id: row.id,
     familyId: row.family_id,
     startDate: row.start_date,
     endDate: row.end_date,
+    startDay: row.start_day,
+    endDay: row.end_day,
     status: row.status,
     starBudget: row.star_budget,
     starsEarned: row.stars_earned,
     starsPending: row.stars_pending,
-    thresholds: JSON.parse(row.thresholds || '{}'),
+    thresholds,
     outcome: row.outcome,
   };
 }

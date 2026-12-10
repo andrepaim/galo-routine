@@ -52,6 +52,7 @@ async function parentGrant(token) {
 }
 
 describe('family Android API', () => {
+  beforeEach(() => db.prepare('DELETE FROM auth_attempts').run());
   it('links a new web household, stores distinct protected PINs, and permits web pairing', async () => {
     const cookie = authCookie({ unlocked: false, familyId: null, userId: 'new-owner' });
     const details = { parentName: 'Pai', childName: 'Bia', timeZone: 'America/Sao_Paulo', childPin: '1234' };
@@ -197,6 +198,76 @@ describe('family Android API', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('keeps a replacement completion when a late undo names the original attempt', async () => {
+    const cookie = addHousehold('undo');
+    const child = await enroll(cookie, 'child');
+    const day = (await device(child, 'get', '/today')).body.date;
+    const send = (action, commandId, completionId) => device(child, 'post', '/tasks/undo-task/' + action)
+      .send({ date: day, commandId, completionId });
+    const original = (await send('complete', 'first')).body.completion;
+    expect((await send('undo', 'undo-first', original.id)).body).toEqual({ completion: null });
+    const replacement = (await send('complete', 'second')).body.completion;
+    expect(replacement.id).not.toBe(original.id);
+    const stale = await send('undo', 'undo-stale', original.id);
+    expect(stale.body.code).toBe('COMPLETION_CHANGED');
+    const view = await device(child, 'get', '/today');
+    expect(view.body.tasks[0].completionId).toBe(replacement.id);
+  });
+
+  it('uses configured manual rollover and preserves reviewed historical totals', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    try {
+      jest.setSystemTime(new Date('2026-02-14T04:00:00Z'));
+      const cookie = addHousehold('manual-roll');
+      const child = await enroll(cookie, 'child');
+      const parent = await enroll(cookie, 'parent');
+      let grant = await parentGrant(parent);
+      const settings = await device(parent, 'put', '/family', grant).send({ settings: { autoRollPeriods: false } });
+      expect(settings.body.settings.autoRollPeriods).toBe(false);
+      const original = (await device(child, 'get', '/today')).body;
+      expect(original.period.endDay).toBe('2026-02-14');
+      const task = (await device(child, 'post', '/tasks/manual-roll-task/complete')
+        .send({ commandId: 'pending-before-close' })).body.completion;
+      const closed = await device(parent, 'post', `/periods/${original.period.id}/complete`, grant);
+      expect(closed.body.status).toBe('completed');
+      expect((await device(parent, 'post', '/periods/start', grant)).body.code).toBe('PERIOD_CLOSED');
+      // Imported completed periods retain their historical total even if individual rows are missing.
+      db.prepare('UPDATE periods SET stars_earned = 9 WHERE id = ?').run(original.period.id);
+      jest.setSystemTime(new Date('2026-02-15T03:01:00Z'));
+      expect((await device(child, 'get', '/today')).body.period).toBeNull();
+      grant = await parentGrant(parent);
+      const opened = await device(parent, 'post', '/periods/start', grant);
+      expect(opened.body.startDay).toBe('2026-02-15');
+      expect((await device(parent, 'post', '/periods/start', grant)).body.id).toBe(opened.body.id);
+      const reviewed = await device(parent, 'post', `/completions/${task.id}/approve`, grant).send({ commandId: 'approve-after-close' });
+      expect(reviewed.body.completion.status).toBe('approved');
+      const history = await device(parent, 'get', '/periods', grant);
+      expect(history.body.find(period => period.id === original.period.id).starsEarned).toBe(12);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps the web quiz scoring server-owned and records its credit once', async () => {
+    const cookie = addHousehold('quiz');
+    const route = '/api/canguru/session';
+    const forged = await request(app).post(route).set('Cookie', cookie)
+      .send({ mode: 'bonus', starsEarned: 9000 });
+    expect(forged.body.code).toBe('INVALID_ANSWERS');
+    const submission = { mode: 'bonus', answers: [{ id: '2025-P-01', letter: 'C' }], starsEarned: 9000 };
+    const send = () => request(app).post(route).set('Cookie', cookie).send(submission);
+    const accepted = await send();
+    expect(accepted.body.session.stars_earned).toBe(1);
+    const retry = await send();
+    expect(retry.body.duplicate).toBe(true);
+    expect(retry.body.session.id).toBe(accepted.body.session.id);
+    const ledger = await request(app).get('/api/v1/ledger').set('Cookie', cookie);
+    expect(ledger.body.starBalance).toBe(13);
+    expect(ledger.body.entries.map(({ kind, amount }) => [kind, amount])).toEqual([
+      ['quiz_bonus', 1], ['opening_balance', 12],
+    ]);
   });
 
   it('shares seen stories across paired devices while preserving feed sources and matches', async () => {

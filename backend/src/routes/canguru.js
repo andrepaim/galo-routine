@@ -20,7 +20,7 @@ let questions;
 function questionBank() {
   if (!questions) {
     const candidates = [
-      process.env.FRONTEND_DIST && path.join(process.env.FRONTEND_DIST, 'canguru/questions.json'),
+      process.env.FRONTEND_DIST && path.resolve(process.env.FRONTEND_DIST, 'canguru/questions.json'),
       path.resolve(__dirname, '../../../frontend/public/canguru/questions.json'),
       path.resolve(__dirname, '../../../frontend/dist/canguru/questions.json'),
     ];
@@ -73,14 +73,14 @@ const saveSession = db.transaction((familyId, mode, answers) => {
   const { day } = localTime(now, forFamily(familyId).time_zone);
   const existing = db.prepare('SELECT * FROM canguru_sessions WHERE family_id = ? AND date = ? AND mode = ?')
     .get(familyId, day, mode);
-  if (existing) return { ok: true, duplicate: true, session: existing };
+  if (existing) return { ok: true, duplicate: true, score: result.score, starsEarned: 0, session: existing };
   const id = randomUUID();
   const session = db.prepare(`
     INSERT INTO canguru_sessions (id, family_id, date, mode, total_questions, correct, wrong, skipped, score, stars_earned, completed_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
   `).get(id, familyId, day, mode, answers.length, result.correct, result.wrong, result.skipped, result.score, result.stars, now.toISOString());
   if (result.stars) writeLedger(familyId, 'quiz_bonus', id, result.stars, result.stars);
-  return { ok: true, session };
+  return { ok: true, score: result.score, starsEarned: result.stars, session };
 });
 
 router.post('/session', (req, res) => {
