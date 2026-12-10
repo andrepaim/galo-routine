@@ -588,6 +588,22 @@
           <p>A ação aparece quando o catálogo está sem prêmios ativos e pede confirmação. Uma <strong>Sugestão do Galo</strong> abre um rascunho editável. Quando há um jogo, mostrar competição, data e horário informados. Uma sugestão já incluída recebe “Adicionado ao catálogo”.</p>
         </article>
         <article class="sheet flow">
+          <h3>Comprovante da tarefa</h3>
+          <p>O responsável ativa <strong>Requer comprovante (foto/nota)</strong> ao editar uma tarefa. Ao concluir, a criança pode escrever uma nota de até 500 caracteres ou escolher uma foto. Antes de enviar a imagem, a prévia mantém a foto inteira e identifica a tarefa.</p>
+          <div class="family-summary">
+            <strong>Organizar a mochila</strong>
+            <span>Nota do comprovante</span>
+            <p>Guardei o caderno e o estojo para amanhã.</p>
+            <div class="mock-button-group"><span class="mock-action primary">Aprovar</span><span class="mock-action secondary">Recusar</span></div>
+          </div>
+          <p>Em Revisões, o texto aparece antes das ações. Quando a criança envia uma imagem, o controle <strong>Ver foto do comprovante</strong> abre a foto para o responsável. A aprovação da tarefa credita as estrelas.</p>
+        </article>
+        <article class="sheet flow">
+          <h3>Cadastro e extrato</h3>
+          <p>Na área da família, <strong>Editar família</strong> reúne nome do responsável, nome da criança e fuso horário. Cada campo mantém seu rótulo durante a edição. As datas da rotina seguem o fuso salvo.</p>
+          <p>Em Prêmios, <strong>Extrato de estrelas</strong> mostra o saldo disponível e as movimentações. Cada registro traz motivo, valor, data e saldo após a operação. Uma reserva reduz o saldo disponível e um estorno devolve o valor.</p>
+        </article>
+        <article class="sheet flow">
           <h3>Ações do fluxo editorial</h3>
           <div class="editorial-actions article-example">
             <div class="night-receipt">
@@ -858,6 +874,7 @@
         <div><dt>Paleta e rótulos nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/club_colors.xml"><code>android/app/src/main/res/values/club_colors.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/club_strings.xml"><code>club_strings.xml</code></a></dd></div>
         <div><dt>Vetores e capa</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable/atletico_badge.xml"><code>drawable/atletico_badge.xml</code></a>, <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/launcher.xml"><code>launcher.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/matchday_stripes.webp"><code>drawable-nodpi/matchday_stripes.webp</code></a></dd></div>
         <div><dt>Telas e componentes nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/RoutineViews.kt"><code>RoutineViews.kt</code></a> define tamanhos, estados e nomes acessíveis. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MatchdayCover.kt"><code>MatchdayCover.kt</code></a> mantém a trama da camisa à direita e preserva a área de leitura à esquerda.</dd></div>
+        <div><dt>Comprovantes e dados da família</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/ProofDialogs.kt"><code>ProofDialogs.kt</code></a> monta o formulário e a prévia da foto. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/FamilyDialogs.kt"><code>FamilyDialogs.kt</code></a> apresenta cadastro e extrato.</dd></div>
         <div><dt>Fluxo e conteúdo</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MainActivity.kt"><code>MainActivity.kt</code></a> coordena o registro e injeta dados nos cartões. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/program.cue"><code>pronto/program.cue</code></a> guarda estados, transições e o tempo até a manchete.</dd></div>
         <div><dt>Fontes e tema</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/styles.xml"><code>styles.xml</code></a> define o tema nativo. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/ProntoCards.kt"><code>ProntoCards.kt</code></a> registra as famílias Android para o DivKit.</dd></div>
         <div><dt>Cena do gol</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/GoalScene.kt"><code>GoalScene.kt</code></a> compõe a fotografia do estádio e a bola com a trajetória do chute e a reação da rede. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/night_goal_stadium.webp"><code>night_goal_stadium.webp</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/night_match_ball.webp"><code>night_match_ball.webp</code></a> acompanham o APK.</dd></div>
