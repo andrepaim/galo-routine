@@ -52,8 +52,13 @@ test.describe('Task CRUD', () => {
       await expect(page.getByRole('button', { name: /Dom/ })).not.toBeVisible();
     });
 
-    test.skip('filling name and submitting navigates back', async ({ page }) => {
-      // Requires backend API: createTask POSTs to /api/tasks which isn't running in E2E
+    test('saving a task makes it visible in management', async ({ page }) => {
+      await page.goto('/parent/manage');
+      await page.getByText('Nova Tarefa', {exact:false}).click();
+      await page.getByPlaceholder(/Escovar os dentes/i).fill('Separar o uniforme');
+      await page.getByRole('button', {name: 'Criar Tarefa'}).click();
+      await expect(page).toHaveURL('/parent/manage');
+      await expect(page.getByText('Separar o uniforme')).toBeVisible();
     });
 
     test('cancel button navigates back', async ({ page }) => {
@@ -77,12 +82,10 @@ test.describe('Task CRUD', () => {
 
   test.describe('Edit task — /parent/tasks/:id', () => {
     test.beforeEach(async ({ page }) => {
-      // Navigate with ?dev=parent so initAuth sets up dev data (including task-1)
-      await page.goto('/parent/tasks/task-1?dev=parent');
+      await page.goto('/parent/tasks/task-1');
     });
 
     test('pre-fills task name from existing data', async ({ page }) => {
-      // The dev task 'task-1' is 'Escovar os dentes'; check via input value
       await expect(page.locator('input[value="Escovar os dentes"]')).toBeVisible();
     });
 

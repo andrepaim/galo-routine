@@ -16,17 +16,15 @@ import {
   createTask,
   updateTask,
   deleteTask,
-  createPeriod,
-  updatePeriod,
-  createCompletion,
-  updateCompletion,
+  closePeriod,
+  completeTask,
+  reviewTask,
   createReward,
   updateReward,
   deleteReward,
-  createRedemption,
-  updateRedemption,
+  redeemReward,
+  reviewRedemption,
   updateFamily,
-  incrementFamilyField,
   stripUndefined,
 } from '../../lib/api/db';
 
@@ -118,74 +116,26 @@ describe('Task CRUD', () => {
 
 // ── Period CRUD ───────────────────────────────────────────────────────────────
 
-describe('Period CRUD', () => {
-  it('createPeriod POSTs to /api/periods and returns id', async () => {
-    mockFetch.mockReturnValue(
-      jsonResponse({
-        id: 'period-id',
-        startDate: new Date().toISOString(),
-        endDate: new Date().toISOString(),
-        status: 'active',
-        starBudget: 100,
-        starsEarned: 0,
-        starsPending: 0,
-        thresholds: {},
-      }),
-    );
-    const period = {
-      startDate: new Date().toISOString(),
-      endDate: new Date().toISOString(),
-      status: 'active' as const,
-      starBudget: 100,
-      starsEarned: 0,
-      starsPending: 0,
-      thresholds: { rewardPercent: 80, penaltyPercent: 30, rewardDescription: '', penaltyDescription: '' },
-    };
-    const id = await createPeriod(FAMILY_ID, period);
-    expect(id).toBe('period-id');
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/periods'),
-      expect.objectContaining({ method: 'POST' }),
-    );
+describe('Period and task commands', () => {
+  it('closes a period using the server action', async () => {
+    mockFetch.mockReturnValue(jsonResponse({ status: 'completed' }));
+    await closePeriod(FAMILY_ID, 'p1');
+    expect(mockFetch).toHaveBeenCalledWith('/api/periods/p1/complete', expect.objectContaining({ method: 'POST' }));
   });
 
-  it('updatePeriod PUTs to /api/periods/:id', async () => {
-    mockFetch.mockReturnValue(jsonResponse({}));
-    await updatePeriod(FAMILY_ID, 'p1', { status: 'completed' });
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/periods/p1'),
-      expect.objectContaining({ method: 'PUT' }),
-    );
-  });
-});
-
-// ── Completion CRUD ───────────────────────────────────────────────────────────
-
-describe('Completion CRUD', () => {
-  it('createCompletion POSTs to /api/completions/:periodId', async () => {
-    mockFetch.mockReturnValue(jsonResponse({}));
-    const completion = {
-      taskId: 't1',
-      taskName: 'Test',
-      taskStarValue: 2,
-      date: new Date().toISOString(),
-      status: 'pending' as const,
-      completedAt: new Date().toISOString(),
-    };
-    await createCompletion(FAMILY_ID, 'p1', completion, 'comp-id');
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/completions/p1'),
-      expect.objectContaining({ method: 'POST' }),
-    );
+  it('sends the selected task, family date, and stable command ID', async () => {
+    mockFetch.mockReturnValue(jsonResponse({ completion: {} }));
+    await completeTask('t1', '2026-01-06', 'comp-id');
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/tasks/t1/complete', expect.objectContaining({
+      method: 'POST', body: JSON.stringify({ commandId: 'comp-id', date: '2026-01-06' }),
+    }));
   });
 
-  it('updateCompletion PUTs to /api/completions/:periodId/:completionId', async () => {
-    mockFetch.mockReturnValue(jsonResponse({}));
-    await updateCompletion(FAMILY_ID, 'p1', 'comp-1', { status: 'approved' });
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/completions/p1/comp-1'),
-      expect.objectContaining({ method: 'PUT' }),
-    );
+  it('sends review as a command with its reason', async () => {
+    mockFetch.mockReturnValue(jsonResponse({ completion: {} }));
+    await reviewTask('comp-1', 'reject', 'Tente novamente');
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/completions/comp-1/reject', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({ commandId: expect.any(String), reason: 'Tente novamente' });
   });
 });
 
@@ -243,40 +193,19 @@ describe('Reward CRUD', () => {
 
 // ── Redemption CRUD ───────────────────────────────────────────────────────────
 
-describe('Redemption CRUD', () => {
-  it('createRedemption POSTs to /api/redemptions and returns id', async () => {
-    mockFetch.mockReturnValue(
-      jsonResponse({
-        id: 'redemption-id',
-        rewardId: 'r1',
-        rewardName: 'Test',
-        starCost: 10,
-        redeemedAt: new Date().toISOString(),
-        status: 'pending',
-      }),
-    );
-    const redemption = {
-      rewardId: 'r1',
-      rewardName: 'Test',
-      starCost: 10,
-      redeemedAt: new Date().toISOString(),
-      status: 'pending' as const,
-    };
-    const id = await createRedemption(FAMILY_ID, redemption);
-    expect(id).toBe('redemption-id');
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/redemptions'),
-      expect.objectContaining({ method: 'POST' }),
-    );
+describe('Redemption commands', () => {
+  it('requests a redemption with a server-priced reward ID and a command ID', async () => {
+    mockFetch.mockReturnValue(jsonResponse({ redemption: { id: 'redemption-id', starCost: 10 } }));
+    const { redemption } = await redeemReward('r1');
+    expect(redemption.id).toBe('redemption-id');
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/rewards/r1/redeem', expect.objectContaining({ method: 'POST' }));
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toEqual({ commandId: expect.any(String) });
   });
 
-  it('updateRedemption PUTs to /api/redemptions/:id', async () => {
+  it('uses the fulfill action to review a redemption', async () => {
     mockFetch.mockReturnValue(jsonResponse({}));
-    await updateRedemption(FAMILY_ID, 'red-1', { status: 'fulfilled' });
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/redemptions/red-1'),
-      expect.objectContaining({ method: 'PUT' }),
-    );
+    await reviewRedemption('red-1', 'fulfill');
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/redemptions/red-1/fulfill', expect.objectContaining({ method: 'POST' }));
   });
 });
 
@@ -292,14 +221,4 @@ describe('Family operations', () => {
     );
   });
 
-  it('incrementFamilyField PUTs to /api/family/increment', async () => {
-    mockFetch.mockReturnValue(jsonResponse({}));
-    await incrementFamilyField(FAMILY_ID, 'starBalance', 5);
-    expect(mockFetch).toHaveBeenCalledWith(
-      expect.stringContaining('/api/family/increment'),
-      expect.objectContaining({ method: 'PUT' }),
-    );
-    const body = JSON.parse((mockFetch.mock.calls[0][1] as RequestInit).body as string);
-    expect(body).toEqual({ field: 'starBalance', amount: 5 });
-  });
 });

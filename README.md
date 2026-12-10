@@ -6,6 +6,16 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ---
 
+## Android
+
+The Android app includes the child routine, Galo headlines and parent review. Use the [family alpha guide](docs/android/family-alpha.md) for installation, pairing, a disposable test household and server upgrade instructions. The [Pronto product model](pronto/README.md) defines the Android screens and transitions.
+
+| Comemoração após a tarefa | Manchete do Galo | Prêmios da família |
+|:---:|:---:|:---:|
+| ![A tarefa Praticar leitura vale duas estrelas e aguarda aprovação.](screenshots/android/celebracao.png) | ![Manchete do Terra sobre Vasco e Atlético-MG no sub-20, com fonte, data e botões para voltar ou ler a notícia completa.](screenshots/android/manchete.png) | ![Com 17 estrelas disponíveis, a criança pode pedir 30 minutos de videogame por 5 ou escolher o próximo filme por 8.](screenshots/android/premios.png) |
+
+Emulator screenshots use a test household. The headline screen shows the system text size set to 150%.
+
 ## Screenshots
 
 | Child | Parent | Manage |

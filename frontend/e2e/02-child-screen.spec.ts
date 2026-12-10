@@ -1,16 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { goAsChild, seedTasks, seedCompletions, seedRewards } from './helpers';
-
-const mockTasks = [
-  { id: 'task-1', name: 'Escovar os dentes', starValue: 2, isActive: true, recurrence: { type: 'daily' }, startTime: '07:00', endTime: '07:15' },
-  { id: 'task-2', name: 'Fazer lição', starValue: 3, isActive: true, recurrence: { type: 'daily' } },
-  { id: 'task-3', name: 'Arrumar o quarto', starValue: 2, isActive: true, recurrence: { type: 'daily' } },
-];
-
-const mockRewards = [
-  { id: 'reward-1', name: 'Videogame', starCost: 5, isActive: true, availability: 'unlimited', requiresApproval: false, icon: '🎮' },
-  { id: 'reward-2', name: 'Sorvete', starCost: 100, isActive: true, availability: 'unlimited', requiresApproval: false, icon: '🍦' },
-];
+import { goAsChild } from './helpers';
 
 test.describe('Child dashboard', () => {
   test.beforeEach(async ({ page }) => {
@@ -26,8 +15,8 @@ test.describe('Child dashboard', () => {
       await expect(page.getByText(/⭐.*42|42.*⭐/)).toBeVisible();
     });
 
-    test.skip('shows parent switch button', async ({ page }) => {
-      // Parent switch is via triple-tap on the Galo badge — no dedicated visible button
+    test('shows the family switch control', async ({ page }) => {
+      await expect(page.getByText('🐔', {exact:true})).toBeVisible();
     });
   });
 
@@ -41,16 +30,15 @@ test.describe('Child dashboard', () => {
       await expect(page.getByText(/Tarefas de Hoje \(\d+\/\d+\)/)).toBeVisible();
     });
 
-    test('shows empty state "Dia Livre!" when no tasks for today', async ({ page }) => {
-      // The dev mode sets tasks, but if we clear them and reload...
-      // Dev mode always injects some tasks on mount, so we check the dev data
-      // In dev mode, tasks are daily tasks so they show
-      // We verify "Tarefas de Hoje" section is present
-      await expect(page.getByText('Tarefas de Hoje')).toBeVisible();
+    test("opens and collapses today's task list", async ({ page }) => {
+      const header = page.getByRole('button', {name:/Tarefas de Hoje/});
+      await header.click();
+      await expect(page.getByRole('button', {name:/Escovar os dentes/})).toBeHidden();
+      await header.click();
+      await expect(page.getByRole('button', {name:/Escovar os dentes/})).toBeVisible();
     });
 
-    test('renders task cards with names from dev data', async ({ page }) => {
-      // Dev mode injects tasks like "Escovar os dentes"
+    test('renders task cards with names from the test household', async ({ page }) => {
       await expect(page.getByText('Escovar os dentes')).toBeVisible();
     });
 
@@ -80,9 +68,15 @@ test.describe('Child dashboard', () => {
       await expect(page.getByText(/pontos|\+\d+/i)).toBeVisible();
     });
 
-    test.skip('tapping "Fiz sim!" confirms task completion', async ({ page }) => {
-      // Requires a running backend API to complete (createCompletion POST /api/completions/:periodId)
-      // Without backend, the markTaskDone call throws and the modal stays open
+    test('confirming a task records it as pending until parent review', async ({ page }) => {
+      await page.getByRole('button', {name:/Escovar os dentes/}).click();
+      const posted = page.waitForResponse(response =>
+        response.request().method() === 'POST' && response.url().includes('/api/v1/tasks/task-1/complete'));
+      await page.getByRole('button', {name:/Fiz sim/}).click();
+      expect((await posted).ok()).toBe(true);
+      await page.reload();
+      await expect(page.getByRole('button', {name:/Escovar os dentes/})).toBeDisabled();
+      await expect(page.getByText(/⭐.*42|42.*⭐/)).toBeVisible();
     });
   });
 
@@ -91,25 +85,24 @@ test.describe('Child dashboard', () => {
       await expect(page.getByText('Meus Prêmios')).toBeVisible();
     });
 
-    test('renders reward cards from dev data', async ({ page }) => {
+    test('renders reward cards from the test household', async ({ page }) => {
       // Rewards section is collapsed by default — click to expand it
       await page.getByText(/Meus Prêmios/i).click();
-      // Dev mode injects rewards like "30 min de videogame"
       await expect(page.getByText(/videogame/i)).toBeVisible();
     });
 
     test('"Resgatar" button visible on affordable rewards', async ({ page }) => {
       // Rewards section is collapsed by default — click to expand it
       await page.getByText(/Meus Prêmios/i).click();
-      // Dev mode sets starBalance: 42, and rewards have cost ≤ 42
       // "30 min de videogame" costs 10 stars — should show Resgatar
       await expect(page.getByRole('button', { name: 'Resgatar' }).first()).toBeVisible();
     });
   });
 
   test.describe('Navigation', () => {
-    test.skip('switching to parent navigates to /parent', async ({ page }) => {
-      // Parent switch is via triple-tap on GaloBadge — no dedicated nav button on child screen
+    test('the family switch opens the protected parent PIN screen', async ({ page }) => {
+      await page.getByText('🐔', {exact:true}).click({clickCount:3});
+      await expect(page).toHaveURL('/parent-pin');
     });
   });
 });

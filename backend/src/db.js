@@ -129,4 +129,6 @@ CREATE TABLE IF NOT EXISTS canguru_sessions (
 );
 `);
 
+require("./services/migrations").migrate(db);
+
 module.exports = db;

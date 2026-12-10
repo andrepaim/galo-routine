@@ -5,23 +5,12 @@ const router = express.Router();
 const db = require('../db');
 const { broadcast } = require('../sse');
 const { nanoid } = require('nanoid');
+const { requireParentForWrites } = require('../middleware/auth');
+const { validateReward } = require('../services/admin');
+const { fail } = require('../services/errors');
+const { rowToReward } = require('../services/rows');
 
-
-
-function rowToReward(row) {
-  return {
-    id: row.id,
-    familyId: row.family_id,
-    name: row.name,
-    description: row.description,
-    starCost: row.star_cost,
-    icon: row.icon,
-    isActive: row.is_active === 1,
-    availability: row.availability,
-    quantity: row.quantity,
-    requiresApproval: row.requires_approval === 1,
-  };
-}
+router.use(requireParentForWrites);
 
 // GET /api/rewards
 router.get('/', (req, res) => {
@@ -32,6 +21,7 @@ router.get('/', (req, res) => {
 // POST /api/rewards
 router.post('/', (req, res) => {
   const r = req.body;
+  validateReward(r, null, true);
   const id = r.id || nanoid();
   db.prepare(`
     INSERT INTO rewards (id, family_id, name, description, star_cost, icon, is_active, availability, quantity, requires_approval)
@@ -48,13 +38,16 @@ router.post('/', (req, res) => {
     (r.requiresApproval ?? r.requires_approval ?? true) ? 1 : 0,
   );
   broadcast('rewards', req.user.familyId);
-  const row = db.prepare('SELECT * FROM rewards WHERE id = ?').get(id);
+  const row = db.prepare('SELECT * FROM rewards WHERE id = ? AND family_id = ?').get(id, req.user.familyId);
   res.status(201).json(rowToReward(row));
 });
 
 // PUT /api/rewards/:id
 router.put('/:id', (req, res) => {
   const r = req.body;
+  const existing = db.prepare('SELECT * FROM rewards WHERE id = ? AND family_id = ?').get(req.params.id, req.user.familyId);
+  if (!existing) fail(404, 'NOT_FOUND', 'Reward not found.');
+  validateReward(r, existing);
   const updates = [];
   const params = [];
 
@@ -69,11 +62,11 @@ router.put('/:id', (req, res) => {
   if (r.requiresApproval !== undefined) { updates.push('requires_approval = ?'); params.push(r.requiresApproval ? 1 : 0); }
 
   if (updates.length > 0) {
-    params.push(req.params.id);
-    db.prepare(`UPDATE rewards SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+    params.push(req.params.id, req.user.familyId);
+    db.prepare(`UPDATE rewards SET ${updates.join(', ')} WHERE id = ? AND family_id = ?`).run(...params);
   }
   broadcast('rewards', req.user.familyId);
-  const row = db.prepare('SELECT * FROM rewards WHERE id = ?').get(req.params.id);
+  const row = db.prepare('SELECT * FROM rewards WHERE id = ? AND family_id = ?').get(req.params.id, req.user.familyId);
   if (!row) return res.status(404).json({ error: 'Not found' });
   res.json(rowToReward(row));
 });

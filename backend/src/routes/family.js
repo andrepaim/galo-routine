@@ -2,9 +2,14 @@
 
 const express = require('express');
 const router = express.Router();
+const { nanoid } = require('nanoid');
 const db = require('../db');
 const { broadcast } = require('../sse');
-const { createToken, COOKIE, MAX_AGE } = require('../middleware/auth');
+const { requireParent, requireWeb, PARENT_COOKIE, cookieOptions } = require('../middleware/auth');
+const { hashPin, matchesPin, makeGrant, PARENT_AGE } = require('../services/access');
+const { settingsFor } = require('../services/settings');
+const { DEFAULT_TIME_ZONE, validTimeZone } = require('../services/calendar');
+const { fail } = require('../services/errors');
 
 function rowToFamily(row) {
   if (!row) return null;
@@ -12,137 +17,93 @@ function rowToFamily(row) {
     id: row.id,
     parentName: row.parent_name,
     childName: row.child_name,
-    childPin: row.child_pin,
+    parentPinConfigured: Boolean(row.parent_pin_hash),
+    timeZone: row.time_zone,
     starBalance: row.star_balance,
     lifetimeStarsEarned: row.lifetime_stars_earned,
     currentStreak: row.current_streak,
     bestStreak: row.best_streak,
     lastStreakDate: row.last_streak_date,
-    settings: {
-      rewardThresholdPercent: 80,
-      penaltyThresholdPercent: 50,
-      rewardDescription: 'Parabéns! 🏆',
-      penaltyDescription: 'Vamos melhorar!',
-      periodType: 'weekly',
-      periodStartDay: 0,
-      autoRollPeriods: true,
-      onTimeBonusEnabled: true,
-      onTimeBonusStars: 1,
-      perfectDayBonusEnabled: true,
-      perfectDayBonusStars: 3,
-      earlyFinishBonusEnabled: false,
-      earlyFinishBonusStars: 2,
-      earlyFinishCutoff: '12:00',
-      streakFreezeCost: 5,
-      maxStreakFreezesPerPeriod: 1,
-      taskReminderLeadMinutes: 5,
-      morningNotificationTime: '07:00',
-      quietHoursStart: '21:00',
-      quietHoursEnd: '07:00',
-      notificationsEnabled: {
-        taskStarting: true, morningSummary: true, streakReminder: true,
-        taskApproved: true, goalMilestone: true, pendingApprovals: true,
-        periodEnding: true, streakAtRisk: true,
-      },
-      ...JSON.parse(row.settings || '{}'),
-    },
+    settings: settingsFor(row),
   };
 }
 
-function getFamilyId(req) {
-  return req.user?.familyId;
+function familyName(value) {
+  if (typeof value !== 'string' || !value.trim() || value.trim().length > 100) {
+    fail(400, 'INVALID_NAME', 'Enter a name between 1 and 100 characters.');
+  }
+  return value.trim();
 }
 
-// GET /api/family — returns family, or null if user has no family yet
-router.get('/', (req, res) => {
-  const familyId = getFamilyId(req);
-  if (!familyId) return res.json(null);
+const getFamily = db.prepare('SELECT * FROM families WHERE id = ?');
 
-  let row = db.prepare('SELECT * FROM families WHERE id = ?').get(familyId);
-  if (!row) return res.json(null);
-  res.json(rowToFamily(row));
+router.get('/', (req, res) => {
+  res.json(rowToFamily(getFamily.get(req.user.familyId)));
 });
 
-// POST /api/family — create a new family for this user (onboarding)
 router.post('/', (req, res) => {
-  const { parentName, childName, childPin } = req.body;
-  if (!parentName || !childName || !childPin) {
-    return res.status(400).json({ error: 'parentName, childName, childPin required' });
+  requireWeb(req);
+  const { parentName, childName, childPin, parentPin, timeZone = DEFAULT_TIME_ZONE } = req.body;
+  const parentHash = hashPin(parentPin);
+  const childHash = childPin ? hashPin(childPin) : '';
+  if (childPin === parentPin) fail(400, 'PINS_MUST_DIFFER', 'Use different child and parent PINs.');
+  if (!validTimeZone(timeZone)) fail(400, 'INVALID_TIME_ZONE', 'Enter a valid time zone.');
+
+  const familyId = db.transaction(() => {
+    const user = db.prepare('SELECT family_id FROM users WHERE id = ?').get(req.user.userId);
+    if (!user || user.family_id) fail(409, 'FAMILY_EXISTS', 'Your account already has a household.');
+    const id = nanoid();
+    db.prepare(`
+      INSERT INTO families (id, parent_name, child_name, child_pin, parent_pin_hash, time_zone) VALUES (?, ?, ?, ?, ?, ?)
+    `).run(id, familyName(parentName), familyName(childName), childHash, parentHash, timeZone);
+    db.prepare('UPDATE users SET family_id = ? WHERE id = ?').run(id, req.user.userId);
+    return id;
+  }).immediate();
+
+  const grant = makeGrant({ ...req.user, familyId });
+  res.cookie(PARENT_COOKIE, grant.token, { ...cookieOptions(req), maxAge: PARENT_AGE });
+  res.status(201).json({ ...rowToFamily(getFamily.get(familyId)), parentExpiresAt: grant.expiresAt });
+});
+
+router.put('/', requireParent, (req, res) => {
+  const { parentName, childName, childPin, timeZone, settings } = req.body;
+  const current = getFamily.get(req.user.familyId);
+  const forbidden = ['starBalance', 'lifetimeStarsEarned', 'currentStreak', 'bestStreak', 'lastStreakDate'];
+  if (forbidden.some(field => Object.hasOwn(req.body, field))) {
+    fail(400, 'SERVER_MANAGED_FIELDS', 'Use household actions to update scores.');
+  }
+  const updates = {
+    parentName: parentName === undefined ? current.parent_name : familyName(parentName),
+    childName: childName === undefined ? current.child_name : familyName(childName),
+    childPin: childPin === undefined ? current.child_pin : childPin ? hashPin(childPin) : '',
+    timeZone: timeZone === undefined ? current.time_zone : timeZone,
+    settings: settings === undefined ? JSON.parse(current.settings) : { ...JSON.parse(current.settings), ...settings },
+  };
+  if (childPin && matchesPin(childPin, current.parent_pin_hash)) {
+    fail(400, 'PINS_MUST_DIFFER', 'Use different child and parent PINs.');
+  }
+  if (!validTimeZone(updates.timeZone)) fail(400, 'INVALID_TIME_ZONE', 'Enter a valid time zone.');
+  const { periodType, periodStartDay, customPeriodDays, rewardThresholdPercent, penaltyThresholdPercent, rewardDescription, penaltyDescription, autoRollPeriods } = updates.settings;
+  if ((settings !== undefined && (!settings || typeof settings !== 'object' || Array.isArray(settings))) ||
+      (periodType !== undefined && !['weekly', 'biweekly', 'monthly', 'custom'].includes(periodType)) ||
+      (periodStartDay !== undefined && (!Number.isInteger(periodStartDay) || periodStartDay < 0 || periodStartDay > 6)) ||
+      (customPeriodDays !== undefined && (!Number.isInteger(customPeriodDays) || customPeriodDays < 1 || customPeriodDays > 365)) ||
+      (autoRollPeriods !== undefined && typeof autoRollPeriods !== 'boolean') ||
+      [rewardThresholdPercent, penaltyThresholdPercent].some(value =>
+        value !== undefined && (!Number.isFinite(value) || value < 0 || value > 100)) ||
+      [rewardDescription, penaltyDescription].some(value => value !== undefined && (typeof value !== 'string' || value.length > 500))) {
+    fail(400, 'INVALID_SETTINGS', 'Invalid period settings.');
   }
 
-  const { nanoid } = require('nanoid');
-  const familyId = nanoid();
-
-  db.prepare(`INSERT INTO families (id, parent_name, child_name, child_pin) VALUES (?, ?, ?, ?)`)
-    .run(familyId, parentName, childName, childPin);
-
-  // Link family to user
-  db.prepare('UPDATE users SET family_id = ? WHERE id = ?')
-    .run(familyId, req.user.userId);
-
-  // Re-issue JWT with familyId
-  const newToken = createToken({
-    userId: req.user.userId,
-    email: req.user.email,
-    name: req.user.name,
-    picture: req.user.picture,
-    familyId,
-  });
-  const isSecure = req.headers['x-forwarded-proto'] === 'https' || req.secure;
-  res.cookie(COOKIE, newToken, { maxAge: MAX_AGE * 1000, httpOnly: true, secure: isSecure, sameSite: 'lax', path: '/' });
-
-  const row = db.prepare('SELECT * FROM families WHERE id = ?').get(familyId);
-  res.json(rowToFamily(row));
+  db.prepare(`
+    UPDATE families SET parent_name = ?, child_name = ?, child_pin = ?, time_zone = ?, settings = ? WHERE id = ?
+  `).run(updates.parentName, updates.childName, updates.childPin, updates.timeZone, JSON.stringify(updates.settings), current.id);
+  broadcast('family', current.id);
+  res.json(rowToFamily(getFamily.get(current.id)));
 });
 
-// PUT /api/family
-router.put('/', (req, res) => {
-  const familyId = getFamilyId(req);
-  if (!familyId) return res.status(401).json({ error: 'No family' });
-
-  const data = req.body;
-  const updates = [];
-  const params = [];
-
-  if (data.parentName !== undefined) { updates.push('parent_name = ?'); params.push(data.parentName); }
-  if (data.childName !== undefined) { updates.push('child_name = ?'); params.push(data.childName); }
-  if (data.childPin !== undefined) { updates.push('child_pin = ?'); params.push(data.childPin); }
-  if (data.starBalance !== undefined) { updates.push('star_balance = ?'); params.push(data.starBalance); }
-  if (data.lifetimeStarsEarned !== undefined) { updates.push('lifetime_stars_earned = ?'); params.push(data.lifetimeStarsEarned); }
-  if (data.currentStreak !== undefined) { updates.push('current_streak = ?'); params.push(data.currentStreak); }
-  if (data.bestStreak !== undefined) { updates.push('best_streak = ?'); params.push(data.bestStreak); }
-  if (data.lastStreakDate !== undefined) { updates.push('last_streak_date = ?'); params.push(data.lastStreakDate); }
-  if (data.settings !== undefined) { updates.push('settings = ?'); params.push(JSON.stringify(data.settings)); }
-
-  if (updates.length === 0) return res.json({ ok: true });
-
-  params.push(familyId);
-  db.prepare(`UPDATE families SET ${updates.join(', ')} WHERE id = ?`).run(...params);
-  broadcast('family', req.user.familyId);
-  const row = db.prepare('SELECT * FROM families WHERE id = ?').get(familyId);
-  res.json(rowToFamily(row));
-});
-
-// PUT /api/family/increment
-router.put('/increment', (req, res) => {
-  const familyId = getFamilyId(req);
-  if (!familyId) return res.status(401).json({ error: 'No family' });
-
-  const { field, amount } = req.body;
-  const fieldMap = {
-    starBalance: 'star_balance',
-    lifetimeStarsEarned: 'lifetime_stars_earned',
-    currentStreak: 'current_streak',
-    bestStreak: 'best_streak',
-  };
-  const col = fieldMap[field] || field;
-  const validCols = ['star_balance', 'lifetime_stars_earned', 'current_streak', 'best_streak'];
-  if (!validCols.includes(col)) return res.status(400).json({ error: 'Invalid field' });
-
-  db.prepare(`UPDATE families SET ${col} = ${col} + ? WHERE id = ?`).run(amount, familyId);
-  broadcast('family', req.user.familyId);
-  const row = db.prepare('SELECT * FROM families WHERE id = ?').get(familyId);
-  res.json(rowToFamily(row));
+router.put('/increment', requireParent, (req, res) => {
+  res.status(410).json({ error: 'Use household commands to update balances.', code: 'SERVER_MANAGED_FIELDS' });
 });
 
 module.exports = router;

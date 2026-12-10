@@ -5,10 +5,12 @@ const router = express.Router();
 const crypto = require('crypto');
 const { google } = require('googleapis');
 const db = require('../db');
-const { createToken, verifyToken, COOKIE, MAX_AGE } = require('../middleware/auth');
+const { createToken, webUser, parentGrantExpiresAt, COOKIE, PARENT_COOKIE, MAX_AGE } = require('../middleware/auth');
 
-const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || 'andrepaim@gmail.com,saraplemos@gmail.com')
-  .split(',').map(e => e.trim()).filter(Boolean);
+const { verifyPin, lockParent } = require('../services/access');
+
+const ALLOWED_EMAILS = (process.env.ALLOWED_EMAILS || '')
+  .split(',').map(e => e.trim().toLowerCase()).filter(Boolean);
 
 const PUBLIC_URL = process.env.PUBLIC_URL || 'https://rotinadoatleticano.duckdns.org';
 const REDIRECT_URI = `${PUBLIC_URL}/api/auth/google/callback`;
@@ -21,18 +23,6 @@ function getOAuthClient() {
   );
 }
 
-// Hashes child PIN the same way as the frontend
-function hashPin(pin) {
-  let hash = 0;
-  const str = `star-routine-pin-${pin}-salt`;
-  for (let i = 0; i < str.length; i++) {
-    const char = str.charCodeAt(i);
-    hash = ((hash << 5) - hash) + char;
-    hash |= 0;
-  }
-  return Math.abs(hash).toString(36);
-}
-
 // GET /api/auth/google — redirect to consent screen
 router.get('/google', (req, res) => {
   const state = crypto.randomBytes(32).toString('hex');
@@ -41,9 +31,12 @@ router.get('/google', (req, res) => {
     access_type: 'online',
     scope: ['openid', 'email', 'profile'],
     state,
+    prompt: 'select_account',
   });
   const isSecure = req.headers['x-forwarded-proto'] === 'https' || req.secure;
   res.cookie('oauth_state', state, { maxAge: 600_000, httpOnly: true, secure: isSecure, sameSite: 'lax' });
+  const next = req.query.next === 'pair' ? 'pair' : '';
+  res.cookie('oauth_next', next, { maxAge: 600_000, httpOnly: true, secure: isSecure, sameSite: 'lax' });
   res.redirect(url);
 });
 
@@ -64,8 +57,8 @@ router.get('/google/callback', async (req, res) => {
     const oauth2 = google.oauth2({ version: 'v2', auth: oauth2Client });
     const { data: userinfo } = await oauth2.userinfo.get();
 
-    const email = userinfo.email;
-    if (!ALLOWED_EMAILS.includes(email)) {
+    const email = userinfo.email?.toLowerCase();
+    if (!userinfo.verified_email || !ALLOWED_EMAILS.includes(email)) {
       return res.status(403).send('Access denied. This app is private.');
     }
 
@@ -103,6 +96,7 @@ router.get('/google/callback', async (req, res) => {
 
     const token = createToken({
       userId: user.id,
+      oauthAt: Date.now(),
       email: user.email,
       name: user.name,
       picture: user.picture,
@@ -110,11 +104,17 @@ router.get('/google/callback', async (req, res) => {
     });
 
     const isSecure = req.headers['x-forwarded-proto'] === 'https' || req.secure;
+    const family = db.prepare('SELECT parent_pin_hash FROM families WHERE id = ?').get(user.family_id);
+    const pairing = req.cookies?.oauth_next === 'pair';
+    const destination = pairing ? '/parent/pair' : family && !family.parent_pin_hash ? '/parent-pin' : '/';
+    lockParent(webUser(req));
     res
+      .clearCookie(PARENT_COOKIE, { path: '/' })
       .cookie(COOKIE, token, { maxAge: MAX_AGE * 1000, httpOnly: true, secure: isSecure, sameSite: 'lax', path: '/' })
       .clearCookie('oauth_state')
+      .clearCookie('oauth_next')
       .send(`<!DOCTYPE html><html><head><meta charset="utf-8">
-<script>window.location.replace('/');</script>
+<script>window.location.replace(${JSON.stringify(destination)});</script>
 </head><body><p>Redirecting...</p></body></html>`);
   } catch (err) {
     console.error('[auth] OAuth callback error:', err);
@@ -124,41 +124,33 @@ router.get('/google/callback', async (req, res) => {
 
 // GET /api/auth/me
 router.get('/me', (req, res) => {
-  const token = req.cookies?.[COOKIE];
-  const user = token ? verifyToken(token) : null;
-  if (!user) return res.status(401).json({ error: 'Unauthorized' });
+  const user = webUser(req);
+  if (!user) return res.status(401).json({ error: 'Unauthorized', code: 'UNAUTHORIZED' });
+  req.user = user;
+  const family = db.prepare('SELECT parent_pin_hash FROM families WHERE id = ?').get(user.familyId);
+  const parentExpiresAt = parentGrantExpiresAt(req);
   return res.json({
     userId: user.userId,
     email: user.email,
     name: user.name,
     picture: user.picture,
     familyId: user.familyId,
+    parentPinConfigured: Boolean(family?.parent_pin_hash),
+    parentUnlocked: Boolean(parentExpiresAt),
+    parentExpiresAt,
+    recentSignIn: Boolean(user.oauthAt && Date.now() - user.oauthAt < 5 * 60_000),
   });
 });
 
-// POST /api/auth/logout
 router.post('/logout', (req, res) => {
-  res.clearCookie(COOKIE, { path: '/' }).json({ ok: true });
+  lockParent(webUser(req));
+  res.clearCookie(COOKIE, { path: '/' }).clearCookie(PARENT_COOKIE, { path: '/' }).json({ ok: true });
 });
 
-// POST /api/auth/verify-pin (child PIN — scoped to authenticated family)
 router.post('/verify-pin', (req, res) => {
   const { pin } = req.body;
-  if (!pin) return res.json({ valid: false });
-
-  // Get familyId from session token if available, else from query
-  const token = req.cookies?.[COOKIE];
-  const sessionUser = token ? verifyToken(token) : null;
-  const familyId = sessionUser?.familyId;
-
-  if (!familyId) return res.json({ valid: false });
-
-  const row = db.prepare('SELECT child_pin FROM families WHERE id = ?').get(familyId);
-  if (!row || !row.child_pin) return res.json({ valid: false });
-
-  const hashed = hashPin(String(pin));
-  const valid = hashed === row.child_pin || String(pin) === row.child_pin;
-  res.json({ valid });
+  const familyId = req.user.familyId;
+  res.json({ valid: Boolean(pin && familyId && verifyPin(familyId, pin, 'child')) });
 });
 
 module.exports = router;

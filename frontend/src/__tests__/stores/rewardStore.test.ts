@@ -8,19 +8,15 @@ import {
   updateReward,
   deleteReward,
   subscribeRewards,
-  createRedemption,
-  updateRedemption,
+  redeemReward,
+  reviewRedemption,
   subscribeRedemptions,
-  incrementFamilyField,
 } from '../../lib/api/db';
 import type { Reward, RewardFormData } from '../../lib/types';
 
 const mockedCreateReward = vi.mocked(createReward);
 const mockedUpdateReward = vi.mocked(updateReward);
 const mockedDeleteReward = vi.mocked(deleteReward);
-const mockedCreateRedemption = vi.mocked(createRedemption);
-const mockedUpdateRedemption = vi.mocked(updateRedemption);
-const mockedIncrementFamilyField = vi.mocked(incrementFamilyField);
 
 const FAMILY_ID = 'test-family';
 
@@ -136,98 +132,21 @@ describe('rewardStore', () => {
     });
   });
 
-  describe('redeemReward', () => {
-    it('creates a pending redemption (stars deducted on fulfillment)', async () => {
-      const reward: Reward = {
-        id: 'r1',
-        name: 'Game Time',
-        description: '',
-        starCost: 10,
-        icon: '🎮',
-        isActive: true,
-        availability: 'unlimited',
-        requiresApproval: false,
-      };
-      await useRewardStore.getState().redeemReward(FAMILY_ID, reward);
-      expect(mockedCreateRedemption).toHaveBeenCalledWith(FAMILY_ID, expect.objectContaining({
-        rewardId: 'r1',
-        rewardName: 'Game Time',
-        starCost: 10,
-        status: 'pending',
-      }));
-      // Stars are NOT deducted on redeem — only on fulfillRedemption
-      expect(mockedIncrementFamilyField).not.toHaveBeenCalled();
-    });
-
-    it('sets status to pending regardless of requiresApproval', async () => {
-      const reward: Reward = {
-        id: 'r2',
-        name: 'Movie',
-        description: '',
-        starCost: 15,
-        icon: '🎬',
-        isActive: true,
-        availability: 'unlimited',
-        requiresApproval: true,
-      };
-      await useRewardStore.getState().redeemReward(FAMILY_ID, reward);
-      expect(mockedCreateRedemption).toHaveBeenCalledWith(FAMILY_ID, expect.objectContaining({
-        status: 'pending',
-      }));
-    });
-
-    it('does not decrement quantity on redeem (quantity decremented on fulfill)', async () => {
-      const reward: Reward = {
-        id: 'r3',
-        name: 'Ice Cream',
-        description: '',
-        starCost: 8,
-        icon: '🍦',
-        isActive: true,
-        availability: 'limited',
-        quantity: 3,
-        requiresApproval: false,
-      };
-      await useRewardStore.getState().redeemReward(FAMILY_ID, reward);
-      // updateReward is NOT called during redeem — only during fulfill
-      expect(mockedUpdateReward).not.toHaveBeenCalled();
-    });
+  it('requests a redemption by reward ID and leaves the price and stock to the server', async () => {
+    const reward: Reward = {
+      id: 'r1', name: 'Game Time', description: '', starCost: 10, icon: '🎮',
+      isActive: true, availability: 'limited', quantity: 1, requiresApproval: true,
+    };
+    await useRewardStore.getState().redeemReward(FAMILY_ID, reward);
+    expect(vi.mocked(redeemReward)).toHaveBeenCalledWith('r1');
+    expect(mockedUpdateReward).not.toHaveBeenCalled();
   });
 
-  describe('fulfillRedemption', () => {
-    it('marks redemption as fulfilled (backend handles star deduction)', async () => {
-      useRewardStore.setState({
-        redemptions: [
-          { id: 'red-1', rewardId: 'r1', rewardName: 'Game Time', starCost: 10, redeemedAt: new Date().toISOString(), status: 'pending' },
-        ],
-        rewards: [],
-      });
-      await useRewardStore.getState().fulfillRedemption(FAMILY_ID, 'red-1');
-      expect(mockedUpdateRedemption).toHaveBeenCalledWith(FAMILY_ID, 'red-1', expect.objectContaining({
-        status: 'fulfilled',
-      }));
-      // Star deduction and quantity decrement are now handled atomically by the backend
-    });
-  });
-
-  describe('rejectRedemption', () => {
-    it('marks as rejected without refunding stars (stars not yet deducted)', async () => {
-      useRewardStore.setState({
-        redemptions: [
-          { id: 'red-1', rewardId: 'r1', rewardName: 'Test', starCost: 10, redeemedAt: new Date().toISOString(), status: 'pending' },
-        ],
-      });
-      await useRewardStore.getState().rejectRedemption(FAMILY_ID, 'red-1');
-      // No refund since stars were never deducted (deduction happens on fulfillment)
-      expect(mockedIncrementFamilyField).not.toHaveBeenCalled();
-      expect(mockedUpdateRedemption).toHaveBeenCalledWith(FAMILY_ID, 'red-1', { status: 'rejected' });
-    });
-
-    it('does not throw if redemption not found', async () => {
-      useRewardStore.setState({ redemptions: [] });
-      await expect(useRewardStore.getState().rejectRedemption(FAMILY_ID, 'nonexistent')).resolves.not.toThrow();
-      expect(mockedIncrementFamilyField).not.toHaveBeenCalled();
-    });
+  it('uses explicit commands to fulfill and reject a redemption', async () => {
+    await useRewardStore.getState().fulfillRedemption(FAMILY_ID, 'red-1');
+    await useRewardStore.getState().rejectRedemption(FAMILY_ID, 'red-2');
+    expect(vi.mocked(reviewRedemption)).toHaveBeenNthCalledWith(1, 'red-1', 'fulfill');
+    expect(vi.mocked(reviewRedemption)).toHaveBeenNthCalledWith(2, 'red-2', 'reject');
   });
 
   describe('subscribeRewards', () => {

@@ -18,6 +18,7 @@ COPY backend/package.json backend/package-lock.json ./
 RUN npm ci --production && apk del python3 make g++
 
 COPY backend/ ./
+COPY scripts/galo-matches.mjs /app/scripts/galo-matches.mjs
 
 # Copy the Docker entrypoint (serves frontend + binds 0.0.0.0)
 COPY docker-entrypoint.js ./docker-entrypoint.js

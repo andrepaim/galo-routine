@@ -73,14 +73,14 @@ describe('Galo API', () => {
       expect(res.body).toEqual({ shownIds: ['id1', 'id2'] });
     });
 
-    it('PUT /api/galo/news-state twice overwrites', async () => {
+    it('PUT /api/galo/news-state merges sightings from different devices', async () => {
       await request(app)
         .put('/api/galo/news-state')
         .set('Cookie', authCookie())
         .send({ shownIds: ['id3', 'id4', 'id5'] });
 
       const res = await request(app).get('/api/galo/news-state').set('Cookie', authCookie());
-      expect(res.body.shownIds).toEqual(['id3', 'id4', 'id5']);
+      expect(res.body.shownIds).toEqual(['id1', 'id2', 'id3', 'id4', 'id5']);
     });
   });
 });

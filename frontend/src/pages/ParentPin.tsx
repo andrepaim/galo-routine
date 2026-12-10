@@ -1,134 +1,82 @@
-import React, { useState, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../lib/stores/authStore';
+import { ApiError } from '../lib/api/client';
 import { GaloBadge } from '../components/galo/GaloBadge';
-import { PIN_LENGTH } from '../constants';
 
 export default function ParentPin() {
   const navigate = useNavigate();
-  const checkChildPin = useAuthStore((s) => s.checkChildPin);
-  const setRole = useAuthStore((s) => s.setRole);
-
+  const [query] = useSearchParams();
+  const pairing = query.get('next') === 'pair';
+  const unlockParent = useAuthStore((s) => s.unlockParent);
+  const setup = useAuthStore((s) => s.family?.parentPinConfigured === false);
+  const canConfigure = useAuthStore((s) => s.googleUser?.recentSignIn);
   const [pin, setPin] = useState('');
+  const [confirmation, setConfirmation] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleDigit = useCallback(
-    async (digit: string) => {
-      navigator.vibrate?.(30);
-      setError('');
-      const newPin = pin + digit;
-      setPin(newPin);
-
-      if (newPin.length === PIN_LENGTH) {
-        setLoading(true);
-        try {
-          const valid = await checkChildPin(newPin);
-          if (valid) {
-            navigator.vibrate?.([50, 30, 50]);
-            await setRole('parent');
-            navigate('/parent', { replace: true });
-          } else {
-            navigator.vibrate?.([100, 50, 100]);
-            setError('PIN errado. Tenta de novo!');
-            setPin('');
-          }
-        } catch {
-          setError('Algo deu errado');
-          setPin('');
-        } finally {
-          setLoading(false);
-        }
-      }
-    },
-    [pin, checkChildPin, setRole, navigate],
-  );
-
-  const handleDelete = useCallback(() => {
-    navigator.vibrate?.(30);
-    setPin((p) => p.slice(0, -1));
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (setup && pin !== confirmation) {
+      setError('Os PINs precisam ser iguais.');
+      return;
+    }
     setError('');
-  }, []);
+    setLoading(true);
+    try {
+      await unlockParent(pin, setup);
+      navigate(pairing ? '/parent/pair' : '/parent', { replace: true });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'TOO_MANY_ATTEMPTS') {
+        setError('Muitas tentativas. Aguarde alguns minutos e tente novamente.');
+      } else if (err instanceof ApiError && err.code === 'PINS_MUST_DIFFER') {
+        setError('Escolha um PIN diferente do anterior.');
+      } else if (err instanceof ApiError && err.code === 'REAUTH_REQUIRED') {
+        setError('Entre novamente com sua conta Google para configurar o PIN.');
+      } else {
+        setError(setup ? 'Não foi possível configurar o PIN.' : 'PIN incorreto ou conexão indisponível.');
+      }
+      setPin('');
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  const digits = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
-
+  const fieldStyle = 'w-full rounded-xl bg-card-bg border border-card-border px-4 py-3 text-text-primary';
   return (
     <div className="min-h-screen bg-galo-black flex flex-col items-center justify-center safe-top px-6">
-      {/* Header */}
-      <div className="flex flex-col items-center mb-10 text-center">
-        <div
-          className="rounded-full bg-star-gold flex items-center justify-center mb-4"
-          style={{
-            width: 112,
-            height: 112,
-            boxShadow: '0 0 32px rgba(255,215,0,0.45), 0 0 8px rgba(255,215,0,0.3)',
-          }}
-        >
-          <GaloBadge size={70} />
-        </div>
-        <h2 className="text-2xl font-bold text-text-primary">Área dos Pais</h2>
-        <p className="text-text-secondary mt-1">Digite o PIN para continuar</p>
-      </div>
+      <GaloBadge size={70} className="mb-6" />
+      <h2 className="text-2xl font-bold text-text-primary mb-2">Área dos Pais</h2>
+      <p className="text-text-secondary text-center mb-6">
+        {setup ? 'Configure um PIN exclusivo dos responsáveis.' : 'Digite o PIN para continuar.'}
+      </p>
 
-      {/* PIN Dots */}
-      <div className="flex gap-4 mb-4">
-        {Array.from({ length: PIN_LENGTH }).map((_, i) => (
-          <div
-            key={i}
-            className={`w-6 h-6 rounded-full border-[3px] transition-all ${
-              i < pin.length
-                ? error
-                  ? 'bg-accent-red border-accent-red'
-                  : 'bg-star-gold border-star-gold'
-                : error
-                ? 'border-accent-red bg-transparent'
-                : 'border-star-gold bg-transparent'
-            }`}
-          />
-        ))}
-      </div>
-
-      {/* Error */}
-      <div className="h-7 flex items-center justify-center mb-4">
-        {error && <p className="text-accent-red text-sm font-medium">{error}</p>}
-      </div>
-
-      {/* Keypad */}
-      <div className="grid grid-cols-3 gap-3 w-72">
-        {digits.map((d, i) => {
-          if (d === '') {
-            return <div key={i} />;
-          }
-          if (d === 'del') {
-            return (
-              <button
-                key={i}
-                onClick={handleDelete}
-                disabled={pin.length === 0}
-                className="h-16 flex items-center justify-center rounded-2xl text-2xl text-text-primary disabled:text-text-muted active:scale-95 transition-transform"
-              >
-                ⌫
-              </button>
-            );
-          }
-          return (
-            <button
-              key={i}
-              onClick={() => handleDigit(d)}
-              disabled={loading || pin.length >= PIN_LENGTH}
-              className="h-16 flex items-center justify-center rounded-2xl bg-card-bg border border-card-border text-2xl font-bold text-text-primary hover:bg-star-gold/20 active:bg-star-gold active:text-galo-black transition-all disabled:opacity-50"
-            >
-              {d}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Back */}
-      <button
-        onClick={() => navigate('/child', { replace: true })}
-        className="mt-10 text-star-gold text-sm font-medium hover:underline"
-      >
+      {(!setup || canConfigure) && (
+        <form onSubmit={submit} className="flex flex-col gap-4 max-w-xs w-full">
+          <label className="text-text-secondary">
+            PIN dos pais
+            <input className={fieldStyle} name="parentPin" type="password" inputMode="numeric"
+              autoComplete={setup ? 'new-password' : 'current-password'} pattern="[0-9]{4,8}"
+              maxLength={8} value={pin} onChange={(event) => setPin(event.target.value)} required />
+          </label>
+          {setup && (
+            <label className="text-text-secondary">
+              Confirme o PIN dos pais
+              <input className={fieldStyle} type="password" inputMode="numeric" autoComplete="new-password"
+                pattern="[0-9]{4,8}" maxLength={8} value={confirmation}
+                onChange={(event) => setConfirmation(event.target.value)} required />
+            </label>
+          )}
+          {error && <p role="alert" className="text-accent-red text-sm">{error}</p>}
+          <button className="bg-star-gold text-galo-black font-bold py-3 rounded-xl disabled:opacity-50" disabled={loading}>
+            {setup ? 'Criar PIN dos pais' : 'Entrar'}
+          </button>
+        </form>
+      )}
+      {setup && <a href={pairing ? "/api/auth/google?next=pair" : "/api/auth/google"} className="mt-6 text-star-gold underline">Entrar novamente com Google</a>}
+      <button onClick={() => navigate('/child', { replace: true })} className="mt-8 text-star-gold">
         Voltar
       </button>
     </div>

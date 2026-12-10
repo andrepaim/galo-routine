@@ -6,13 +6,15 @@ jest.resetModules();
 const request = require('supertest');
 const app = require('../src/app');
 const http = require('http');
-const { authCookie } = require('./helpers');
+const db = require('../src/db');
+const { authCookie, TEST_FAMILY_ID } = require('./helpers');
 
 describe('SSE /api/events', () => {
   let server;
   let port;
 
   beforeAll((done) => {
+    db.prepare('INSERT INTO families (id) VALUES (?)').run(TEST_FAMILY_ID);
     server = http.createServer(app);
     server.listen(0, '127.0.0.1', () => {
       port = server.address().port;

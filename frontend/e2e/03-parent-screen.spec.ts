@@ -20,7 +20,6 @@ test.describe('Parent dashboard', () => {
 
   test.describe('Pending approvals', () => {
     test('pending section hidden or shows 0 when no pending completions', async ({ page }) => {
-      // In dev mode, there might be some completions
       // Just verify the page loads correctly
       const pendingSection = page.getByText(/Aguardando Aprovação/i);
       // Either not visible OR shows count
@@ -39,20 +38,26 @@ test.describe('Parent dashboard', () => {
   });
 
   test.describe('Quick actions', () => {
-    test.skip('"Nova Tarefa" button present', async ({ page }) => {
-      // "Nova Tarefa" is on the Manage screen (/parent/manage), not the parent dashboard
+    test('opens management to find Nova Tarefa', async ({page}) => {
+      await page.getByText(/Gerenciar/i).first().click();
+      await expect(page.getByText('Nova Tarefa', {exact:false})).toBeVisible();
     });
 
-    test.skip('tapping "Nova Tarefa" navigates to /parent/tasks/new', async ({ page }) => {
-      // "Nova Tarefa" is on the Manage screen (/parent/manage), not the parent dashboard
+    test('opens management to create Nova Tarefa', async ({page}) => {
+      await page.getByText(/Gerenciar/i).first().click();
+      await page.getByText('Nova Tarefa', {exact: false}).click();
+      await expect(page).toHaveURL('/parent/tasks/new');
     });
 
-    test.skip('"Novo Prêmio" button present', async ({ page }) => {
-      // "Novo Prêmio" is on the Manage screen (/parent/manage), not the parent dashboard
+    test('opens management to find Novo Prêmio', async ({page}) => {
+      await page.getByText(/Gerenciar/i).first().click();
+      await expect(page.getByText('Novo Prêmio', {exact:false})).toBeVisible();
     });
 
-    test.skip('tapping "Novo Prêmio" navigates to /parent/rewards/new', async ({ page }) => {
-      // "Novo Prêmio" is on the Manage screen (/parent/manage), not the parent dashboard
+    test('opens management to create Novo Prêmio', async ({page}) => {
+      await page.getByText(/Gerenciar/i).first().click();
+      await page.getByText('Novo Prêmio', {exact: false}).click();
+      await expect(page).toHaveURL('/parent/rewards/new');
     });
 
     test('"Gerenciar" / manage button present', async ({ page }) => {
@@ -61,16 +66,12 @@ test.describe('Parent dashboard', () => {
   });
 
   test.describe('Today tasks list', () => {
-    test('shows task names from dev data', async ({ page }) => {
-      // Dev mode injects tasks, they should be visible in today's tasks
+    test('shows task names from the test household', async ({ page }) => {
       await expect(page.getByText(/Escovar os dentes|Fazer lição|Arrumar o quarto/i).first()).toBeVisible();
     });
 
     test('shows empty state or tasks section', async ({ page }) => {
-      // Either tasks are shown OR empty state is shown
-      const hasTasks = await page.getByText(/Escovar/i).isVisible().catch(() => false);
-      const hasEmpty = await page.getByText(/Nenhuma tarefa para hoje/i).isVisible().catch(() => false);
-      expect(hasTasks || hasEmpty).toBe(true);
+      await expect(page.getByText('Escovar os dentes', {exact:true}).first()).toBeVisible();
     });
 
     test('"Gerenciar Tarefas" button navigates to manage when shown', async ({ page }) => {

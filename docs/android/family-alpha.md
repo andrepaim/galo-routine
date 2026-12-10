@@ -1,0 +1,51 @@
+# Rotina do Atleticano no Android
+
+A criança marca a tarefa, comemora e recebe uma manchete do Galo. As estrelas da tarefa ficam disponíveis quando o responsável aprova. O app guarda a rotina e as notícias já baixadas para uso sem conexão. Na primeira instalação, conecte o telefone para parear e carregar a família.
+
+## Instalar e vincular
+
+1. Instale o APK assinado publicado nos [releases](https://github.com/andrepaim/galo-routine/releases). Para atualizar, instale a nova versão por cima da anterior.
+2. No site da família com o servidor desta versão, entre com o Google. Na primeira configuração, cadastre o PIN dos pais. Famílias existentes podem precisar entrar novamente com o Google para definir seu PIN.
+3. Na área dos pais, abra **Parear Android** e escolha o tipo do aparelho. Use o perfil da criança para o telefone dela. Use o perfil dos pais para um telefone compartilhado que também precisa abrir a área de aprovação.
+4. No Android, informe o endereço HTTPS desse mesmo servidor e digite o código de pareamento. Ele expira em cinco minutos e funciona uma vez. Gere um código para cada aparelho.
+
+## Testar sem alterar a família
+
+Use Node 22 a partir do checkout correspondente ao release. O servidor de demonstração usa uma família fictícia, um banco temporário e uma notícia identificada como demonstração. Ele escuta em loopback e apaga o banco da demonstração ao encerrar normalmente.
+
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
+npm run build --prefix frontend
+node backend/src/alpha-fixture.js
+```
+
+Com o telefone autorizado por USB, execute `adb reverse tcp:3203 tcp:3203`. Se houver dois aparelhos conectados, informe o serial com `adb -s SERIAL reverse tcp:3203 tcp:3203` para cada um. No APK, use `http://127.0.0.1:3203` como servidor. A saída do processo mostra os códigos de pareamento e o PIN do responsável. Para gerar outro código, abra `http://127.0.0.1:3203/__fixture/login` no navegador do computador e use a área dos pais.
+
+Para testar notícias reais, inicie a demonstração com `node backend/src/alpha-fixture.js --live-news`. O terminal informa quando os feeds externos terminam de atualizar.
+
+Na família de teste, o saldo inicial é de 12 estrelas. Conclua **Organizar a mochila**, veja a comemoração e a manchete, aprove pelo segundo aparelho e confira o saldo de 15 estrelas nos dois. Feche e reabra o aplicativo para verificar a persistência.
+
+## Teste de regressão em dois emuladores
+
+Use dois AVDs descartáveis já iniciados, com um único usuário Android e sem o Galo instalado. Passe os dois seriais explicitamente e informe o APK que será testado. O script usa Python 3, o `adb` do Android Platform Tools, Node 22 e as dependências do backend.
+
+```sh
+npm ci --prefix backend
+python3 scripts/android-smoke.py \
+  --child emulator-5590 \
+  --parent emulator-5592 \
+  --apk /caminho/para/galo-routine.apk
+```
+
+O teste inicia seu próprio servidor em loopback, instala o APK nos dois AVDs e vincula os perfis pela interface do Android. Ele interrompe apenas a conexão do aparelho da criança com esse servidor, conclui **Organizar a mochila** e verifica a manchete salva e a fila depois de forçar o fechamento do app. Após reconectar, aprova a tarefa pela interface dos responsáveis, confirma a mudança de 12 para 15 estrelas em ambos os AVDs e confere o lançamento no extrato temporário.
+
+O script recusa aparelhos físicos e emuladores com uma instalação ou dados retidos do Galo. Ao terminar, remove as conexões temporárias e os APKs que instalou. Use `--keep-installed` para inspecionar os APKs e perfis de teste depois da execução. Para repetir o teste nessa opção, use AVDs limpos. A compilação do site e as fontes externas de notícias são dispensáveis, pois a manchete de demonstração vem do servidor de teste.
+
+## Atualizar o servidor da família
+
+Use um backup consistente do SQLite antes da primeira atualização. O serviço mantém WAL ativo. Execute o backup com a API de backup do SQLite ou com o comando `.backup` do cliente sqlite3 e valide a cópia com `PRAGMA integrity_check`. Ensaie a atualização sobre a cópia e confira saldos, tarefas pendentes e pedidos de prêmio antes de iniciar o servidor no banco real.
+
+Antes de reiniciar o servidor, confira as variáveis do serviço. Configure `SESSION_SECRET` com um segredo persistente e `ALLOWED_EMAILS` com os endereços Google dos responsáveis, separados por vírgulas. Uma lista vazia impede novos acessos pelo Google. Confira também `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL` e o caminho do banco existente em `DB_PATH`. O redirecionamento do OAuth é `/api/auth/google/callback` no endereço público da família. Entre pelo site e gere um código para verificar a atualização antes de vincular o telefone. O APK e o site usam o mesmo servidor. Para voltar à interface web durante o piloto, mantenha o servidor atualizado para preservar as movimentações já feitas no Android.
+
+As notícias são atualizadas pelo servidor. Ele lê o Google Notícias, consulta o feed do Atlético se necessário e preserva as últimas manchetes disponíveis. Use `GALO_FEED_ENABLED=false` para desativar a atualização agendada em ambientes de teste.

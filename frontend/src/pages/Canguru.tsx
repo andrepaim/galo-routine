@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuthStore } from '../lib/stores/authStore';
+import { apiFetch } from '../lib/api/client';
 import { QuizCard } from '../components/canguru/QuizCard';
 import type { CanguruQuestion } from '../components/canguru/QuizCard';
 import { ScoreBoard } from '../components/canguru/ScoreBoard';
@@ -10,24 +10,6 @@ type Mode = 'quick' | 'full';
 type Phase = 'selecting' | 'question' | 'feedback' | 'saving' | 'result';
 
 const SEEN_KEY = 'canguru_seen_ids';
-
-function calcStars(score: number): number {
-  if (score >= 100) return 10;
-  if (score >= 80) return 6;
-  if (score >= 60) return 3;
-  if (score >= 40) return 1;
-  return 0;
-}
-
-function calcScore(base: number, answers: { letter: string | null; correct: string; points: number }[]): number {
-  let s = base;
-  for (const a of answers) {
-    if (a.letter === null) continue; // skipped
-    if (a.letter === a.correct) s += a.points;
-    else s -= 1;
-  }
-  return s;
-}
 
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
@@ -71,7 +53,7 @@ function selectQuestions(all: CanguruQuestion[], mode: Mode): CanguruQuestion[] 
 
 export default function Canguru() {
   const navigate = useNavigate();
-  const familyId = useAuthStore((s) => s.familyId);
+
 
   const [allQuestions, setAllQuestions] = useState<CanguruQuestion[]>([]);
   const [loadError, setLoadError] = useState(false);
@@ -89,7 +71,8 @@ export default function Canguru() {
   const [correct, setCorrect] = useState(0);
   const [wrong, setWrong] = useState(0);
   const [skipped, setSkipped] = useState(0);
-  const [answers, setAnswers] = useState<{ letter: string | null; correct: string; points: number }[]>([]);
+  const answers = useRef<{ id: string; letter: string | null }[]>([]);
+  const [saveError, setSaveError] = useState(false);
 
   // Result state
   const [finalScore, setFinalScore] = useState(0);
@@ -114,7 +97,8 @@ export default function Canguru() {
     setCorrect(0);
     setWrong(0);
     setSkipped(0);
-    setAnswers([]);
+    answers.current = [];
+    setSaveError(false);
     setPhase('question');
   }, [allQuestions]);
 
@@ -128,7 +112,7 @@ export default function Canguru() {
     if (isCorrect) setCorrect(c => c + 1);
     else setWrong(w => w + 1);
 
-    setAnswers(prev => [...prev, { letter, correct: q.correct, points: q.points }]);
+    answers.current.push({ id: q.id, letter });
 
     // Mark as seen
     const seenRaw = localStorage.getItem(SEEN_KEY);
@@ -138,18 +122,18 @@ export default function Canguru() {
     }
 
     // Auto-advance after feedback
-    setTimeout(() => advanceQuestion(letter), isCorrect ? 1200 : 1000);
-  }, [answered, currentIdx, questions]);
+    setTimeout(() => advanceQuestion(), isCorrect ? 1200 : 1000);
+  }, [answered, currentIdx, questions, mode]);
 
   const handleSkip = useCallback(() => {
     if (answered !== null) return;
     const q = questions[currentIdx];
     setSkipped(s => s + 1);
-    setAnswers(prev => [...prev, { letter: null, correct: q.correct, points: q.points }]);
-    advanceQuestion(null);
-  }, [answered, currentIdx, questions]);
+    answers.current.push({ id: q.id, letter: null });
+    advanceQuestion();
+  }, [answered, currentIdx, questions, mode]);
 
-  const advanceQuestion = useCallback((letter: string | null) => {
+  const advanceQuestion = useCallback(() => {
     const nextIdx = currentIdx + 1;
     if (nextIdx >= questions.length) {
       finishSession();
@@ -158,44 +142,27 @@ export default function Canguru() {
     setCurrentIdx(nextIdx);
     setAnswered(null);
     setShowResult(false);
-  }, [currentIdx, questions]);
+  }, [currentIdx, questions, mode]);
 
-  const finishSession = useCallback(() => {
+  const finishSession = useCallback(async () => {
     setPhase('saving');
-
-    // Compute final values from accumulated state + current answer
-    // Use functional updates to get latest values
-    setAnswers(prevAnswers => {
-      const score = calcScore(24, prevAnswers);
-      const stars = calcStars(score);
-      setFinalScore(score);
-      setStarsEarned(stars);
-
-      // Count from prevAnswers
-      const c = prevAnswers.filter(a => a.letter !== null && a.letter === a.correct).length;
-      const w = prevAnswers.filter(a => a.letter !== null && a.letter !== a.correct).length;
-      const sk = prevAnswers.filter(a => a.letter === null).length;
-
-      // POST to backend
-      fetch('/api/canguru/session', {
+    setSaveError(false);
+    try {
+      const { score, starsEarned } = await apiFetch<{
+        score: number;
+        starsEarned: number;
+      }>('/canguru/session', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          familyId,
-          mode,
-          correct: c,
-          wrong: w,
-          skipped: sk,
-          score,
-          starsEarned: stars,
-        }),
-      })
-        .catch(err => console.error('[canguru] save session error:', err))
-        .finally(() => setPhase('result'));
-
-      return prevAnswers;
-    });
-  }, [familyId, mode]);
+        body: JSON.stringify({ mode, answers: answers.current }),
+      });
+      setFinalScore(score);
+      setStarsEarned(starsEarned);
+    } catch {
+      setSaveError(true);
+    } finally {
+      setPhase('result');
+    }
+  }, [mode]);
 
   // Feedback overlay flash
   const feedbackCorrect = showResult && answered === questions[currentIdx]?.correct;
@@ -225,7 +192,10 @@ export default function Canguru() {
     <div className="min-h-screen bg-galo-black safe-top">
       <div className="p-4 pb-12 overflow-y-auto max-w-lg mx-auto">
 
-        {/* Header */}
+        {saveError && <button className="text-star-gold underline" onClick={() => { void finishSession(); }}>
+        Não foi possível salvar. Tentar novamente
+      </button>}
+      {/* Header */}
         <div className="flex items-center gap-3 mb-6">
           <button
             onClick={() => phase === 'selecting' ? navigate('/child') : setPhase('selecting')}

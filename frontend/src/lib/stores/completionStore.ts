@@ -1,103 +1,48 @@
 import { create } from 'zustand';
-import { format } from 'date-fns';
 import type { TaskCompletion, Task } from '../types';
-import {
-  createCompletion,
-  updateCompletion,
-  subscribeCompletions,
-  incrementFamilyField,
-} from '../api/db';
+import { completeTask, reviewTask, subscribeCompletions } from '../api/db';
+import { familyDate } from '../utils/time';
 
 interface CompletionStore {
   completions: TaskCompletion[];
   isLoading: boolean;
   subscribe: (familyId: string, periodId: string) => () => void;
-  markTaskDone: (familyId: string, periodId: string, task: Task) => Promise<void>;
-  approveCompletion: (
-    familyId: string,
-    periodId: string,
-    completionId: string,
-  ) => Promise<void>;
-  rejectCompletion: (
-    familyId: string,
-    periodId: string,
-    completionId: string,
-    reason: string,
-  ) => Promise<void>;
+  markTaskDone: (familyId: string, periodId: string, task: Task, date?: string) => Promise<void>;
+  approveCompletion: (familyId: string, periodId: string, completionId: string) => Promise<void>;
+  rejectCompletion: (familyId: string, periodId: string, completionId: string, reason: string) => Promise<void>;
   getPendingCompletions: () => TaskCompletion[];
-  getCompletionForTask: (taskId: string, date: Date) => TaskCompletion | undefined;
+  getCompletionForTask: (taskId: string, date: Date, timeZone?: string) => TaskCompletion | undefined;
 }
 
 export const useCompletionStore = create<CompletionStore>((set, get) => ({
   completions: [],
   isLoading: true,
 
-  subscribe: (familyId: string, periodId: string) => {
+  subscribe: (familyId, periodId) => {
     set({ completions: [], isLoading: true });
-    const unsubscribe = subscribeCompletions(familyId, periodId, (completions) => {
+    return subscribeCompletions(familyId, periodId, (completions) => {
       set({ completions, isLoading: false });
     });
-    return unsubscribe;
   },
 
-  markTaskDone: async (familyId: string, periodId: string, task: Task) => {
-    const now = new Date();
-    const dateStr = format(now, 'yyyy-MM-dd');
-    const completionId = `${task.id}_${dateStr}`;
-
-    // Check if the task was completed on time (within its scheduled window)
-    let onTimeBonus = false;
-    if (task.startTime && task.endTime) {
-      const [endH, endM] = task.endTime.split(':').map(Number);
-      const endMinutes = endH * 60 + endM;
-      const nowMinutes = now.getHours() * 60 + now.getMinutes();
-      onTimeBonus = nowMinutes <= endMinutes;
-    }
-
-    const completion: Omit<TaskCompletion, 'id'> = {
-      taskId: task.id!,
-      taskName: task.name,
-      taskStarValue: task.starValue,
-      date: now.toISOString(),
-      status: 'pending',
-      completedAt: now.toISOString(),
-      onTimeBonus,
-    };
-
-    await createCompletion(familyId, periodId, completion, completionId);
+  markTaskDone: async (_familyId, _periodId, task, date = familyDate(new Date())) => {
+    await completeTask(task.id!, date);
   },
 
-  approveCompletion: async (
-    familyId: string,
-    periodId: string,
-    completionId: string,
-  ) => {
-    // Bug 4: Backend handles star crediting atomically in a single transaction
-    await updateCompletion(familyId, periodId, completionId, {
-      status: 'approved',
-    });
+  approveCompletion: async (_familyId, _periodId, completionId) => {
+    await reviewTask(completionId, 'approve');
   },
 
-  rejectCompletion: async (
-    familyId: string,
-    periodId: string,
-    completionId: string,
-    reason: string,
-  ) => {
-    await updateCompletion(familyId, periodId, completionId, {
-      status: 'rejected',
-      rejectionReason: reason,
-      reviewedAt: new Date().toISOString(),
-    });
+  rejectCompletion: async (_familyId, _periodId, completionId, reason) => {
+    await reviewTask(completionId, 'reject', reason);
   },
 
-  getPendingCompletions: () => {
-    return get().completions.filter((c) => c.status === 'pending');
-  },
+  getPendingCompletions: () => get().completions.filter((completion) => completion.status === 'pending'),
 
-  getCompletionForTask: (taskId: string, date: Date) => {
-    const dateStr = format(date, 'yyyy-MM-dd');
-    const completionId = `${taskId}_${dateStr}`;
-    return get().completions.find((c) => c.id === completionId);
+  getCompletionForTask: (taskId, date, timeZone) => {
+    const day = familyDate(date, timeZone);
+    return get().completions.find((completion) => completion.taskId === taskId && (
+      completion.localDate ? completion.localDate === day : completion.id === `${taskId}_${day}`
+    ));
   },
 }));

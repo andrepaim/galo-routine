@@ -1,0 +1,21 @@
+Rotina do Atleticano for Android
+The combined Android application is licensed under GNU GPL version 3.
+The corresponding app source, Pronto program and build scripts are available
+from the source tag associated with this APK at
+https://github.com/andrepaim/galo-routine/releases.
+
+Omnishell Native Android Host
+GNU General Public License, version 3. Includes the Omnishell Android visual
+host at commit fccb2e668fe8767ae5bc295374c933fec72b6198. The build maps its
+unpublished local Maven coordinate to the corresponding source project.
+https://github.com/bonisoft3/omnishell/tree/fccb2e668fe8767ae5bc295374c933fec72b6198
+
+Pronto
+GNU General Public License, version 3. The Pronto toolchain is used to verify
+the program and generate the bundled cards. Tool versions and regeneration
+instructions are in pronto/README.md in the matching source tag.
+https://github.com/bonisoft3/pronto
+
+DivKit 32.61.4
+Copyright 2022 YANDEX LLC. Apache License, Version 2.0.
+https://github.com/divkit/divkit

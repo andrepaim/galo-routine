@@ -7,3 +7,7 @@ frontend/dist
 backend/__tests__
 frontend/e2e
 frontend/src/__tests__
+
+android
+pronto
+frontend/test-results

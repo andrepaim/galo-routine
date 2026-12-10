@@ -5,10 +5,9 @@ import {
   updateReward,
   deleteReward,
   subscribeRewards,
-  createRedemption,
-  updateRedemption,
+  redeemReward,
+  reviewRedemption,
   subscribeRedemptions,
-  incrementFamilyField,
 } from '../api/db';
 
 interface RewardStore {
@@ -90,24 +89,15 @@ export const useRewardStore = create<RewardStore>((set, get) => ({
     await updateReward(familyId, rewardId, { isActive });
   },
 
-  redeemReward: async (familyId: string, reward: Reward) => {
-    const redemption: Omit<Redemption, 'id'> = {
-      rewardId: reward.id!,
-      rewardName: reward.name,
-      starCost: reward.starCost,
-      redeemedAt: new Date().toISOString(),
-      status: 'pending',
-    };
-    await createRedemption(familyId, redemption);
+  redeemReward: async (_familyId, reward) => {
+    await redeemReward(reward.id!);
   },
 
-  fulfillRedemption: async (familyId: string, redemptionId: string) => {
-    // Bug 3: Backend handles star deduction + quantity atomically in a single transaction
-    await updateRedemption(familyId, redemptionId, { status: 'fulfilled' });
+  fulfillRedemption: async (_familyId, redemptionId) => {
+    await reviewRedemption(redemptionId, 'fulfill');
   },
 
-  rejectRedemption: async (familyId: string, redemptionId: string) => {
-    // Bug 11: Backend handles quantity restoration on rejection
-    await updateRedemption(familyId, redemptionId, { status: 'rejected' });
+  rejectRedemption: async (_familyId, redemptionId) => {
+    await reviewRedemption(redemptionId, 'reject');
   },
 }));

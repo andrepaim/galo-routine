@@ -2,7 +2,9 @@
 
 export interface Family {
   parentUid?: string;
-  childPin: string; // Hashed 4-6 digit PIN
+  id?: string;
+  parentPinConfigured?: boolean;
+  timeZone?: string;
   childName: string;
   parentName: string;
   settings: FamilySettings;
@@ -127,6 +129,8 @@ export interface PeriodThresholds {
 export interface TaskCompletion {
   id?: string;
   taskId: string;
+  periodId?: string;
+  localDate?: string;
   taskName: string;
   taskStarValue: number;
   date: string;        // ISO 8601 string

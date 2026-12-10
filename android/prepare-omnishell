@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+
+android_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+destination="$android_dir/.omnishell"
+revision=fccb2e668fe8767ae5bc295374c933fec72b6198
+if [ -f "$destination/.galo-pinned-revision" ] &&
+   [ "$(cat "$destination/.galo-pinned-revision")" = "$revision" ]; then
+    exit 0
+fi
+if [ -e "$destination" ]; then
+    printf '%s\n' "Existing $destination has a different version. Move it out of the way and rerun." >&2
+    exit 1
+fi
+
+temporary=$(mktemp -d "$android_dir/.omnishell-download-XXXXXXXX")
+trap 'rm -rf "$temporary"' EXIT HUP INT TERM
+git -C "$temporary" init -q
+git -C "$temporary" remote add origin https://github.com/bonisoft3/omnishell.git
+git -C "$temporary" fetch -q --depth 1 origin "$revision"
+git -C "$temporary" checkout -q --detach FETCH_HEAD
+# Use the checkout's JVM module. The upstream Gradle file refers to an unpublished Maven coordinate.
+sed 's/api("com.pronto:omnishell-android:0.1.0")/api(project(":"))/' \
+    "$temporary/android/divkit-android/build.gradle.kts" >"$temporary/gradle.patched"
+mv "$temporary/gradle.patched" "$temporary/android/divkit-android/build.gradle.kts"
+printf '%s\n' "$revision" >"$temporary/.galo-pinned-revision"
+mv "$temporary" "$destination"

@@ -18,6 +18,8 @@ jobs:
         run: cd backend && npm ci
       - name: Run tests
         run: cd backend && npm test
+      - name: Test headline refresh and fallback
+        run: node --test scripts/galo-matches.test.mjs
 
   frontend-tests:
     runs-on: ubuntu-latest
@@ -32,7 +34,8 @@ jobs:
         run: cd frontend && npm test -- --run
 
   e2e-tests:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 supports Ubuntu 24.04 for Chromium.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -44,13 +47,5 @@ jobs:
         run: cd frontend && npm ci
       - name: Install Playwright
         run: cd frontend && npx playwright install --with-deps chromium
-      - name: Start backend
-        run: cd backend && node src/index.js &
-        env:
-          DB_PATH: ':memory:'
-          NODE_ENV: test
-          SESSION_SECRET: test-secret
-      - name: Wait for backend
-        run: timeout 15 bash -c 'until curl -s http://localhost:3200/api/health > /dev/null 2>&1; do sleep 1; done'
       - name: Run E2E tests
         run: cd frontend && npx playwright test

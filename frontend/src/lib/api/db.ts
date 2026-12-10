@@ -66,17 +66,6 @@ export function subscribeToFamily(
   });
 }
 
-export async function incrementFamilyField(
-  _familyId: string,
-  field: string,
-  amount: number,
-) {
-  await apiFetch('/family/increment', {
-    method: 'PUT',
-    body: JSON.stringify({ field, amount }),
-  });
-}
-
 // ── Tasks ─────────────────────────────────────────────────────────────────────
 
 export async function createTask(
@@ -117,26 +106,8 @@ export function subscribeTasks(
 
 // ── Periods ───────────────────────────────────────────────────────────────────
 
-export async function createPeriod(
-  _familyId: string,
-  period: Omit<Period, 'id'>,
-): Promise<string> {
-  const created = await apiFetch<Period>('/periods', {
-    method: 'POST',
-    body: JSON.stringify(period),
-  });
-  return created.id!;
-}
-
-export async function updatePeriod(
-  _familyId: string,
-  periodId: string,
-  data: Partial<Period>,
-) {
-  await apiFetch(`/periods/${periodId}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
-  });
+export async function closePeriod(_familyId: string, periodId: string) {
+  return apiFetch<Period>(`/periods/${encodeURIComponent(periodId)}/complete`, { method: 'POST' });
 }
 
 export function subscribePeriods(
@@ -155,28 +126,29 @@ export async function getActivePeriod(_familyId: string): Promise<Period | null>
 
 // ── Completions ───────────────────────────────────────────────────────────────
 
-export async function createCompletion(
-  _familyId: string,
-  periodId: string,
-  completion: Omit<TaskCompletion, 'id'>,
-  completionId: string,
-) {
-  await apiFetch(`/completions/${periodId}`, {
+function commandId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function completeTask(taskId: string, date: string, id: string = commandId()) {
+  return apiFetch<{ completion: TaskCompletion }>(`/v1/tasks/${encodeURIComponent(taskId)}/complete`, {
     method: 'POST',
-    body: JSON.stringify({ id: completionId, ...completion }),
+    body: JSON.stringify({ commandId: id, date }),
   });
 }
 
-export async function updateCompletion(
-  _familyId: string,
-  periodId: string,
-  completionId: string,
-  data: Partial<TaskCompletion>,
-) {
-  await apiFetch(`/completions/${periodId}/${completionId}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
+export async function reviewTask(completionId: string, action: 'approve' | 'reject', reason?: string) {
+  return apiFetch<{ completion: TaskCompletion }>(`/v1/completions/${encodeURIComponent(completionId)}/${action}`, {
+    method: 'POST',
+    body: JSON.stringify({ commandId: commandId(), reason }),
   });
+}
+
+export function subscribePendingCompletions(callback: (completions: TaskCompletion[]) => void): Unsubscribe {
+  const refresh = () => apiFetch<{ completions: TaskCompletion[] }>('/v1/parent/queue')
+    .then(({ completions }) => callback(completions)).catch(console.error);
+  void refresh();
+  return onInvalidate('completions', refresh);
 }
 
 export function subscribeCompletions(
@@ -202,7 +174,7 @@ export async function getCompletionsForDate(
   const all = await apiFetch<TaskCompletion[]>(`/completions/${periodId}`);
   const dateStr = date.toISOString().slice(0, 10);
   return all.filter((c) => {
-    const cDate = (c.date as string).slice(0, 10);
+    const cDate = c.localDate ?? c.date.slice(0, 10);
     return cDate === dateStr;
   });
 }
@@ -247,25 +219,17 @@ export function subscribeRewards(
 
 // ── Redemptions ───────────────────────────────────────────────────────────────
 
-export async function createRedemption(
-  _familyId: string,
-  redemption: Omit<Redemption, 'id'>,
-): Promise<string> {
-  const created = await apiFetch<Redemption>('/redemptions', {
+export async function redeemReward(rewardId: string) {
+  return apiFetch<{ redemption: Redemption }>(`/v1/rewards/${encodeURIComponent(rewardId)}/redeem`, {
     method: 'POST',
-    body: JSON.stringify(redemption),
+    body: JSON.stringify({ commandId: commandId() }),
   });
-  return created.id!;
 }
 
-export async function updateRedemption(
-  _familyId: string,
-  redemptionId: string,
-  data: Partial<Redemption>,
-) {
-  await apiFetch(`/redemptions/${redemptionId}`, {
-    method: 'PUT',
-    body: JSON.stringify(data),
+export async function reviewRedemption(redemptionId: string, action: 'fulfill' | 'reject') {
+  return apiFetch<{ redemption: Redemption }>(`/v1/redemptions/${encodeURIComponent(redemptionId)}/${action}`, {
+    method: 'POST',
+    body: JSON.stringify({ commandId: commandId() }),
   });
 }
 
@@ -302,11 +266,9 @@ export async function addShownNewsId(
   _familyId: string,
   newsId: string,
 ): Promise<void> {
-  const current = await getGaloNewsState(_familyId);
-  const updated = [...current.filter((id) => id !== newsId), newsId];
   await apiFetch('/galo/news-state', {
     method: 'PUT',
-    body: JSON.stringify({ shownIds: updated }),
+    body: JSON.stringify({ shownIds: [newsId] }),
   });
 }
 
