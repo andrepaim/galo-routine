@@ -173,12 +173,28 @@ internal class RoutineViews(private val context: MainActivity) {
 
     fun mainNavigation(today: () -> Unit, rewards: () -> Unit, news: () -> Unit) {
         navigation.visibility = View.VISIBLE
-        navigation.addView(destination(R.string.club_today, R.string.club_today, R.drawable.club_checklist, screen == "today", today),
-            LinearLayout.LayoutParams(0, -1, 1f))
-        navigation.addView(destination(R.string.club_rewards, R.string.club_rewards_title, R.drawable.club_prize, screen == "rewards", rewards),
-            LinearLayout.LayoutParams(0, -1, 1f))
-        navigation.addView(destination(R.string.club_news, R.string.club_news_title, R.drawable.club_news, screen == "news", news),
-            LinearLayout.LayoutParams(0, -1, 1f))
+        val destinations = listOf(
+            destination(R.string.club_today, R.string.club_today, R.drawable.club_checklist, screen == "today", today),
+            destination(R.string.club_rewards, R.string.club_rewards_title, R.drawable.club_prize, screen == "rewards", rewards),
+            destination(R.string.club_news, R.string.club_news_title, R.drawable.club_news, screen == "news", news)
+        )
+        val availableWidth = dp(context.resources.configuration.screenWidthDp) - navigation.paddingLeft - navigation.paddingRight
+        val equalWidth = availableWidth / destinations.size
+        val labelWidths = destinations.map { button ->
+            val label = button.paint.measureText(button.text.toString())
+            (kotlin.math.ceil(label).toInt() + button.paddingLeft + button.paddingRight).coerceAtLeast(dp(48))
+        }
+        val stacked = labelWidths.sum() > availableWidth
+        navigation.orientation = if (stacked) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+        val equal = labelWidths.all { it <= equalWidth }
+        destinations.forEachIndexed { index, button ->
+            val params = when {
+                stacked -> LinearLayout.LayoutParams(-1, -2)
+                equal -> LinearLayout.LayoutParams(0, -1, 1f)
+                else -> LinearLayout.LayoutParams(labelWidths[index], -1, 1f)
+            }
+            navigation.addView(button, params)
+        }
     }
 
     private fun destination(title: Int, description: Int, icon: Int, active: Boolean, action: () -> Unit): Button =
@@ -297,9 +313,17 @@ internal class RoutineViews(private val context: MainActivity) {
     }
 
     private fun cover(data: JSONObject?) {
+        val name = data?.text("childName")?.takeIf(String::isNotBlank)
+        val greeting = display(name?.let { string(R.string.club_greeting, it) } ?: string(R.string.club_today), 54, paper).apply {
+            id = R.id.screen_title
+            setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.BLACK)
+        }
+        val width = dp(context.resources.configuration.screenWidthDp) - dp(32)
+        val expandCopy = greeting.paint.measureText(greeting.text.toString()) > width * 0.6f ||
+            context.resources.configuration.fontScale > 1.3f && context.resources.configuration.screenWidthDp < 360
         val hero = row().apply {
             val bitmap = (context.getDrawable(R.drawable.matchday_stripes) as BitmapDrawable).bitmap
-            background = MatchdayCover(bitmap, dp(168))
+            background = MatchdayCover(bitmap, dp(168), expandCopy)
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(168)
             setPadding(dp(20), dp(13), dp(12), dp(18))
@@ -307,14 +331,10 @@ internal class RoutineViews(private val context: MainActivity) {
         page.addView(hero)
         val copy = column()
         hero.addView(copy, LinearLayout.LayoutParams(0, -2, 3f))
-        hero.addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
+        if (!expandCopy) hero.addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
         val date = longDate(data?.text("date"))
         if (date.isNotEmpty()) copy.addView(eyebrow(date, gold).apply { setPadding(0, 0, 0, dp(6)) })
-        val name = data?.text("childName")?.takeIf(String::isNotBlank)
-        copy.addView(display(name?.let { string(R.string.club_greeting, it) } ?: string(R.string.club_today), 54, paper).apply {
-            id = R.id.screen_title
-            setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.BLACK)
-        })
+        copy.addView(greeting)
     }
 
     private fun scoreboard(balance: Int, pending: Int, completed: Int, total: Int) {

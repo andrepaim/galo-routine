@@ -13,7 +13,11 @@ import android.graphics.drawable.Drawable
 import kotlin.math.roundToInt
 
 /** Crops the decorative shirt fabric without letting the bitmap size the copy. */
-internal class MatchdayCover(private val bitmap: Bitmap, private val artworkHeight: Int) : Drawable() {
+internal class MatchdayCover(
+    private val bitmap: Bitmap,
+    private val artworkHeight: Int,
+    private val fullWidthCopy: Boolean
+) : Drawable() {
     private val source = Rect()
     private val destination = Rect()
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { color = Color.BLACK }
@@ -30,7 +34,8 @@ internal class MatchdayCover(private val bitmap: Bitmap, private val artworkHeig
         // Right-anchored cropping can bring the white stripes under the date on narrow screens.
         scrim.shader = LinearGradient(
             bounds.left.toFloat(), 0f, bounds.right.toFloat(), 0f,
-            intArrayOf(Color.TRANSPARENT, 0xC8000000.toInt(), 0xC8000000.toInt(), Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, 0xC8000000.toInt(), 0xC8000000.toInt(),
+                if (fullWidthCopy) 0xC8000000.toInt() else Color.TRANSPARENT),
             floatArrayOf(0.12f, 0.22f, 0.62f, 0.79f),
             Shader.TileMode.CLAMP
         )
