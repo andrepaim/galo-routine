@@ -8,13 +8,13 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ## Android
 
-Today shows the child’s name, available stars and daily tasks. Completing a task opens a celebration followed by a Galo headline. The child can read the full story at its source, and a parent can review the task to credit the stars.
+An illustrated Galo cover greets the child by name. A match ticket shows the available stars and the day’s task progress. Completing a task earns a pennant with its star value, followed automatically by a Galo headline. The child can read the full story at its source, and a parent can review the task to credit the stars.
 
 | Hoje | Comemoração | Manchete do Galo |
 |:---:|:---:|:---:|
-| ![Oi, Bia! A arquibancada, o saldo de 12 estrelas e as três tarefas do dia.](screenshots/android/hoje.png) | ![Arrasou! Organizar a mochila vale três estrelas e aguarda aprovação.](screenshots/android/celebracao.png) | ![Manchete da Rádio Itatiaia, com data de publicação e botão para abrir a matéria.](screenshots/android/manchete.png) |
+| ![Oi, Bia! A capa com o Galo, o bilhete de 12 estrelas e as três tarefas do dia.](screenshots/android/hoje.png) | ![Flâmula dourada de três estrelas por organizar a mochila. A tarefa aguarda aprovação.](screenshots/android/celebracao.png) | ![Página de notícias do Galo com manchete, publicação, data e botão para abrir a matéria.](screenshots/android/manchete.png) |
 
-These screenshots show the Android app running with a test household and a live news feed. [See the rewards screen](screenshots/android/premios.png). For installation, pairing and a disposable test household, see the [family alpha guide](docs/android/family-alpha.md). The [standalone HTML design guide](https://github.com/andrepaim/galo-routine/releases/download/android-0.3.0-alpha.1/design-system.html) shows the palette, typography, icons and component states. Its [design reference](pronto/DESIGN.md) maps the examples to the implementation. The [Pronto product model](pronto/README.md) defines the screens and transitions.
+These screenshots show the Android app running with a test household and a live news feed. [See the rewards screen](screenshots/android/premios.png). For installation, pairing and a disposable test household, see the [family alpha guide](docs/android/family-alpha.md). The [standalone HTML design guide](https://github.com/andrepaim/galo-routine/releases/download/android-0.4.0-alpha.1/design-system.html) compares the 0.4 and 0.3 screens and documents the palette, typography, icons and component states. Its [design reference](pronto/DESIGN.md) maps the examples to the implementation. The [Pronto product model](pronto/README.md) defines the screens and transitions.
 
 ## Screenshots
 

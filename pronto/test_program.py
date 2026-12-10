@@ -75,6 +75,8 @@ class ProductContract(unittest.TestCase):
             self.assertEqual(bindings, expected_bindings)
             images = [n['image_url'] for n in nodes if n.get('type') == 'image']
             self.assertTrue(images)
+            images.extend(bg['image_url'] for n in nodes for bg in n.get('background', [])
+                          if bg.get('type') == 'image')
             for image in images:
                 self.assertTrue(image.startswith('data:image/svg+xml;base64,'))
             actions = [a['url'] for n in nodes for a in n.get('actions', [])]

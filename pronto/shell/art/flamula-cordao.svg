@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="180" viewBox="0 0 960 180" preserveAspectRatio="none">
+  <!-- A braided cord and capped wooden dowel suspend the wool pennant. -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M45 151Q259 102 467 24q13-9 26 0 211 81 422 127" stroke="#413c30" stroke-width="12"/>
+    <path d="M45 145Q259 96 467 18q13-9 26 0 211 81 422 127" stroke="#dbc58a" stroke-width="7"/>
+    <path d="M45 145Q259 96 467 18q13-9 26 0 211 81 422 127" stroke="#745d31" stroke-width="6" stroke-dasharray="3 8"/>
+  </g>
+  <circle cx="480" cy="17" r="10" fill="#e7b849"/><circle cx="477" cy="14" r="3" fill="#fff1c7"/>
+  <g fill="#8c6428">
+    <path d="M12 144h936v13H12z"/><circle cx="12" cy="149" r="11"/><circle cx="948" cy="149" r="11"/>
+  </g>
+  <path d="M13 145h934v4H13z" fill="#e6ce93"/>
+  <path d="M38 142h884v38H38z" fill="#e7b849"/>
+  <path d="M38 152h884v6H38z" fill="#ad812e"/>
+  <path d="M38 162h884" stroke="#482f13" stroke-width="2.5" stroke-dasharray="7 5"/>
+  <g stroke="#614d29" stroke-width="3"><path d="M27 141v15m6-15v15m894-15v15m6-15v15"/></g>
+</svg>

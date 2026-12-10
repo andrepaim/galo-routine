@@ -2,16 +2,13 @@ package br.com.andrepaim.galoroutine
 
 import android.app.AlertDialog
 import android.content.res.ColorStateList
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.ColorFilter
-import android.graphics.Paint
-import android.graphics.PixelFormat
-import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
@@ -42,6 +39,12 @@ import kotlin.math.roundToInt
 internal class RoutineViews(private val context: MainActivity) {
     private val ink = color(R.color.club_ink)
     private val darkPanel = color(R.color.club_ink_panel)
+    private val inkRule = color(R.color.club_ink_rule)
+    private val inkPending = color(R.color.club_ink_pending)
+    private val inkApproved = color(R.color.club_ink_approved)
+    private val inkApprovedText = color(R.color.club_ink_approved_text)
+    private val inkWarning = color(R.color.club_ink_warning)
+    private val ticketRule = color(R.color.club_ticket_rule)
     private val darkMuted = color(R.color.club_ink_muted)
     private val paper = color(R.color.club_paper)
     private val surface = color(R.color.club_paper_panel)
@@ -61,8 +64,8 @@ internal class RoutineViews(private val context: MainActivity) {
 
     private val toolbar = row().apply {
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = dp(58)
-        setPadding(dp(12), dp(5), dp(8), dp(5))
+        minimumHeight = dp(52)
+        setPadding(dp(12), dp(2), dp(8), dp(2))
         setBackgroundColor(ink)
         visibility = View.GONE
     }
@@ -73,8 +76,10 @@ internal class RoutineViews(private val context: MainActivity) {
         addView(page)
     }
     private val navigation = row().apply {
-        setBackgroundColor(ink)
-        setPadding(dp(12), dp(5), dp(12), dp(6))
+        background = LayerDrawable(arrayOf(ColorDrawable(inkRule), ColorDrawable(ink))).apply {
+            setLayerInsetTop(1, dp(1))
+        }
+        setPadding(dp(10), dp(4), dp(10), dp(5))
         visibility = View.GONE
     }
     private val indicator = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -106,7 +111,8 @@ internal class RoutineViews(private val context: MainActivity) {
         navigation.removeAllViews()
         navigation.visibility = View.GONE
         page.removeAllViews()
-        scroll.setBackgroundColor(if (screen == "celebration") ink else paper)
+        page.gravity = if (screen == "celebration") Gravity.CENTER_VERTICAL else Gravity.TOP
+        scroll.setBackgroundColor(if (screen in setOf("today", "rewards", "celebration", "news")) ink else paper)
         page.setPadding(0, 0, 0, dp(24))
         message = label("", 15, warning).apply {
             setPadding(dp(20), dp(12), dp(20), dp(12))
@@ -123,19 +129,20 @@ internal class RoutineViews(private val context: MainActivity) {
         options: List<Pair<Int, () -> Unit>> = emptyList()
     ) {
         toolbar.visibility = View.VISIBLE
+        val child = screen == "today" || screen == "rewards"
+        toolbar.setBackgroundColor(if (screen == "today") Color.BLACK else ink)
         if (back == null) {
             toolbar.addView(ImageView(context).apply {
                 setImageResource(R.drawable.atletico_badge)
                 setPadding(dp(4), dp(4), dp(4), dp(4))
-                background = shape(paper, radius = 7)
+                background = shape(if (child) goldPale else paper, radius = 5)
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginStart = dp(8); marginEnd = dp(10) })
+            }, LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginStart = dp(8); marginEnd = dp(9) })
         } else {
             toolbar.addView(iconButton(R.drawable.club_back, back.first, back.second), toolbarIconParams())
         }
-        toolbar.addView(label(title, 14, paper, bold = true).apply {
-            includeFontPadding = false
-        }, LinearLayout.LayoutParams(0, -2, 1f))
+        val wordmark = if (child) eyebrow(string(R.string.club_brand_wordmark), paper) else label(title, 14, paper, bold = true)
+        toolbar.addView(wordmark.apply { includeFontPadding = false }, LinearLayout.LayoutParams(0, -2, 1f))
         if (parent != null) {
             toolbar.addView(iconButton(R.drawable.club_family, R.string.club_open_parent, parent).apply {
                 id = R.id.open_parent
@@ -176,7 +183,11 @@ internal class RoutineViews(private val context: MainActivity) {
             minHeight = dp(62)
             minimumHeight = dp(62)
             setTextColor(if (active) gold else paper)
-            background = ripple(if (active) darkPanel else ink, radius = 12, light = false)
+            background = ripple(if (active) darkPanel else ink, radius = 6, light = false)
+            if (active) {
+                foreground = shape(gold, radius = 1).apply { setSize(dp(26), dp(2)) }
+                foregroundGravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            }
             setPadding(dp(5), dp(9), dp(5), dp(7))
             compoundDrawablePadding = dp(4)
             setCompoundDrawables(null, iconDrawable(icon, if (active) gold else darkMuted, 21), null, null)
@@ -256,109 +267,108 @@ internal class RoutineViews(private val context: MainActivity) {
 
     fun today(data: JSONObject?, onTask: (JSONObject, Boolean) -> Unit) {
         val tasks = data?.rows("tasks").orEmpty()
-        val pending = tasks.filter { it.optString("status") == "pending" }.sumOf { it.optInt("starValue") }
-        score(data, pending)
+        cover(data)
+        if (data != null) {
+            val pending = tasks.filter { it.optString("status") == "pending" }.sumOf { it.optInt("starValue") }
+            val completed = tasks.count { it.optString("status") == "pending" || it.optString("status") == "approved" }
+            scoreboard(data.optInt("starBalance"), pending, completed, tasks.size)
+        }
 
-        val content = inset()
-        content.addView(sectionHeading(string(R.string.club_tasks)))
+        val content = inset(16, top = 15)
+        content.addView(sectionHeading(string(R.string.club_tasks), paper))
         if (data == null) {
-            content.addView(note("As tarefas aparecem aqui assim que o aparelho sincronizar."))
+            content.addView(note("As tarefas aparecem aqui assim que o aparelho sincronizar.", darkMuted))
             return
         }
-        val completed = tasks.count { it.optString("status") == "pending" || it.optString("status") == "approved" }
         val canChangeTasks = canChangeTodayTasks(data)
-        if (tasks.isNotEmpty()) {
-            content.addView(label(string(R.string.club_task_count, completed, tasks.size), 14, muted))
-            content.addView(progressTrack(completed, tasks.size), LinearLayout.LayoutParams(-1, dp(5)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(6)
-            })
-        }
         if (!isCurrentDate(data)) {
-            content.addView(note("Mostrando o último dia salvo. Atualize para registrar novas tarefas.", warning))
+            content.addView(note("Mostrando o último dia salvo. Atualize para registrar novas tarefas.", inkWarning))
         } else if (!canChangeTasks) {
-            content.addView(note("Você pode registrar tarefas quando um período estiver aberto."))
+            content.addView(note("Você pode registrar tarefas quando um período estiver aberto.", darkMuted))
         }
-        if (tasks.isEmpty()) content.addView(note("Nenhuma tarefa para este dia."))
+        if (tasks.isEmpty()) content.addView(note("Nenhuma tarefa para este dia.", darkMuted))
         tasks.forEach { task -> taskRow(content, task, canChangeTasks, onTask) }
     }
 
-    private fun score(data: JSONObject?, pending: Int) {
-        val hero = FrameLayout(context).apply {
-            background = scoreBackdrop()
-            minimumHeight = dp(174)
+    private fun cover(data: JSONObject?) {
+        val hero = row().apply {
+            val bitmap = (context.getDrawable(R.drawable.terrace_rooster) as BitmapDrawable).bitmap
+            background = RoosterCover(bitmap, dp(168))
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(168)
+            setPadding(dp(20), dp(13), dp(12), dp(18))
         }
         page.addView(hero)
-        val content = column().apply { setPadding(dp(20), dp(18), dp(20), dp(17)) }
-        hero.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        val copy = column()
+        hero.addView(copy, LinearLayout.LayoutParams(0, -2, 3f))
+        hero.addView(View(context), LinearLayout.LayoutParams(0, 0, 2f))
         val date = longDate(data?.text("date"))
-        if (date.isNotEmpty()) content.addView(eyebrow(date, paper))
+        if (date.isNotEmpty()) copy.addView(eyebrow(date, gold).apply { setPadding(0, 0, 0, dp(6)) })
         val name = data?.text("childName")?.takeIf(String::isNotBlank)
-        content.addView(display(name?.let { string(R.string.club_greeting, it) } ?: string(R.string.club_today), 48, paper).apply {
+        copy.addView(display(name?.let { string(R.string.club_greeting, it) } ?: string(R.string.club_today), 54, paper).apply {
             id = R.id.screen_title
+            setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.BLACK)
         })
-        if (data != null) {
-            val balance = data.optInt("starBalance")
-            val score = row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(4), 0, 0)
-            }
-            content.addView(score)
-            score.addView(icon(R.drawable.club_star, gold), LinearLayout.LayoutParams(dp(27), dp(27)).apply {
-                marginEnd = dp(6)
-            })
-            score.addView(display(balance.toString(), 40, gold).apply {
-                id = R.id.star_balance
-                contentDescription = balanceDescription(balance)
-                isAccessibilityHeading = false
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
-            })
-            score.addView(eyebrow(string(R.string.club_star_balance), paper).apply {
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
-            if (pending > 0) content.addView(label(string(R.string.club_pending_stars, pending), 14, paper))
-        }
-        page.addView(View(context).apply { setBackgroundColor(gold) }, LinearLayout.LayoutParams(-1, dp(3)))
     }
 
-    private fun scoreBackdrop(): Drawable {
-        val bitmap = (context.getDrawable(R.drawable.matchday_terrace) as BitmapDrawable).bitmap
-        val terrace = object : Drawable() {
-            private val crop = Rect()
-            private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-
-            override fun onBoundsChange(bounds: Rect) {
-                if (bounds.isEmpty) return
-                val scale = maxOf(bounds.width().toFloat() / bitmap.width, bounds.height().toFloat() / bitmap.height)
-                val width = (bounds.width() / scale).roundToInt().coerceIn(1, bitmap.width)
-                val height = (bounds.height() / scale).roundToInt().coerceIn(1, bitmap.height)
-                // Favor the end of the frame where the flag sits.
-                val left = ((bitmap.width - width) * 0.72f).roundToInt()
-                val top = (bitmap.height - height) / 2
-                crop.set(left, top, left + width, top + height)
-            }
-
-            override fun draw(canvas: Canvas) {
-                if (!bounds.isEmpty) canvas.drawBitmap(bitmap, crop, bounds, paint)
-            }
-
-            override fun setAlpha(alpha: Int) {
-                paint.alpha = alpha
-                invalidateSelf()
-            }
-
-            override fun setColorFilter(colorFilter: ColorFilter?) {
-                paint.colorFilter = colorFilter
-                invalidateSelf()
-            }
-
-            @Deprecated("Deprecated in Android")
-            override fun getOpacity() = PixelFormat.TRANSLUCENT
+    private fun scoreboard(balance: Int, pending: Int, completed: Int, total: Int) {
+        val vertical = stackActions && total > 0
+        val score = (if (vertical) column() else row()).apply {
+            background = ProgrammeTicket(paper, ticketRule, density(), perforated = !vertical && total > 0)
         }
-        val scrim = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(ink, 0xE0101110.toInt(), 0x66101110))
-        // Background layers fill the measured hero and never contribute to its height.
-        return LayerDrawable(arrayOf(terrace, scrim))
+        page.addView(score, LinearLayout.LayoutParams(-1, -2).apply {
+            marginStart = dp(16)
+            marginEnd = dp(16)
+            topMargin = -dp(7)
+        })
+
+        val stars = column().apply { setPadding(dp(13), dp(10), dp(10), dp(11)) }
+        score.addView(stars, scoreColumn(vertical, total > 0))
+        stars.addView(eyebrow(string(R.string.club_star_balance), goldDark).apply {
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        })
+        stars.addView(balanceValue(balance, 38).apply { setPadding(0, dp(2), 0, 0) })
+        if (pending > 0) stars.addView(label(string(R.string.club_pending_stars, pending), 12, goldDark, bold = true))
+
+        if (total > 0) {
+            if (vertical) score.addView(View(context).apply {
+                setBackgroundColor(ticketRule)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(-1, dp(1)).apply { marginStart = dp(13); marginEnd = dp(13) })
+            val progress = column().apply { setPadding(dp(13), dp(10), dp(13), dp(13)) }
+            score.addView(progress, scoreColumn(vertical, true))
+            progress.addView(eyebrow(string(R.string.club_task_progress), goldDark).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            })
+            progress.addView(display(string(R.string.club_task_fraction, completed, total), 38).apply {
+                includeFontPadding = false
+                isAccessibilityHeading = false
+                contentDescription = string(R.string.club_task_count, completed, total)
+                setPadding(0, dp(2), 0, 0)
+            })
+            progress.addView(progressTrack(completed, total, goldDark, ticketRule), LinearLayout.LayoutParams(-1, dp(4)).apply {
+                topMargin = dp(5)
+            })
+        }
+    }
+
+    private fun scoreColumn(vertical: Boolean, hasProgress: Boolean) = if (vertical || !hasProgress) {
+        LinearLayout.LayoutParams(-1, -2)
+    } else {
+        LinearLayout.LayoutParams(0, -2, 1f)
+    }
+
+    private fun balanceValue(balance: Int, size: Int) = row().apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(icon(R.drawable.club_star, goldDark), LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+            marginEnd = dp(5)
+        })
+        addView(display(balance.toString(), size).apply {
+            id = R.id.star_balance
+            contentDescription = balanceDescription(balance)
+            isAccessibilityHeading = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        })
     }
 
     private fun taskRow(
@@ -370,75 +380,102 @@ internal class RoutineViews(private val context: MainActivity) {
         val pending = status == "pending"
         val rejected = status == "rejected"
         val complete = canChange && (status == "available" || rejected)
-        val row = row().apply {
+        val rail = when {
+            done -> inkApprovedText
+            pending -> gold
+            rejected -> inkWarning
+            else -> inkRule
+        }
+        val taskRow = row().apply {
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = dp(70)
-            setPadding(dp(10), dp(8), dp(9), dp(8))
-            val fill = if (done) approvedPale else surface
-            background = if (complete) ripple(fill, 11, line = border) else shape(fill, border, 11)
+            minimumHeight = dp(69)
+            setPadding(dp(13), dp(7), dp(8), dp(7))
+            val fill = when {
+                done -> inkApproved
+                pending -> inkPending
+                else -> darkPanel
+            }
+            val ticket = ProgrammeTicket(fill, inkRule, density(), rail = rail)
+            background = if (complete) RippleDrawable(ColorStateList.valueOf(0x2AFFFFFF), ticket, null) else ticket
             if (complete) {
-                // The named button below exposes the same action to keyboard and screen-reader users.
+                // The named button exposes the same action to keyboard and screen-reader users.
                 setOnClickListener { onTask(task, false) }
                 isFocusable = false
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
         }
-        content.addView(row, cardParams())
+        content.addView(taskRow, cardParams())
         val mark = when {
-            done -> icon(R.drawable.club_check, approved, 5)
-            else -> taskIcon(task.text("icon"), R.drawable.club_checklist)
+            done -> icon(R.drawable.club_check, inkApprovedText, 5)
+            else -> taskIcon(task.text("icon"), R.drawable.club_checklist, gold)
         }
-        mark.background = shape(if (done) surface else paper, radius = 8)
-        row.addView(mark, LinearLayout.LayoutParams(dp(37), dp(37)).apply { marginEnd = dp(10) })
+        mark.background = shape(ink, radius = 6)
+        val markSize = dp(if (stackActions) 42 else 35)
+        taskRow.addView(mark, LinearLayout.LayoutParams(markSize, markSize).apply { marginEnd = dp(9) })
         val detail = column()
-        row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
-        detail.addView(label(name, 17, bold = true))
+        taskRow.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+        detail.addView(label(name, 17, paper, bold = true))
         val times = listOfNotNull(task.text("startTime"), task.text("endTime")).filter(String::isNotBlank)
-        if (times.isNotEmpty()) detail.addView(label(times.joinToString(" – "), 13, muted))
-        task.text("description")?.takeIf(String::isNotBlank)?.let { detail.addView(label(it, 14, muted)) }
+        val stars = starChip(task.optInt("starValue"), onInk = true)
+        if (times.isNotEmpty()) {
+            val metadata = if (stackActions) column() else row().apply { gravity = Gravity.CENTER_VERTICAL }
+            metadata.addView(label(times.joinToString(" – "), 13, darkMuted))
+            metadata.addView(stars, LinearLayout.LayoutParams(-2, -2).apply {
+                if (stackActions) topMargin = dp(2) else marginStart = dp(7)
+            })
+            detail.addView(metadata)
+        } else {
+            detail.addView(stars, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+        }
+        task.text("description")?.takeIf(String::isNotBlank)?.let { detail.addView(label(it, 13, darkMuted)) }
         when {
-            done -> detail.addView(label("Aprovada", 13, approved, bold = true))
+            done -> detail.addView(label("Aprovada", 13, inkApprovedText, bold = true))
             pending -> detail.addView(label(
-                if (task.optBoolean("queued")) "Aguardando sincronização" else "Aguardando revisão", 13, goldDark, bold = true
+                if (task.optBoolean("queued")) "Aguardando sincronização" else "Aguardando revisão", 13, gold, bold = true
             ))
             rejected -> {
-                detail.addView(label("Precisa refazer", 13, warning, bold = true))
+                detail.addView(label("Precisa refazer", 13, inkWarning, bold = true))
                 task.optJSONObject("completion")?.text("rejectionReason")?.takeIf(String::isNotBlank)?.let {
-                    detail.addView(label(it, 14, muted))
+                    detail.addView(label(it, 14, darkMuted))
                 }
             }
         }
 
-        val controls = if (stackActions || rejected) column().also(detail::addView) else column().apply {
-            gravity = Gravity.END
-            row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(5) })
-        }
-        controls.addView(starChip(task.optInt("starValue")), LinearLayout.LayoutParams(-2, -2))
         if (complete || (pending && canChange)) {
             val actionText = when {
                 rejected -> "Concluir de novo"
                 pending -> "Desfazer"
                 else -> "Concluir"
             }
-            controls.addView(taskButton(actionText, name) { onTask(task, pending) }.apply {
-                setTextColor(if (pending) muted else ink)
-                setPadding(dp(6), dp(4), dp(6), dp(4))
-                if (!pending) {
-                    compoundDrawablePadding = dp(2)
-                    setCompoundDrawables(iconDrawable(R.drawable.club_check, goldDark, 15), null, null, null)
-                }
-            }, LinearLayout.LayoutParams(-2, -2))
+            val action = taskButton(actionText, name) { onTask(task, pending) }.apply {
+                setTextColor(if (pending) paper else goldPale)
+                textSize = 14f
+                val fill = if (pending) Color.TRANSPARENT else inkPending
+                val line = if (pending) inkRule else goldDark
+                background = InsetDrawable(ripple(fill, radius = 12, light = false, line = line), 0, dp(6), 0, dp(6))
+                setPadding(dp(10), dp(3), dp(10), dp(3))
+            }
+            val below = stackActions || rejected
+            val controls = if (below) detail else taskRow
+            controls.addView(action, LinearLayout.LayoutParams(-2, -2).apply {
+                if (!below) marginStart = dp(6)
+            })
         }
     }
 
     fun newsLoading(title: String) {
         val content = inset(24)
-        content.addView(display(title, 36))
-        content.addView(note("Carregando manchete…"))
+        content.addView(display(title, 36, paper))
+        content.addView(note("Carregando manchete…", darkMuted))
     }
 
     fun newsLink(open: () -> Unit) {
-        inset(24, top = 12).addView(button(string(R.string.club_read_news), true, open).apply {
+        val footer = column().apply {
+            background = ProgrammeTicket(paper, paper, density(), serratedBottom = true)
+            setPadding(dp(20), 0, dp(20), dp(19))
+        }
+        page.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { marginStart = dp(14); marginEnd = dp(14) })
+        footer.addView(button(string(R.string.club_read_news), true, open).apply {
             setCompoundDrawables(null, null, iconDrawable(R.drawable.club_external, ink, 20), null)
             compoundDrawablePadding = dp(8)
         }, LinearLayout.LayoutParams(-1, -2))
@@ -462,7 +499,11 @@ internal class RoutineViews(private val context: MainActivity) {
                 if (route == "manage") contentDescription = string(R.string.club_manage_description)
                 textSize = 14f
                 setTextColor(if (selected) paper else ink)
-                background = ripple(if (selected) ink else surface, radius = 9, light = !selected)
+                background = ripple(if (selected) ink else surface, radius = 6, light = !selected)
+                if (selected) {
+                    foreground = shape(gold, radius = 1).apply { setSize(dp(22), dp(2)) }
+                    foregroundGravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                }
                 setPadding(dp(3), dp(5), dp(3), dp(5))
             }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(2); marginEnd = dp(2) })
         }
@@ -600,63 +641,97 @@ internal class RoutineViews(private val context: MainActivity) {
     }
 
     fun rewards(title: String, data: JSONObject?, redeem: (JSONObject) -> Unit) {
-        val content = screenContent(title)
+        val content = inset(16, top = 16)
+        content.addView(display(title, 47, paper).apply {
+            id = R.id.screen_title
+            setPadding(0, 0, 0, dp(11))
+        })
         val balance = data?.optInt("starBalance") ?: 0
         if (data != null) {
             val receipt = row().apply {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(10), dp(14), dp(10))
-                background = shape(goldPale, radius = 10)
+                setPadding(dp(13), dp(7), dp(13), dp(7))
+                background = ProgrammeTicket(paper, ticketRule, density(), rail = goldDark)
             }
             content.addView(receipt)
-            receipt.addView(icon(R.drawable.club_star, goldDark), LinearLayout.LayoutParams(dp(26), dp(26)))
-            receipt.addView(display(balance.toString(), 35).apply {
-                isAccessibilityHeading = false
-                contentDescription = balanceDescription(balance)
-            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8); marginEnd = dp(12) })
-            receipt.addView(label(string(R.string.club_star_balance), 15, goldDark, bold = true).apply {
+            receipt.addView(balanceValue(balance, 38), LinearLayout.LayoutParams(-2, -2).apply {
+                marginStart = dp(5)
+                marginEnd = dp(11)
+            })
+            receipt.addView(eyebrow(string(R.string.club_star_balance), goldDark).apply {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(0, -2, 1f))
         }
         val rewards = data?.rows("rewards").orEmpty().filter { it.optBoolean("isActive", true) }
-        if (data == null) content.addView(note("Carregando recompensas…"))
-        if (data != null && rewards.isEmpty()) content.addView(note("Nenhuma recompensa disponível."))
-        if (rewards.isNotEmpty()) content.addView(sectionHeading(string(R.string.club_rewards_section)).apply {
-            setPadding(0, dp(18), 0, 0)
+        if (data == null) content.addView(note("Carregando recompensas…", darkMuted))
+        if (data != null && rewards.isEmpty()) content.addView(note("Nenhuma recompensa disponível.", darkMuted))
+        if (rewards.isNotEmpty()) content.addView(sectionHeading(string(R.string.club_rewards_section), paper).apply {
+            setPadding(0, dp(16), 0, 0)
         })
-        rewards.forEach { reward ->
-            val entry = panel(content)
-            val name = reward.getString("name")
-            val cost = reward.optInt("starCost")
-            itemTitle(entry, name, reward.text("description"), reward.text("icon"), R.drawable.club_prize)
-            val available = reward.optString("availability") != "limited" || reward.optInt("quantity") > 0
-            val costAndAction = row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(5), 0, 0)
-            }
-            entry.addView(costAndAction)
-            costAndAction.addView(starChip(cost))
-            if (available && cost <= balance) {
-                costAndAction.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                costAndAction.addView(taskButton("Pedir", name, true) { redeem(reward) })
-            } else {
-                costAndAction.addView(label(if (available) "Saldo insuficiente" else "Esgotada", 14, muted),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-            }
-        }
+        rewards.forEach { reward -> rewardTicket(content, reward, balance, redeem) }
         val previous = data?.rows("redemptions").orEmpty()
         if (previous.isNotEmpty()) {
-            content.addView(sectionHeading("Meus pedidos").apply { setPadding(0, dp(18), 0, 0) })
+            content.addView(sectionHeading("Meus pedidos", paper).apply { setPadding(0, dp(16), 0, 0) })
             previous.forEach { entry ->
-                val item = panel(content)
                 val status = when (entry.optString("status")) {
-                    "fulfilled", "approved" -> "Entregue"
-                    "rejected", "cancelled" -> "Recusado"
-                    else -> "Aguardando responsável"
+                    "fulfilled", "approved" -> "Entregue" to inkApprovedText
+                    "rejected", "cancelled" -> "Recusado" to inkWarning
+                    else -> "Aguardando responsável" to gold
                 }
-                itemTitle(item, entry.optString("rewardName"), status, null, R.drawable.club_prize)
+                val item = catalogueTicket(content, status.second)
+                itemTitle(item, entry.optString("rewardName"), null, null, R.drawable.club_prize, onInk = true)
+                item.addView(label(status.first, 14, status.second).apply { setPadding(0, dp(5), 0, 0) })
             }
         }
+    }
+
+    private fun rewardTicket(parent: LinearLayout, reward: JSONObject, balance: Int, redeem: (JSONObject) -> Unit) {
+        val below = stackActions
+        val name = reward.getString("name")
+        val cost = reward.optInt("starCost")
+        val available = reward.optString("availability") != "limited" || reward.optInt("quantity") > 0
+        val ticket = ProgrammeTicket(darkPanel, inkRule, density(), rail = goldDark, stubColor = goldPale, stubBelow = below)
+        val card = (if (below) column() else row().apply { gravity = Gravity.CENTER_VERTICAL }).apply {
+            background = ticket
+        }
+        parent.addView(card, cardParams())
+
+        val detail = column().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(10), dp(10))
+        }
+        card.addView(detail, if (below) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -2, 1f))
+        itemTitle(detail, name, reward.text("description"), reward.text("icon"), R.drawable.club_prize, onInk = true)
+
+        val stub = (if (below) row() else column()).apply {
+            gravity = if (below) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                ticket.setStubSize(if (below) view.height else view.width)
+            }
+        }
+        card.addView(stub, LinearLayout.LayoutParams(if (below) -1 else dp(100), -2))
+        stub.addView(display(string(R.string.club_item_stars, cost), 28, goldDark).apply {
+            isAccessibilityHeading = false
+        }, LinearLayout.LayoutParams(-2, -2).apply { if (below) marginEnd = dp(9) })
+
+        if (available && cost <= balance) {
+            stub.addView(taskButton("Pedir", name) { redeem(reward) }.apply {
+                background = InsetDrawable(ripple(Color.TRANSPARENT, radius = 12, line = goldDark), 0, dp(6), 0, dp(6))
+                setPadding(dp(9), dp(3), dp(9), dp(3))
+            })
+        } else {
+            stub.addView(label(if (available) "Saldo insuficiente" else "Esgotada", 13, goldDark, bold = true).apply {
+                gravity = if (below) Gravity.START else Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            }, if (below) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
+        }
+    }
+
+    private fun catalogueTicket(parent: LinearLayout, rail: Int = goldDark) = column().apply {
+        background = ProgrammeTicket(darkPanel, inkRule, density(), rail = rail)
+        setPadding(dp(14), dp(9), dp(10), dp(9))
+        parent.addView(this, cardParams())
     }
 
     fun confirm(title: String, body: String, action: String, onAccept: () -> Unit): AlertDialog =
@@ -896,7 +971,7 @@ internal class RoutineViews(private val context: MainActivity) {
         setImageDrawable(iconDrawable(resource, paper, 24))
         scaleType = ImageView.ScaleType.CENTER
         contentDescription = string(description)
-        background = ripple(ink, radius = 24, light = false)
+        background = ripple(Color.TRANSPARENT, radius = 24, light = false)
         setOnClickListener { action() }
     }
 
@@ -914,8 +989,8 @@ internal class RoutineViews(private val context: MainActivity) {
             setBounds(0, 0, dp(size), dp(size))
         }
 
-    private fun taskIcon(emoji: String?, fallback: Int): View {
-        if (emoji.isNullOrBlank()) return icon(fallback, muted, 7)
+    private fun taskIcon(emoji: String?, fallback: Int, tint: Int = muted): View {
+        if (emoji.isNullOrBlank()) return icon(fallback, tint, 7)
         return label(emoji, 19).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -923,16 +998,17 @@ internal class RoutineViews(private val context: MainActivity) {
         }
     }
 
-    private fun starChip(stars: Int) = label(string(R.string.club_item_stars, stars), 14, goldDark, bold = true).apply {
-        background = shape(goldPale, radius = 5)
+    private fun starChip(stars: Int, onInk: Boolean = false) =
+        label(string(R.string.club_item_stars, stars), 13, if (onInk) gold else goldDark, bold = true).apply {
+        background = if (onInk) shape(ink, inkRule, 4) else shape(goldPale, radius = 4)
         setPadding(dp(7), dp(2), dp(7), dp(2))
     }
 
-    private fun progressTrack(completed: Int, total: Int) = row().apply {
+    private fun progressTrack(completed: Int, total: Int, accent: Int = gold, track: Int = border) = row().apply {
         val fill = completed.coerceIn(0, total)
-        background = shape(if (fill == total) gold else border, radius = 3)
+        background = shape(if (fill == total) accent else track, radius = 3)
         if (fill in 1 until total) {
-            addView(View(context).apply { background = shape(gold, radius = 3) },
+            addView(View(context).apply { background = shape(accent, radius = 3) },
                 LinearLayout.LayoutParams(0, -1, fill.toFloat()))
             addView(View(context), LinearLayout.LayoutParams(0, -1, (total - fill).toFloat()))
         }
@@ -960,13 +1036,17 @@ internal class RoutineViews(private val context: MainActivity) {
         }
     }
 
-    private fun itemTitle(parent: LinearLayout, title: String, description: String?, emoji: String?, fallback: Int) {
+    private fun itemTitle(
+        parent: LinearLayout, title: String, description: String?, emoji: String?, fallback: Int, onInk: Boolean = false
+    ) {
         val header = row().apply { gravity = Gravity.CENTER_VERTICAL }
-        val mark = taskIcon(emoji, fallback).apply { background = shape(paper, radius = 8) }
-        header.addView(mark, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(12) })
+        val mark = taskIcon(emoji, fallback, if (onInk) gold else muted).apply {
+            background = shape(if (onInk) ink else paper, radius = 6)
+        }
+        header.addView(mark, LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(11) })
         header.addView(column().apply {
-            addView(heading(title, 18))
-            if (!description.isNullOrBlank()) addView(label(description, 14, muted))
+            addView(heading(title, 18).apply { if (onInk) setTextColor(paper) })
+            if (!description.isNullOrBlank()) addView(label(description, 14, if (onInk) darkMuted else muted))
         }, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(header)
     }
@@ -984,8 +1064,13 @@ internal class RoutineViews(private val context: MainActivity) {
     }
 
     private fun panel(parent: LinearLayout, fill: Int = surface) = column().apply {
-        background = shape(fill, border, 11)
-        setPadding(dp(12), dp(11), dp(12), dp(11))
+        val rail = when (fill) {
+            approvedPale -> approved
+            goldPale -> goldDark
+            else -> ticketRule
+        }
+        background = ProgrammeTicket(fill, border, density(), rail = rail)
+        setPadding(dp(14), dp(11), dp(12), dp(11))
         parent.addView(this, cardParams())
     }
 
@@ -1012,7 +1097,7 @@ internal class RoutineViews(private val context: MainActivity) {
         typeface = Typeface.create(Typeface.create("sans-serif-condensed", Typeface.NORMAL), 900, false)
     }
 
-    private fun sectionHeading(title: String) = display(title, 25).apply {
+    private fun sectionHeading(title: String, color: Int = ink) = display(title, 27, color).apply {
         setPadding(0, 0, 0, dp(4))
     }
 
@@ -1052,7 +1137,8 @@ internal class RoutineViews(private val context: MainActivity) {
 
     private fun row() = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private fun dp(value: Int) = (value * context.resources.displayMetrics.density).roundToInt()
+    private fun density() = context.resources.displayMetrics.density
+    private fun dp(value: Int) = (value * density()).roundToInt()
     private fun balanceDescription(balance: Int) =
         context.resources.getQuantityString(R.plurals.club_star_balance_accessibility, balance, balance)
 
