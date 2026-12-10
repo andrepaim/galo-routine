@@ -2,10 +2,17 @@ package br.com.andrepaim.galoroutine
 
 import android.app.AlertDialog
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
 import android.text.InputType
@@ -278,21 +285,10 @@ internal class RoutineViews(private val context: MainActivity) {
 
     private fun score(data: JSONObject?, pending: Int) {
         val hero = FrameLayout(context).apply {
-            setBackgroundColor(ink)
+            background = scoreBackdrop()
             minimumHeight = dp(174)
         }
         page.addView(hero)
-        hero.addView(ImageView(context).apply {
-            setImageResource(R.drawable.matchday_terrace)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(-1, -1))
-        hero.addView(View(context).apply {
-            // Keep copy legible across the frame as the photograph crops on narrow screens.
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(ink, 0xEE101110.toInt(), 0x4D101110))
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(-1, -1))
         val content = column().apply { setPadding(dp(20), dp(18), dp(20), dp(17)) }
         hero.addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
         val date = longDate(data?.text("date"))
@@ -323,6 +319,46 @@ internal class RoutineViews(private val context: MainActivity) {
             if (pending > 0) content.addView(label(string(R.string.club_pending_stars, pending), 14, paper))
         }
         page.addView(View(context).apply { setBackgroundColor(gold) }, LinearLayout.LayoutParams(-1, dp(3)))
+    }
+
+    private fun scoreBackdrop(): Drawable {
+        val bitmap = (context.getDrawable(R.drawable.matchday_terrace) as BitmapDrawable).bitmap
+        val terrace = object : Drawable() {
+            private val crop = Rect()
+            private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+            override fun onBoundsChange(bounds: Rect) {
+                if (bounds.isEmpty) return
+                val scale = maxOf(bounds.width().toFloat() / bitmap.width, bounds.height().toFloat() / bitmap.height)
+                val width = (bounds.width() / scale).roundToInt().coerceIn(1, bitmap.width)
+                val height = (bounds.height() / scale).roundToInt().coerceIn(1, bitmap.height)
+                // Favor the end of the frame where the flag sits.
+                val left = ((bitmap.width - width) * 0.72f).roundToInt()
+                val top = (bitmap.height - height) / 2
+                crop.set(left, top, left + width, top + height)
+            }
+
+            override fun draw(canvas: Canvas) {
+                if (!bounds.isEmpty) canvas.drawBitmap(bitmap, crop, bounds, paint)
+            }
+
+            override fun setAlpha(alpha: Int) {
+                paint.alpha = alpha
+                invalidateSelf()
+            }
+
+            override fun setColorFilter(colorFilter: ColorFilter?) {
+                paint.colorFilter = colorFilter
+                invalidateSelf()
+            }
+
+            @Deprecated("Deprecated in Android")
+            override fun getOpacity() = PixelFormat.TRANSLUCENT
+        }
+        val scrim = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(ink, 0xE0101110.toInt(), 0x66101110))
+        // Background layers fill the measured hero and never contribute to its height.
+        return LayerDrawable(arrayOf(terrace, scrim))
     }
 
     private fun taskRow(
