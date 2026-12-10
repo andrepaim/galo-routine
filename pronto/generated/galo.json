@@ -1,13 +1,13 @@
 {
     "initial": "today",
-    "celebrationDelayMs": 1800,
+    "celebrationDelayMs": 2800,
     "screens": {
         "today": {
             "title": "Hoje",
             "route": "/"
         },
         "celebration": {
-            "title": "Arrasou!",
+            "title": "Golaço!",
             "route": "/comemoracao"
         },
         "news": {

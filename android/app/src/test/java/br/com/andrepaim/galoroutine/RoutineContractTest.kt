@@ -20,7 +20,7 @@ class RoutineContractTest {
         assertEquals("news", program.next("celebration", "advance"))
         assertEquals("news", program.next("celebration", "back"))
         assertEquals("today", program.next("news", "dismiss"))
-        assertEquals(1_800L, program.celebrationDelayMs)
+        assertEquals(2_800L, program.celebrationDelayMs)
         assertNull(program.next("today", "unlock"))
     }
 
