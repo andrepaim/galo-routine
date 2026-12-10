@@ -298,8 +298,8 @@ internal class RoutineViews(private val context: MainActivity) {
 
     private fun cover(data: JSONObject?) {
         val hero = row().apply {
-            val bitmap = (context.getDrawable(R.drawable.matchday_player) as BitmapDrawable).bitmap
-            background = MatchPhotoCover(bitmap, dp(168))
+            val bitmap = (context.getDrawable(R.drawable.matchday_stripes) as BitmapDrawable).bitmap
+            background = MatchdayCover(bitmap, dp(168))
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = dp(168)
             setPadding(dp(20), dp(13), dp(12), dp(18))
