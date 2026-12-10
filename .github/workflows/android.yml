@@ -2,7 +2,7 @@ name: Android
 
 on:
   push:
-    branches: [master, android/family-alpha]
+    branches: [master]
   pull_request:
     branches: [master]
 
@@ -25,8 +25,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
-      - name: Verify product contract
-        run: python3 pronto/test_program.py
+      - uses: cue-lang/setup-cue@v1
+        with:
+          version: v0.18.0
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.9.7
+      - name: Regenerate and verify the packaged Pronto program
+        run: |
+          python3 pronto/generate.py --check
+          python3 pronto/test_program.py
       - name: Prepare pinned Omnishell runtime
         run: android/prepare-omnishell
       - name: Build APK and run unit tests
