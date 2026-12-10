@@ -2,6 +2,7 @@ package br.com.andrepaim.galoroutine
 
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.view.WindowInsets
@@ -82,6 +83,11 @@ class MainActivity : AppCompatActivity() {
             insets
         }
         setContentView(views.root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (!initialized || (screen == "pair" && device == null) || !navigate("back")) finish()
+            }
+        })
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.decorView.windowInsetsController?.setSystemBarsAppearance(
             0, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
@@ -129,17 +135,6 @@ class MainActivity : AppCompatActivity() {
         cards.destroy()
         events.close()
         super.onDestroy()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onBackPressed() {
-        if (initialized && screen == "pair" && device == null) {
-            super.onBackPressed()
-        } else if (navigate("back")) {
-            if (screen == "today") clearParentData()
-        } else {
-            super.onBackPressed()
-        }
     }
 
     private fun navigate(event: String, reload: Boolean = true): Boolean {
@@ -326,7 +321,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun enrollmentOrigin(value: String): String? = apiOrigin(value) ?: run {
+    private fun enrollmentOrigin(value: String): String? = apiOrigin(value, allowEmulatorHost = BuildConfig.DEBUG) ?: run {
         views.message("Use o endereço HTTPS completo da família.", false)
         null
     }
@@ -363,12 +358,14 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun taskAction(task: JSONObject, undo: Boolean) {
+        val session = device ?: return
         val taskId = task.getString("id")
         val snapshot = today
         perform({
             val update = repository.queueCompletion(taskId, undo) ?: return@perform null
             update to if (undo) null else repository.headline(snapshot)
         }) { result ->
+            if (device !== session) return@perform
             if (result == null) {
                 banner = "A tarefa mudou. Atualize para ver seu status."
                 render()
@@ -383,13 +380,10 @@ class MainActivity : AppCompatActivity() {
                 headline = result.second
                 celebratingTask = task
                 if (!navigate("complete")) render()
-                activities.launch {
-                    val session = device ?: return@launch
-                    runIo({ repository.refreshToday(session) }) { updated ->
-                        if (session === device) {
-                            applyToday(updated)
-                            if (screen == "today") render()
-                        }
+                runIo({ repository.refreshToday(session) }) { updated ->
+                    if (session === device) {
+                        applyToday(updated)
+                        if (screen == "today") render()
                     }
                 }
             }
@@ -532,6 +526,7 @@ class MainActivity : AppCompatActivity() {
             "INVALID_PAIR_CODE" -> "Código inválido ou vencido. Peça um código novo à família."
             "PARENT_LOCKED" -> "Seu acesso expirou. Digite o PIN para continuar."
             "PARENT_PIN_SETUP_REQUIRED" -> "Configure o PIN dos responsáveis no site da família."
+            "PERIOD_CLOSED" -> "O período encerrado ainda abrange hoje."
             else -> if (error is ApiError) error.message else {
                 "Não foi possível conectar. Tente de novo."
             }
@@ -539,7 +534,8 @@ class MainActivity : AppCompatActivity() {
         views.message(banner, offline && screen == "today")
     }
 
-    private fun pairAgain() {
+    private fun pairAgain(revoke: Boolean = false) {
+        val oldSession = device
         device = null
         liveConnection?.cancel()
         offlineRetry?.cancel()
@@ -550,7 +546,7 @@ class MainActivity : AppCompatActivity() {
         rewards = null
         headline = null
         clearParentData()
-        runIo({ repository.clear() }) {
+        runIo({ repository.clear(oldSession, revoke) }) {
             navigate("go_to_today", reload = false)
             navigate("pair")
         }
@@ -678,7 +674,7 @@ class MainActivity : AppCompatActivity() {
                 onParent = { navigate("parent") }, onRewards = { navigate("rewards") },
                 onNews = { headline = null; navigate("news") },
                 onRefresh = { refresh() }, onForget = {
-                    activeDialog = views.confirm("Desvincular este aparelho?", "Será preciso um novo código.", "Desvincular", ::pairAgain)
+                    activeDialog = views.confirm("Desvincular este aparelho?", "Será preciso um novo código.", "Desvincular") { pairAgain(revoke = true) }
                 }
             )
             "celebration" -> showCelebration()
@@ -688,7 +684,10 @@ class MainActivity : AppCompatActivity() {
                 managedTasks, managedRewards, suggestions, ::manageItem, ::removeItem, ::addSuggestedReward,
                 { refresh() }, { navigate(it) }
             )
-            "periods" -> views.periods(periods, familySettings, ::finishPeriod, ::editPeriodSettings, { refresh() }, { navigate(it) })
+            "periods" -> views.periods(
+                periods, familySettings, ::finishPeriod, ::editPeriodSettings,
+                { mutate("/periods/start", "POST", JSONObject()) }, { refresh() }, { navigate(it) }
+            )
             "rewards" -> views.rewards(rewards, ::redeem, { refresh() }) { navigate("back") }
         }
         views.finish()

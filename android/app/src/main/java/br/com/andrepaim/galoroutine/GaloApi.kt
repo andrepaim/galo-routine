@@ -74,11 +74,11 @@ internal class GaloApi(private val origin: String) {
 
 internal fun segment(id: String): String = Uri.encode(id)
 
-internal fun apiOrigin(value: String): String? {
+internal fun apiOrigin(value: String, allowEmulatorHost: Boolean = false): String? {
     val uri = runCatching { URI(value.trim().trimEnd('/')) }.getOrNull() ?: return null
     val host = uri.host?.lowercase(Locale.ROOT) ?: return null
     val scheme = uri.scheme?.lowercase(Locale.ROOT)
-    val loopback = host in setOf("localhost", "127.0.0.1", "10.0.2.2")
+    val loopback = host == "localhost" || host == "127.0.0.1" || (allowEmulatorHost && host == "10.0.2.2")
     if (scheme != "https" && !(scheme == "http" && loopback)) return null
     if (uri.userInfo != null || uri.query != null || uri.fragment != null || uri.path.isNotEmpty()) return null
     if (uri.port != -1 && uri.port !in 1..65535) return null

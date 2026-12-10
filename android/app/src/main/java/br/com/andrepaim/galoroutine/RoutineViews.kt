@@ -117,6 +117,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         val code = input("Código de pareamento", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS).apply {
             filters = arrayOf(InputFilter.LengthFilter(24))
             id = R.id.pair_code
+            isSaveEnabled = false
         }
         addInputWithLabel("Endereço do servidor", server)
         page.addView(button("Obter código no site da família") { openSetup(server.text.toString()) })
@@ -146,6 +147,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         val pin = input("PIN da família", "", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD)
             .apply {
                 id = R.id.parent_pin
+                isSaveEnabled = false
                 filters = arrayOf(InputFilter.LengthFilter(6))
             }
         page.addView(pin)
@@ -196,6 +198,9 @@ internal class RoutineViews(private val context: MainActivity, private val progr
                     "approved" -> item.addView(label("Aprovada", 15, gold, bold = true))
                     "rejected" -> {
                         item.addView(label("Precisa refazer", 15, warning, bold = true))
+                        task.optJSONObject("completion")?.text("rejectionReason")?.takeIf(String::isNotBlank)?.let {
+                            item.addView(label(it, 15, muted))
+                        }
                         if (current) item.addView(taskButton("Concluir de novo", name, true) { onTask(task, false) })
                     }
                 }
@@ -301,18 +306,31 @@ internal class RoutineViews(private val context: MainActivity, private val progr
 
     fun periods(
         items: List<JSONObject>?, settings: JSONObject?, close: (JSONObject) -> Unit, edit: () -> Unit,
-        refresh: () -> Unit, navigate: (String) -> Unit
+        start: () -> Unit, refresh: () -> Unit, navigate: (String) -> Unit
     ) {
         if (settings != null) page.addView(button("Configurar períodos", true, edit))
         if (items == null) page.addView(label("Carregando períodos…", 16, muted))
         if (items?.isEmpty() == true) page.addView(label("Nenhum período registrado.", 16, muted))
+        if (settings?.optBoolean("autoRollPeriods", true) == false && items?.none {
+                it.optString("status") == "active"
+            } == true) page.addView(button("Iniciar período", action = start))
         items?.forEach { period ->
             val panel = panel(page)
             val active = period.optString("status") == "active"
             panel.addView(heading(if (active) "Em andamento" else "Encerrado", 20))
-            panel.addView(label("${date(period.text("startDate"))} – ${date(period.text("endDate"))}", 15, muted))
+            val dateStart = date(period.text("startDay") ?: period.text("startDate"))
+            val dateEnd = date(period.text("endDay") ?: period.text("endDate"))
+            panel.addView(label("$dateStart – $dateEnd", 15, muted))
             panel.addView(label("${period.optInt("starsEarned")} ★ aprovadas · Meta ${period.optInt("starBudget")} ★", 15, gold))
+            if (period.optInt("starsPending") > 0) {
+                panel.addView(label("${period.optInt("starsPending")} ★ aguardando revisão", 14, muted))
+            }
             if (active) panel.addView(button("Encerrar período", action = { close(period) }))
+            else when (period.text("outcome")) {
+                "reward" -> panel.addView(label("Meta alcançada", 15, gold))
+                "penalty" -> panel.addView(label("Abaixo do limite de estrelas", 15, muted))
+                else -> Unit
+            }
         }
         page.addView(button("Gerenciar rotina", action = { navigate("manage") }))
         page.addView(button("Revisões", action = { navigate("review") }))

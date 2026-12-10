@@ -53,10 +53,25 @@ class RoutineContractTest {
     }
 
     @Test
+    fun queuedUndoTargetsOnlyTheOccurrenceThatWasAcknowledged() {
+        val issue = CompletionCommand("complete", "task", "2026-12-10", undo = false)
+        val other = CompletionCommand("other", "different", issue.date, undo = true)
+        val undo = CompletionCommand("undo", issue.taskId, issue.date, undo = true)
+        val following = CompletionCommand("again", issue.taskId, issue.date, undo = false)
+
+        val updated = assignCompletionToUndo(listOf(other, undo, following), issue, "server-id")
+        assertEquals(listOf(null, "server-id", null), updated.map { it.completionId })
+        assertEquals("server-id", CompletionCommand(updated[1].json()).completionId)
+        assertEquals(listOf(following, undo), assignCompletionToUndo(listOf(following, undo), issue, "server-id"))
+    }
+
+    @Test
     fun deploymentOriginAllowsTlsAndLocalCleartext() {
         assertEquals("https://family.example:8443", apiOrigin(" https://family.example:8443/ "))
         assertEquals("http://127.0.0.1:3203", apiOrigin("http://127.0.0.1:3203"))
         assertNull(apiOrigin("http://family.example"))
+        assertNull(apiOrigin("http://10.0.2.2:3203"))
+        assertEquals("http://10.0.2.2:3203", apiOrigin("http://10.0.2.2:3203", allowEmulatorHost = true))
         assertNull(apiOrigin("https://someone@family.example"))
         assertNull(apiOrigin("https://family.example/path"))
         assertNull(apiOrigin("https://family.example:99999"))

@@ -17,7 +17,12 @@ internal class RoutineRepository(private val store: DeviceStore) {
             .also(store::pair)
     }
 
-    fun clear() = store.clear()
+    fun clear(session: DeviceSession?, revoke: Boolean) {
+        store.clear()
+        if (revoke && session != null) runCatching {
+            GaloApi(session.origin).objectAt("/devices/session", session.token, method = "DELETE")
+        }
+    }
 
     fun recoverToday(): TodayResult = TodayResult(
         store.today()?.let { overlayCommands(it, store.commands()) }, offline = true
@@ -31,13 +36,17 @@ internal class RoutineRepository(private val store: DeviceStore) {
 
         while (commands.isNotEmpty()) {
             val command = commands.first()
+            var next = commands.drop(1)
             try {
                 val action = if (command.undo) "undo" else "complete"
                 val result = api.objectAt(
                     "/tasks/${segment(command.taskId)}/$action", session.token, method = "POST",
-                    body = jsonObject("commandId" to command.id, "date" to command.date)
+                    body = jsonObject("commandId" to command.id, "date" to command.date).apply {
+                        command.completionId?.let { put("completionId", it) }
+                    }
                 )
                 val completion = result.optJSONObject("completion")
+                completion?.text("id")?.let { next = assignCompletionToUndo(next, command, it) }
                 if (snapshot != null && snapshot.optString("date") == command.date) {
                     snapshot = updateTask(snapshot, command.taskId, completion)
                 }
@@ -51,7 +60,7 @@ internal class RoutineRepository(private val store: DeviceStore) {
             } catch (_: java.io.IOException) {
                 return recoverToday()
             }
-            commands = commands.drop(1)
+            commands = next
             if (snapshot != null) store.saveToday(snapshot, commands)
         }
 
@@ -76,7 +85,10 @@ internal class RoutineRepository(private val store: DeviceStore) {
         val task = projected.rows("tasks").firstOrNull { it.optString("id") == taskId } ?: return null
         val status = task.optString("status")
         if ((undo && status != "pending") || (!undo && status !in setOf("available", "rejected"))) return null
-        val command = CompletionCommand(UUID.randomUUID().toString(), taskId, snapshot.getString("date"), undo)
+        val completionId = task.text("completionId").takeIf { undo && !task.optBoolean("queued") }
+        val command = CompletionCommand(
+            UUID.randomUUID().toString(), taskId, snapshot.getString("date"), undo, completionId
+        )
         val pending = commands + command
         store.saveToday(snapshot, pending)
         return TodayResult(overlayCommands(snapshot, pending), offline = true)
@@ -91,19 +103,21 @@ internal class RoutineRepository(private val store: DeviceStore) {
 
     fun markSeen(item: JSONObject, session: DeviceSession) {
         val id = item.text("id") ?: return
-        if (item.optString("kind") == "match" || id in store.shownItems()) return
-        store.saveShownItem(id)
-        syncSeenItems(session)
+        if (id.isBlank() || id in store.shownItems()) return
+        val shared = item.optString("kind") != "match" && id.length <= 300
+        store.saveShownItem(id, shared)
+        if (shared) syncSeenItems(session)
     }
 
     private fun syncSeenItems(session: DeviceSession) {
-        val ids = store.pendingShownItems()
-        if (ids.isEmpty()) return
+        val batches = store.pendingShownItems().chunked(250)
         try {
-            GaloApi(session.origin).objectAt(
-                "/galo/news-state", session.token, method = "POST", body = jsonObject("shownIds" to JSONArray(ids))
-            )
-            store.acknowledgeShownItems(ids)
+            for (batch in batches) {
+                GaloApi(session.origin).objectAt(
+                    "/galo/news-state", session.token, method = "POST", body = jsonObject("shownIds" to JSONArray(batch))
+                )
+                store.acknowledgeShownItems(batch.toSet())
+            }
         } catch (error: ApiError) {
             if (error.status == 401) throw error
         } catch (_: java.io.IOException) {
@@ -138,4 +152,12 @@ private fun updateTask(snapshot: JSONObject, taskId: String, completion: JSONObj
             .put("completionId", completion?.optString("id") ?: JSONObject.NULL)
     }
     return JSONObject(snapshot.toString()).put("tasks", JSONArray(tasks))
+}
+
+internal fun assignCompletionToUndo(
+    queued: List<CompletionCommand>, complete: CompletionCommand, completionId: String
+): List<CompletionCommand> {
+    val next = queued.indexOfFirst { it.date == complete.date && it.taskId == complete.taskId }
+    if (next == -1 || !queued[next].undo || queued[next].completionId != null) return queued
+    return queued.toMutableList().apply { this[next] = this[next].copy(completionId = completionId) }
 }

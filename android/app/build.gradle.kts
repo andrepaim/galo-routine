@@ -13,11 +13,16 @@ val apiOrigin = providers.gradleProperty("galoApiOrigin")
 
 if (apiOrigin.isNotEmpty()) {
     val uri = URI(apiOrigin)
-    val localDebug = uri.scheme == "http" && uri.host in listOf("localhost", "127.0.0.1", "10.0.2.2")
+    val localOrigin = uri.scheme == "http" && uri.host in listOf("localhost", "127.0.0.1", "10.0.2.2")
     require(
-        (uri.scheme == "https" || localDebug) && uri.host != null &&
+        (uri.scheme == "https" || localOrigin) && uri.host != null &&
             uri.userInfo == null && uri.query == null && uri.fragment == null && uri.path.isEmpty()
     ) { "galoApiOrigin must be an HTTPS origin or a loopback HTTP origin" }
+}
+
+val prontoAssets = rootProject.layout.projectDirectory.dir("../pronto/generated")
+require(listOf("galo.json", "cards.json").all { prontoAssets.file(it).asFile.isFile }) {
+    "Generate the Pronto program and DivKit cards using the instructions in pronto/README.md."
 }
 
 android {
@@ -36,7 +41,7 @@ android {
     buildFeatures { buildConfig = true }
 
     sourceSets.named("main") {
-        assets.srcDir(rootProject.layout.projectDirectory.dir("../pronto/generated"))
+        assets.srcDir(prontoAssets)
     }
 
     compileOptions {

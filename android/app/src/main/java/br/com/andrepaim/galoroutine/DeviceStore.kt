@@ -13,13 +13,16 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-data class DeviceSession(val token: String, val role: String, val familyId: String, val origin: String)
-data class CompletionCommand(val id: String, val taskId: String, val date: String, val undo: Boolean) {
+internal data class DeviceSession(val token: String, val role: String, val familyId: String, val origin: String)
+internal data class CompletionCommand(
+    val id: String, val taskId: String, val date: String, val undo: Boolean, val completionId: String? = null
+) {
     constructor(value: JSONObject) : this(
-        value.getString("id"), value.getString("taskId"), value.getString("date"), value.getBoolean("undo")
+        value.getString("id"), value.getString("taskId"), value.getString("date"), value.getBoolean("undo"),
+        value.text("completionId")
     )
 
-    fun json() = jsonObject("id" to id, "taskId" to taskId, "date" to date, "undo" to undo)
+    fun json() = jsonObject("id" to id, "taskId" to taskId, "date" to date, "undo" to undo, "completionId" to completionId)
 }
 
 internal class DeviceStore(context: Context) {
@@ -70,9 +73,10 @@ internal class DeviceStore(context: Context) {
     fun pendingShownItems(): Set<String> =
         preferences.getStringSet("outbox-shown-news", emptySet()).orEmpty().toSet()
 
-    fun saveShownItem(id: String) {
-        verifyWrite(preferences.edit().putStringSet("shown-news", shownItems() + id)
-            .putStringSet("outbox-shown-news", pendingShownItems() + id).commit())
+    fun saveShownItem(id: String, shared: Boolean) {
+        val edit = preferences.edit().putStringSet("shown-news", shownItems() + id)
+        if (shared) edit.putStringSet("outbox-shown-news", pendingShownItems() + id)
+        verifyWrite(edit.commit())
     }
 
     fun acknowledgeShownItems(ids: Set<String>) {
