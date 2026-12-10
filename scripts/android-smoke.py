@@ -424,7 +424,8 @@ def smoke(child, parent, apk, node):
         print("child: cached headline displayed and unsent task persisted through force-stop", flush=True)
 
         child.connect(fixture.port)
-        child.tap(label="Atualizar", scroll="down")
+        child.tap(resource="screen_options")
+        child.tap(label="Atualizar")
         wait_for_review(fixture, child.timeout)
         child.find(label="Aguardando revisão", scroll="up")
 
@@ -434,7 +435,7 @@ def smoke(child, parent, apk, node):
         parent.tap(resource="unlock_parent", scroll="down")
         parent.tap(description=f"Aprovar: {TASK}", scroll="down")
         parent.find(label="Tudo em dia por aqui.")
-        parent.tap(label="Voltar para hoje", scroll="down")
+        parent.tap(description="Voltar para hoje")
         parent.balance(15)
         child.balance(15)
         child.find(label="Aprovada", scroll="down")
