@@ -54,8 +54,13 @@ test.describe('Reward CRUD', () => {
       await expect(page.getByText(/Custo em Estrelas/i)).toBeVisible();
     });
 
-    test.skip('filling name and submitting navigates back', async ({ page }) => {
-      // Requires backend API: createReward POSTs to /api/rewards which isn't running in E2E
+    test('saving a reward makes it visible in management', async ({ page }) => {
+      await page.goto('/parent/manage');
+      await page.getByText('Novo Prêmio', {exact:false}).click();
+      await page.getByPlaceholder(/30min de videogame/i).fill('Escolher o filme');
+      await page.getByRole('button', {name: 'Criar Prêmio'}).click();
+      await expect(page).toHaveURL('/parent/manage');
+      await expect(page.getByText('Escolher o filme')).toBeVisible();
     });
 
     test('cancel button navigates back', async ({ page }) => {
@@ -71,12 +76,10 @@ test.describe('Reward CRUD', () => {
 
   test.describe('Edit reward — /parent/rewards/:id', () => {
     test.beforeEach(async ({ page }) => {
-      // Navigate with ?dev=parent so initAuth sets up dev data (including reward-1)
-      await page.goto('/parent/rewards/reward-1?dev=parent');
+      await page.goto('/parent/rewards/reward-1');
     });
 
     test('pre-fills reward name from existing data', async ({ page }) => {
-      // Dev mode reward-1 is '30 min de videogame'; check via input value
       await expect(page.locator('input[value="30 min de videogame"]')).toBeVisible();
     });
 

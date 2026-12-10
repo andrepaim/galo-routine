@@ -1,4 +1,4 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
   testDir: './e2e',
@@ -8,7 +8,7 @@ export default defineConfig({
   workers: 1,
   reporter: 'list',
   use: {
-    baseURL: 'http://localhost:5173',
+    baseURL: 'http://127.0.0.1:5188',
     trace: 'on-first-retry',
     // Use playwright-managed Chromium
     launchOptions: {
@@ -26,9 +26,9 @@ export default defineConfig({
   ],
   // Start vite dev server before tests
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:5173',
-    reuseExistingServer: true,
+    command: 'node e2e/serve.mjs',
+    url: 'http://127.0.0.1:5188',
+    reuseExistingServer: false,
     timeout: 30000,
   },
 });

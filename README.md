@@ -6,6 +6,10 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ---
 
+## Android
+
+The Android app includes the child routine, Galo headlines and parent review. Use the [family alpha guide](docs/android/family-alpha.md) for installation, pairing, a disposable test household and server upgrade instructions. The [Pronto product model](pronto/README.md) defines the Android screens and transitions.
+
 ## Screenshots
 
 | Child | Parent | Manage |

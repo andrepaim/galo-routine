@@ -4,8 +4,6 @@ import { goAsParent } from './helpers';
 test.describe('Manage screen', () => {
   test.beforeEach(async ({ page }) => {
     await goAsParent(page);
-    await page.goto('/?dev=parent');
-    await page.waitForURL('/parent');
     await page.getByText(/⚙️.*Gerenciar|Gerenciar/i).first().click();
     await expect(page).toHaveURL('/parent/manage');
   });
@@ -57,7 +55,7 @@ test.describe('Manage screen', () => {
       await expect(page).toHaveURL('/parent/tasks/new');
     });
 
-    test('renders task cards from dev data', async ({ page }) => {
+    test('renders task cards from the test household', async ({ page }) => {
       await expect(page.getByText(/Escovar os dentes/)).toBeVisible();
     });
 
@@ -87,15 +85,13 @@ test.describe('Manage screen', () => {
       await expect(page).toHaveURL('/parent/rewards/new');
     });
 
-    test('renders reward cards from dev data', async ({ page }) => {
+    test('renders reward cards from the test household', async ({ page }) => {
       await expect(page.getByText(/videogame|Filme|Sorvete/i).first()).toBeVisible();
     });
 
     test('shows "Criar Prêmios Padrão" when no rewards or shows rewards', async ({ page }) => {
       // Either rewards are shown OR "Criar Prêmios Padrão" is shown
-      const hasRewards = await page.getByText(/videogame|Sorvete/i).first().isVisible().catch(() => false);
-      const hasDefault = await page.getByText(/Criar Prêmios Padrão/i).isVisible().catch(() => false);
-      expect(hasRewards || hasDefault).toBe(true);
+      await expect(page.getByText('30 min de videogame')).toBeVisible();
     });
   });
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useAuthStore, useRewardStore } from '../../lib/stores';
 import { RewardForm } from '../../components/rewards/RewardForm';
 import type { RewardFormData } from '../../lib/types';
@@ -8,15 +8,13 @@ export default function EditReward() {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const familyId = useAuthStore((s) => s.familyId);
-  const { rewards, editReward, removeReward } = useRewardStore();
+  const { rewards, isLoading, editReward, removeReward } = useRewardStore();
   const [loading, setLoading] = useState(false);
 
   const reward = rewards.find((r) => r.id === id);
 
-  if (!reward) {
-    navigate('/parent/manage', { replace: true });
-    return null;
-  }
+  if (!reward && isLoading) return <p role="status">Carregando prêmio…</p>;
+  if (!reward) return <Navigate to="/parent/manage" replace />;
 
   const handleSubmit = async (data: RewardFormData) => {
     if (!familyId || !id) return;

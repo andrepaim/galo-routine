@@ -34,6 +34,7 @@ const PORT = 3200;
 const HOST = '0.0.0.0';
 
 app.listen(PORT, HOST, () => {
+  require('./src/galo-feed').startFeedUpdates();
   console.log(`[galo-routine] Docker: listening on http://${HOST}:${PORT}`);
   console.log(`[galo-routine] Serving frontend from ${distDir}`);
 });
