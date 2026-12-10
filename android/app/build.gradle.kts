@@ -34,8 +34,8 @@ android {
         minSdk = 30
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 5
-        versionName = "0.5.0-alpha.1"
+        versionCode = 6
+        versionName = "0.5.1-alpha.1"
         buildConfigField("String", "API_ORIGIN", "\"$apiOrigin\"")
     }
 
