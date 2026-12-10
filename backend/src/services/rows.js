@@ -1,5 +1,7 @@
 'use strict';
 
+const { thresholdPercent } = require('./periods');
+
 function rowToTask(row) {
   return {
     id: row.id,
@@ -61,6 +63,7 @@ function rowToPeriod(row) {
     endDay: row.end_day,
     status: row.status,
     starBudget: row.star_budget,
+    rewardTarget: Math.ceil(row.star_budget * thresholdPercent(thresholds.rewardPercent, 80, unit) / 100),
     starsEarned: row.stars_earned,
     starsPending: row.stars_pending,
     thresholds,

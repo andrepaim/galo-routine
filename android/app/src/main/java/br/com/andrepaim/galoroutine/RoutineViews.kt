@@ -696,7 +696,10 @@ internal class RoutineViews(private val context: MainActivity) {
             card.addView(label("$dateStart – $dateEnd", 15, muted))
             val earned = period.optInt("starsEarned")
             val budget = period.optInt("starBudget")
-            card.addView(label("$earned ★ aprovadas · Meta $budget ★", 15, goldDark, bold = true))
+            card.addView(label("$earned de $budget ★ possíveis no período", 15, goldDark, bold = true))
+            if (budget > 0 && period.has("rewardTarget")) {
+                card.addView(label("Meta para recompensa: ${period.optInt("rewardTarget")} ★", 15, muted))
+            }
             if (active && budget > 0) card.addView(progressTrack(earned, budget), LinearLayout.LayoutParams(-1, dp(5)).apply {
                 topMargin = dp(8)
                 bottomMargin = dp(8)
@@ -706,10 +709,21 @@ internal class RoutineViews(private val context: MainActivity) {
             }
             if (active) {
                 actionGroup(card, button("Encerrar período", action = { close(period) }))
-            } else when (period.text("outcome")) {
-                "reward" -> card.addView(label("Meta alcançada", 15, approved, bold = true))
-                "penalty" -> card.addView(label("Abaixo do limite de estrelas", 15, muted))
-                else -> Unit
+            } else {
+                val outcome = period.text("outcome")
+                val title = when (outcome) {
+                    "reward" -> "Meta alcançada"
+                    "penalty" -> "Abaixo do limite de estrelas"
+                    else -> "Período encerrado"
+                }
+                card.addView(label(title, 15, if (outcome == "reward") approved else muted, bold = true))
+                val thresholds = period.optJSONObject("thresholds")
+                val message = when (outcome) {
+                    "reward" -> thresholds?.text("rewardDescription")
+                    "penalty" -> thresholds?.text("penaltyDescription")
+                    else -> null
+                }
+                if (!message.isNullOrBlank()) card.addView(label(message, 15, ink))
             }
         }
     }
