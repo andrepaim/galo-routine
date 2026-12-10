@@ -18,6 +18,30 @@ router.get('/', (req, res) => {
   res.json(rows.map(rowToReward));
 });
 
+const starterRewards = [
+  ['30min de videogame', 5, '🎮', 0],
+  ['Escolher o filme', 8, '🎬', 0],
+  ['Sorvete', 10, '🍦', 0],
+  ['Passeio especial', 20, '🚗', 1],
+];
+
+const seedEmptyCatalogue = db.transaction((familyId) => {
+  const active = db.prepare('SELECT 1 FROM rewards WHERE family_id = ? AND is_active = 1 LIMIT 1').get(familyId);
+  if (active) return 0;
+  const add = db.prepare(`
+    INSERT INTO rewards (id, family_id, name, star_cost, icon, is_active, availability, requires_approval)
+    VALUES (?, ?, ?, ?, ?, 1, 'unlimited', ?)
+  `);
+  for (const [name, cost, icon, approval] of starterRewards) add.run(nanoid(), familyId, name, cost, icon, approval);
+  return starterRewards.length;
+});
+
+router.post('/defaults', (req, res) => {
+  const created = seedEmptyCatalogue.immediate(req.user.familyId);
+  if (created) broadcast('rewards', req.user.familyId);
+  res.json({ created });
+});
+
 // POST /api/rewards
 router.post('/', (req, res) => {
   const r = req.body;

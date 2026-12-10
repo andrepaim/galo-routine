@@ -547,17 +547,31 @@ internal class RoutineViews(private val context: MainActivity) {
     }
 
     fun review(
-        title: String, data: JSONObject?, completed: (JSONObject, Boolean) -> Unit,
+        title: String, data: JSONObject?, manage: () -> Unit, completed: (JSONObject, Boolean) -> Unit,
         redemption: (JSONObject, Boolean) -> Unit
     ) {
         val content = screenContent(title)
         val tasks = data?.rows("completions").orEmpty()
         val requests = data?.rows("redemptions").orEmpty()
+        val day = data?.optJSONObject("dayOverview")
+        val tasksToday = day?.rows("tasks").orEmpty()
+        if (day != null) {
+            val approvedCount = tasksToday.count { it.optString("status") == "approved" }
+            content.addView(sectionHeading("Hoje · ${day.optString("childName")}"))
+            panel(content).apply {
+                addView(heading("${day.optInt("starBalance")} ★ disponíveis", 20))
+                addView(label("$approvedCount de ${tasksToday.size} aprovadas hoje", 15, muted))
+                if (tasksToday.isEmpty()) {
+                    addView(note("Nenhuma tarefa programada para hoje."))
+                    actionGroup(this, button("Gerenciar tarefas", action = manage))
+                }
+            }
+        }
         if (data == null) content.addView(note("Carregando revisões…"))
         if (data != null && tasks.isEmpty() && requests.isEmpty()) {
             panel(content, approvedPale).addView(label("Tudo em dia por aqui.", 17, approved, bold = true))
         }
-        if (tasks.isNotEmpty()) content.addView(sectionHeading("Tarefas"))
+        if (tasks.isNotEmpty()) content.addView(sectionHeading("Aguardando aprovação"))
         tasks.forEach { task ->
             val item = panel(content)
             val name = task.optString("taskName")
@@ -576,21 +590,37 @@ internal class RoutineViews(private val context: MainActivity) {
             actionGroup(item, taskButton("Entregar", name, true) { redemption(request, true) },
                 taskButton("Recusar", name) { redemption(request, false) })
         }
+        if (tasksToday.isNotEmpty()) content.addView(sectionHeading("Tarefas de hoje"))
+        tasksToday.forEach { task ->
+            val status = when (task.optString("status")) {
+                "approved" -> "Aprovada"
+                "pending" -> "Aguardando revisão"
+                "rejected" -> "Precisa refazer"
+                else -> "Disponível"
+            }
+            val item = panel(content)
+            item.addView(heading(task.getString("name"), 17))
+            item.addView(label("$status · ${task.optInt("starValue")} ★", 14, muted))
+        }
     }
 
     fun manage(
-        title: String, tasks: List<JSONObject>?, rewards: List<JSONObject>?, suggestions: List<JSONObject>,
-        edit: (JSONObject?, Boolean) -> Unit, remove: (JSONObject, Boolean) -> Unit, addSuggestion: (JSONObject) -> Unit
+        title: String, tasks: List<JSONObject>?, rewards: List<JSONObject>?, suggestions: List<JSONObject>, zone: ZoneId,
+        edit: (JSONObject?, Boolean) -> Unit, remove: (JSONObject, Boolean) -> Unit, addSuggestion: (JSONObject) -> Unit, createDefaults: () -> Unit
     ) {
         val content = screenContent(title)
         sectionAction(content, "Tarefas", "Nova tarefa") { edit(null, false) }
         tasks?.forEach { manageRow(content, it, false, edit, remove) }
         sectionAction(content, "Prêmios", "Nova recompensa") { edit(null, true) }
         rewards?.forEach { manageRow(content, it, true, edit, remove) }
-        val saved = rewards.orEmpty().filter { it.optBoolean("isActive", true) }.map { it.optString("name") }.toSet()
+        val activeRewards = rewards.orEmpty().filter { it.optBoolean("isActive", true) }
+        if (rewards != null && activeRewards.isEmpty()) {
+            content.addView(button("Criar prêmios padrão", action = createDefaults))
+        }
+        val saved = activeRewards.map { it.optString("name") }.toSet()
+        val today = LocalDate.now(zone).toString()
         val available = suggestions.filter { suggestion ->
-            suggestion.optString("name") !in saved &&
-                (suggestion.text("expiresAt") ?: "9999-12-31") >= LocalDate.now(familyZone(null)).toString()
+            (suggestion.text("expiresAt") ?: "9999-12-31").take(10) >= today
         }
         if (available.isNotEmpty()) content.addView(sectionHeading("Sugestões do Galo").apply {
             setPadding(0, dp(18), 0, 0)
@@ -599,10 +629,19 @@ internal class RoutineViews(private val context: MainActivity) {
             val card = panel(content)
             val name = suggestion.getString("name")
             card.addView(heading(name, 18))
-            val match = listOfNotNull(suggestion.text("matchDate")?.let(::date), suggestion.text("matchTime"))
+            val match = listOfNotNull(suggestion.text("competition"), suggestion.text("matchDate")?.let(::date), suggestion.text("matchTime"))
             card.addView(label((match + string(R.string.club_item_stars, suggestion.optInt("starCost"))).joinToString(" · "),
                 15, goldDark))
-            actionGroup(card, taskButton("Adicionar", name, true) { addSuggestion(suggestion) })
+            if (name in saved) card.addView(label("Adicionado ao catálogo", 14, approved, bold = true))
+            else actionGroup(card, taskButton("Adicionar", name, true) { addSuggestion(suggestion) })
+        }
+        if (tasks != null && rewards != null) {
+            val activeTasks = tasks.filter { it.optBoolean("isActive", true) }
+            content.addView(sectionHeading("Resumo da rotina"))
+            panel(content).apply {
+                addView(heading("${activeTasks.size} tarefas ativas · ${activeRewards.size} prêmios ativos", 17))
+                addView(label("${activeTasks.sumOf { it.optInt("starValue") }} ★ nas tarefas ativas", 15, muted))
+            }
         }
     }
 
@@ -703,8 +742,9 @@ internal class RoutineViews(private val context: MainActivity) {
         if (rewards.isNotEmpty()) content.addView(sectionHeading(string(R.string.club_rewards_section), paper).apply {
             setPadding(0, dp(16), 0, 0)
         })
-        rewards.forEach { reward -> rewardRow(content, reward, balance, redeem) }
         val previous = data?.rows("redemptions").orEmpty()
+        val waiting = previous.filter { it.optString("status") == "pending" }.map { it.optString("rewardId") }.toSet()
+        rewards.forEach { reward -> rewardRow(content, reward, balance, reward.optString("id") in waiting, redeem) }
         if (previous.isNotEmpty()) {
             content.addView(sectionHeading("Meus pedidos", paper).apply { setPadding(0, dp(16), 0, 0) })
             previous.forEach { entry ->
@@ -720,7 +760,7 @@ internal class RoutineViews(private val context: MainActivity) {
         }
     }
 
-    private fun rewardRow(parent: LinearLayout, reward: JSONObject, balance: Int, redeem: (JSONObject) -> Unit) {
+    private fun rewardRow(parent: LinearLayout, reward: JSONObject, balance: Int, pending: Boolean, redeem: (JSONObject) -> Unit) {
         val below = stackActions
         val name = reward.getString("name")
         val cost = reward.optInt("starCost")
@@ -750,14 +790,15 @@ internal class RoutineViews(private val context: MainActivity) {
             isAccessibilityHeading = false
         }, LinearLayout.LayoutParams(-2, -2).apply { if (below) marginEnd = dp(9) })
 
-        if (available && cost <= balance) {
-            price.addView(taskButton("Pedir", name) { redeem(reward) }.apply {
+        if (available && cost <= balance && !pending) {
+            val action = if (reward.optBoolean("requiresApproval", true)) "Pedir" else "Resgatar"
+            price.addView(taskButton(action, name) { redeem(reward) }.apply {
                 setTextColor(gold)
                 background = InsetDrawable(ripple(Color.TRANSPARENT, radius = 5, line = gold), 0, dp(6), 0, dp(6))
                 setPadding(dp(9), dp(3), dp(9), dp(3))
             })
         } else {
-            price.addView(label(if (available) "Saldo insuficiente" else "Esgotada", 13, darkMuted, bold = true).apply {
+            price.addView(label(if (pending) "Pedido enviado" else if (available) "Saldo insuficiente" else "Esgotada", 13, darkMuted, bold = true).apply {
                 gravity = if (below) Gravity.START else Gravity.CENTER
                 setPadding(0, dp(4), 0, 0)
             }, if (below) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))

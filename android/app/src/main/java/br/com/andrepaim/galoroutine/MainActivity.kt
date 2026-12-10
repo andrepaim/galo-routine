@@ -288,7 +288,13 @@ class MainActivity : AppCompatActivity() {
         runIo({
             val api = GaloApi(session.origin)
             when (activeScreen) {
-                "review" -> if (grant != null) api.objectAt("/parent/queue", session.token, grant) else null
+                "review" -> if (grant != null) {
+                    api.objectAt("/parent/queue", session.token, grant).apply {
+                        val day = api.objectAt("/today", session.token)
+                        put("dayOverview", jsonObject("tasks" to day.getJSONArray("tasks"),
+                            "childName" to day.text("childName"), "starBalance" to day.getInt("starBalance")))
+                    }
+                } else null
                 "manage" -> if (grant != null) {
                     ManageData(
                         api.arrayAt("/tasks", session.token, grant),
@@ -489,8 +495,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun redeem(reward: JSONObject) {
+        val approval = reward.optBoolean("requiresApproval", true)
+        val action = if (approval) "Pedir" else "Resgatar"
+        val detail = if (approval) "O pedido será enviado à família." else "O resgate é imediato."
         activeDialog = views.confirm(
-            "Pedir recompensa", "${reward.getString("name")} · ${reward.optInt("starCost")} ★", "Pedir"
+            "$action ${reward.getString("name")}?",
+            "${reward.optInt("starCost")} ★ · $detail", action
         ) { command("/rewards/${segment(reward.getString("id"))}/redeem", parent = false) }
     }
 
@@ -526,16 +536,24 @@ class MainActivity : AppCompatActivity() {
     private fun addSuggestedReward(item: JSONObject) {
         val description = listOfNotNull(item.text("matchDate"), item.text("matchTime"), item.text("competition"))
             .joinToString(" · ")
-        mutate("/rewards", "POST", jsonObject(
+        val draft = jsonObject(
             "name" to item.getString("name"),
             "description" to description,
             "icon" to item.text("icon").orEmpty(),
             "starCost" to item.getInt("starCost"),
-            "availability" to "limited",
-            "quantity" to 1,
+            "availability" to "unlimited",
             "requiresApproval" to true,
             "isActive" to true
-        ))
+        )
+        activeDialog = views.itemDialog(draft, reward = true) { values ->
+            mutate("/rewards", "POST", values)
+        }
+    }
+
+    private fun createStarterRewards() {
+        activeDialog = views.confirm("Criar prêmios padrão?",
+            "Videogame (5 ★), filme (8 ★), sorvete (10 ★) e passeio (20 ★). Você pode editar os quatro depois.",
+            "Criar prêmios") { mutate("/parent/rewards/defaults", "POST", JSONObject()) }
     }
 
     private fun editPeriodSettings() {
@@ -828,9 +846,10 @@ class MainActivity : AppCompatActivity() {
                 views.toolbar(title = getString(R.string.club_family), back = back, options = listOf(refreshOption, extra))
                 views.familyNavigation { navigate(it) }
                 when (screen) {
-                    "review" -> views.review(title, review, ::reviewCompletion, ::reviewRedemption)
+                    "review" -> views.review(title, review, { navigate("manage") }, ::reviewCompletion, ::reviewRedemption)
                     "manage" -> views.manage(
-                        title, managedTasks, managedRewards, suggestions, ::manageItem, ::removeItem, ::addSuggestedReward
+                        title, managedTasks, managedRewards, suggestions, familyZone(today),
+                        ::manageItem, ::removeItem, ::addSuggestedReward, ::createStarterRewards
                     )
                     "periods" -> views.periods(
                         title, periods, familySettings, periodZone ?: familyZone(today), ::finishPeriod, ::editPeriodSettings,
