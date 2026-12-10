@@ -26,6 +26,22 @@ Para testar notícias reais, inicie a demonstração com `node backend/src/alpha
 
 Na família de teste, o saldo inicial é de 12 estrelas. Conclua **Organizar a mochila**, veja a comemoração e a manchete, aprove pelo segundo aparelho e confira o saldo de 15 estrelas nos dois. Feche e reabra o aplicativo para verificar a persistência.
 
+## Teste de regressão em dois emuladores
+
+Use dois AVDs descartáveis já iniciados, com um único usuário Android e sem o Galo instalado. Passe os dois seriais explicitamente e informe o APK que será testado. O script usa Python 3, o `adb` do Android Platform Tools, Node 22 e as dependências do backend.
+
+```sh
+npm ci --prefix backend
+python3 scripts/android-smoke.py \
+  --child emulator-5590 \
+  --parent emulator-5592 \
+  --apk /caminho/para/galo-routine.apk
+```
+
+O teste inicia seu próprio servidor em loopback, instala o APK nos dois AVDs e vincula os perfis pela interface do Android. Ele interrompe apenas a conexão do aparelho da criança com esse servidor, conclui **Organizar a mochila** e verifica a manchete salva e a fila depois de forçar o fechamento do app. Após reconectar, aprova a tarefa pela interface dos responsáveis, confirma a mudança de 12 para 15 estrelas em ambos os AVDs e confere o lançamento no extrato temporário.
+
+O script recusa aparelhos físicos e emuladores com uma instalação ou dados retidos do Galo. Ao terminar, remove as conexões temporárias e os APKs que instalou. Use `--keep-installed` para inspecionar os APKs e perfis de teste depois da execução. Para repetir o teste nessa opção, use AVDs limpos. A compilação do site e as fontes externas de notícias são dispensáveis, pois a manchete de demonstração vem do servidor de teste.
+
 ## Atualizar o servidor da família
 
 Use um backup consistente do SQLite antes da primeira atualização. O serviço mantém WAL ativo. Execute o backup com a API de backup do SQLite ou com o comando `.backup` do cliente sqlite3 e valide a cópia com `PRAGMA integrity_check`. Ensaie a atualização sobre a cópia e confira saldos, tarefas pendentes e pedidos de prêmio antes de iniciar o servidor no banco real.
