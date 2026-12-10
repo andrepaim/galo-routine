@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.AdapterView
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
@@ -122,21 +123,21 @@ internal class RoutineViews(private val context: MainActivity, private val progr
             importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
             isSaveEnabled = false
         }
-        addInputWithLabel("Endereço do servidor", server)
+        addInputWithLabel(page, "Endereço do servidor", server)
         page.addView(button("Obter código no site da família") { openSetup(server.text.toString()) })
-        addInputWithLabel("Código de pareamento", code)
+        addInputWithLabel(page, "Código de pareamento", code)
         page.addView(button("Vincular aparelho", true) {
             onPair(server.text.toString(), code.text.toString().trim())
         }.apply { id = R.id.pair_device })
     }
 
-    private fun addInputWithLabel(title: String, field: EditText) {
+    private fun addInputWithLabel(fields: LinearLayout, title: String, field: View) {
         if (field.id == View.NO_ID) field.id = View.generateViewId()
-        page.addView(label(title, 14, muted, bold = true).apply {
+        fields.addView(label(title, 14, muted, bold = true).apply {
             labelFor = field.id
             setPadding(0, dp(14), 0, 0)
         })
-        page.addView(field)
+        fields.addView(field)
     }
 
     fun pairAnother(open: () -> Unit, back: () -> Unit) {
@@ -382,9 +383,8 @@ internal class RoutineViews(private val context: MainActivity, private val progr
             .setPositiveButton(action) { _, _ -> onAccept() }.show()
 
     fun reasonDialog(title: String, onAccept: (String?) -> Unit): AlertDialog {
-        val reason = input("Motivo (opcional)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         val panel = dialogFields()
-        panel.addView(reason)
+        val reason = dialogInput(panel, "Motivo (opcional)", "", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         return AlertDialog.Builder(context).setTitle(title).setView(panel).setNegativeButton("Cancelar", null)
             .setPositiveButton("Recusar") { _, _ -> onAccept(reason.text.toString().trim().ifBlank { null }) }.show()
     }
@@ -431,11 +431,23 @@ internal class RoutineViews(private val context: MainActivity, private val progr
         val kinds = listOf("weekly" to "Semanal", "biweekly" to "Quinzenal",
             "monthly" to "Mensal", "custom" to "Personalizado")
         val days = listOf("Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado")
-        val selection = option(fields, "Duração", kinds.map { it.second },
-            kinds.indexOfFirst { it.first == settings.optString("periodType") }.coerceAtLeast(0))
+        val currentKind = kinds.indexOfFirst { it.first == settings.optString("periodType") }.coerceAtLeast(0)
+        val selection = option(fields, "Duração", kinds.map { it.second }, currentKind)
         val firstDay = option(fields, "Dia de início semanal", days, settings.optInt("periodStartDay").coerceIn(0, 6))
-        val customDays = dialogInput(fields, "Dias no período personalizado",
+        val customFields = column().also(fields::addView)
+        val customDays = dialogInput(customFields, "Dias no período personalizado",
             settings.optInt("customPeriodDays", 14).toString(), InputType.TYPE_CLASS_NUMBER)
+        fun showCustomDays(position: Int) {
+            customFields.visibility = if (kinds.getOrNull(position)?.first == "custom") View.VISIBLE else View.GONE
+        }
+        showCustomDays(currentKind)
+        selection.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                showCustomDays(position)
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) = showCustomDays(-1)
+        }
         val reward = dialogInput(fields, "Meta para recompensa (%)",
             settings.optInt("rewardThresholdPercent", 80).toString(), InputType.TYPE_CLASS_NUMBER)
         val penalty = dialogInput(fields, "Limite inferior (%)",
@@ -486,14 +498,18 @@ internal class RoutineViews(private val context: MainActivity, private val progr
             adapter = android.widget.ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, labels)
             setSelection(selected)
         }
-        fields.addView(label(title, 14, muted).apply { labelFor = spinner.id })
-        fields.addView(spinner)
+        addInputWithLabel(fields, title, spinner)
         return spinner
     }
 
     private fun rewardEditor(fields: LinearLayout, item: JSONObject?): () -> JSONObject? {
         val limited = check(fields, "Quantidade limitada", item?.optString("availability") == "limited")
-        val quantity = dialogInput(fields, "Quantidade", item?.text("quantity"), InputType.TYPE_CLASS_NUMBER)
+        val quantityFields = column().also(fields::addView)
+        val quantity = dialogInput(quantityFields, "Quantidade", item?.text("quantity"), InputType.TYPE_CLASS_NUMBER)
+        quantityFields.visibility = if (limited.isChecked) View.VISIBLE else View.GONE
+        limited.setOnCheckedChangeListener { _, checked ->
+            quantityFields.visibility = if (checked) View.VISIBLE else View.GONE
+        }
         val approval = check(fields, "Exige aprovação", item?.optBoolean("requiresApproval", true) != false)
         return read@{
             val count = quantity.text.toString().toIntOrNull()
@@ -520,12 +536,17 @@ internal class RoutineViews(private val context: MainActivity, private val progr
             key to button.id
         }
         repeat.check(recurrenceButtons[type] ?: recurrenceButtons.getValue("daily"))
-        fields.addView(repeat)
+        addInputWithLabel(fields, "Repetição", repeat)
+        val weekdayFields = column().also(fields::addView)
+        val specificDays = recurrenceButtons.getValue("specific_days")
+        weekdayFields.visibility = if (repeat.checkedRadioButtonId == specificDays) View.VISIBLE else View.GONE
+        repeat.setOnCheckedChangeListener { _, id ->
+            weekdayFields.visibility = if (id == specificDays) View.VISIBLE else View.GONE
+        }
         val configured = recurrence?.optJSONArray("days")
         val days = listOf("Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado").mapIndexed { index, day ->
-            check(fields, day, configured != null && (0 until configured.length()).any { configured.optInt(it) == index })
+            check(weekdayFields, day, configured != null && (0 until configured.length()).any { configured.optInt(it) == index })
         }
-        val proof = check(fields, "Exige comprovação", item?.optBoolean("requiresProof") == true)
         return read@{
             val times = listOf(start, end)
             for (input in times) {
@@ -547,8 +568,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
                 "startTime" to start.text.toString().trim().ifBlank { null },
                 "endTime" to end.text.toString().trim().ifBlank { null },
                 "recurrence" to newRecurrence,
-                "category" to category.text.toString().trim().ifBlank { null },
-                "requiresProof" to proof.isChecked
+                "category" to category.text.toString().trim().ifBlank { null }
             )
         }
     }
@@ -556,7 +576,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
     private fun dialogFields() = column().apply { setPadding(dp(21), 0, dp(21), dp(14)) }
 
     private fun dialogInput(fields: LinearLayout, title: String, value: String?, flags: Int = InputType.TYPE_CLASS_TEXT): EditText =
-        input(title, value.orEmpty(), flags).also(fields::addView)
+        input("", value.orEmpty(), flags).also { field -> addInputWithLabel(fields, title, field) }
 
     private fun check(fields: LinearLayout, label: String, checked: Boolean): CheckBox = CheckBox(context).apply {
         text = label
