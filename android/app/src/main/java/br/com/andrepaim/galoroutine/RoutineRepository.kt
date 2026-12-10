@@ -39,11 +39,24 @@ internal class RoutineRepository(private val store: DeviceStore) {
         var snapshot = store.today()
         var commands = store.commands()
         var commandMessage: String? = null
+        var proofUnavailable = false
+        val deferred = mutableListOf<CompletionCommand>()
+        val blockedOccurrences = mutableSetOf<Pair<String, String>>()
+
+        fun message() = if (proofUnavailable) PROOF_SERVER_UPDATE else commandMessage
+        fun recover() = recoverToday().copy(message = message())
 
         while (commands.isNotEmpty()) {
             val command = commands.first()
             var next = commands.drop(1)
             val withProof = command.proofNote != null || command.hasProofPhoto
+            val occurrence = command.taskId to command.date
+            if ((withProof && proofUnavailable) || occurrence in blockedOccurrences) {
+                blockedOccurrences += occurrence
+                deferred += command
+                commands = next
+                continue
+            }
             try {
                 val taskPath = segment(command.taskId)
                 val path = when {
@@ -72,9 +85,13 @@ internal class RoutineRepository(private val store: DeviceStore) {
             } catch (error: ApiError) {
                 if (error.status == 401) throw error
                 if (withProof && error.status == 404 && error.code.isBlank()) {
-                    return recoverToday().copy(message = PROOF_SERVER_UPDATE)
+                    proofUnavailable = true
+                    blockedOccurrences += occurrence
+                    deferred += command
+                    commands = next
+                    continue
                 }
-                if (error.status == 429 || error.status >= 500) return recoverToday()
+                if (error.status == 429 || error.status >= 500) return recover()
                 commandMessage = when (error.code) {
                     "STALE_DATE", "PERIOD_CLOSED" -> "Uma tarefa salva ficou fora do período aberto. Confira as tarefas de hoje."
                     "PROOF_REQUIRED", "INVALID_PROOF", "INVALID_PROOF_NOTE", "INVALID_PROOF_PHOTO", "PROOF_PHOTO_TOO_LARGE" ->
@@ -86,22 +103,22 @@ internal class RoutineRepository(private val store: DeviceStore) {
                 commandMessage = "A foto salva não está disponível. Envie um novo comprovante."
                 next = discardUndoForFailedCompletion(next, command)
             } catch (_: java.io.IOException) {
-                return recoverToday()
+                return recover()
             }
             commands = next
-            if (snapshot != null) store.saveToday(snapshot, commands)
+            if (snapshot != null) store.saveToday(snapshot, deferred + commands)
         }
 
         return try {
             syncSeenItems(session)
             val fresh = api.objectAt("/today", session.token)
-            store.saveToday(fresh, commands)
-            TodayResult(fresh, offline = false, commandMessage)
+            store.saveToday(fresh, deferred)
+            TodayResult(overlayCommands(fresh, deferred), offline = false, message())
         } catch (error: ApiError) {
             if (error.status == 401) throw error
-            TodayResult(snapshot, offline = true, commandMessage)
+            recover()
         } catch (_: java.io.IOException) {
-            TodayResult(snapshot, offline = true, commandMessage)
+            recover()
         }
     }
 

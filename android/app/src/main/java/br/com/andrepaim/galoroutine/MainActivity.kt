@@ -452,7 +452,12 @@ class MainActivity : AppCompatActivity() {
         activeDialog = ProofDialogs(this).entry(task.getString("name"), pickPhoto = {
             if (availableProofTask(selection) != null) {
                 proofSelection = selection
-                pickProofPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                try {
+                    pickProofPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                } catch (_: ActivityNotFoundException) {
+                    proofSelection = null
+                    showError(ProofError("Não foi possível abrir o seletor de fotos. Você pode enviar uma nota."))
+                }
             }
         }) { proof -> submitProof(selection, proof) }
     }
@@ -472,7 +477,13 @@ class MainActivity : AppCompatActivity() {
         val uri = selectedProofUri ?: return
         proofSelection = null
         selectedProofUri = null
-        if (availableProofTask(selection) == null) return
+        if (availableProofTask(selection) == null) {
+            if (selection.sessionId == device?.localId && screen == "today") {
+                views.message("A tarefa mudou. Atualize para ver seu status.", offline)
+                refresh()
+            }
+            return
+        }
         val generation = foregroundGeneration
         runIo({
             val proof = decodeSelectedProof(contentResolver, uri)

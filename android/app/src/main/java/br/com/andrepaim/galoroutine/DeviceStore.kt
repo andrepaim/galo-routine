@@ -109,11 +109,12 @@ internal class DeviceStore(context: Context) {
         val stream = photo.startWrite()
         try {
             stream.write(bytes)
-            photo.finishWrite(stream)
         } catch (error: Exception) {
             photo.failWrite(stream)
             throw error
         }
+        photo.finishWrite(stream)
+        if (photo.baseFile.length() != bytes.size.toLong()) throw ProofError("Não foi possível salvar a foto.")
     }
 
     fun proofPhoto(id: String): ByteArray = try {
