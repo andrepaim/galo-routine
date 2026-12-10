@@ -1,16 +1,23 @@
 package br.com.andrepaim.galoroutine
 
+import android.graphics.Typeface
 import android.net.Uri
 import android.view.View
 import com.pronto.omnishell.android.OmnishellDiv2ViewHost
 import com.pronto.omnishell.divkit.OmnishellDivKitHost
+import com.yandex.div.core.font.DivTypefaceProvider
 import org.json.JSONObject
 
 internal class ProntoCards(private val activity: MainActivity) {
     private val projected = activity.assets.open("cards.json").bufferedReader().use { JSONObject(it.readText()) }
     private val host = OmnishellDivKitHost()
     private val divKit = OmnishellDiv2ViewHost(host)
-    private val view by lazy { divKit.mountView(activity) }
+    private val view by lazy {
+        divKit.mountView(activity, mapOf(
+            "serif" to SystemTypeface("serif"),
+            "sans-serif-condensed" to SystemTypeface("sans-serif-condensed")
+        ))
+    }
 
     fun present(screen: String, values: Map<String, String>, navigate: (String) -> Unit): View {
         val card = JSONObject(projected.getJSONObject(screen).toString())
@@ -26,6 +33,14 @@ internal class ProntoCards(private val activity: MainActivity) {
     }
 
     fun destroy() = divKit.destroy()
+}
+
+private class SystemTypeface(family: String) : DivTypefaceProvider {
+    private val base = Typeface.create(family, Typeface.NORMAL)
+    override fun getRegular(): Typeface = base
+    override fun getMedium(): Typeface = Typeface.create(base, 500, false)
+    override fun getLight(): Typeface = Typeface.create(base, 300, false)
+    override fun getBold(): Typeface = Typeface.create(base, Typeface.BOLD)
 }
 
 internal fun bindCardText(root: JSONObject, values: Map<String, String>) {

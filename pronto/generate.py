@@ -66,7 +66,12 @@ def compile_assets():
     if hashlib.sha256((ROOT / 'ir.html').read_bytes()).hexdigest() != app['meta']['ir']['sha256']:
         raise SystemExit('The IR and program.cue disagree on the IR digest.')
     styles = json.loads(run(cue, 'export', '-e', 'cardStyles'))
-    crest = base64.b64encode((ROOT.parent / 'frontend/public/atletico-badge.svg').read_bytes()).decode()
+    illustrations = {
+        'atletico-badge.svg': ROOT.parent / 'frontend/public/atletico-badge.svg',
+        'estrela.svg': ROOT / 'shell/art/estrela.svg',
+    }
+    image_uris = {name: 'data:image/svg+xml;base64,' + base64.b64encode(path.read_bytes()).decode()
+                  for name, path in illustrations.items()}
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp)
         screen_dir = stage / 'shell/screens'
@@ -74,7 +79,9 @@ def compile_assets():
         (stage / 'shell/shell.json').write_bytes(run(cue, 'export', '-e', 'shell'))
         (stage / 'shell/design.css').write_bytes(run(cue, 'export', '-e', 'designCss', '--out', 'text'))
         for name, screen in app['surface']['screens'].items():
-            markup = screen['markup'].replace('src="atletico-badge.svg"', f'src="data:image/svg+xml;base64,{crest}"')
+            markup = screen['markup']
+            for filename, uri in image_uris.items():
+                markup = markup.replace(f'src="{filename}"', f'src="{uri}"')
             (screen_dir / f'{name}.html').write_text(markup)
         projection = json.loads(run(deno, 'run', '--no-config', '--allow-read', str(projector()), str(stage)))
     cards = {}

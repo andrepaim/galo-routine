@@ -16,4 +16,4 @@ O APK de teste fica em `app/build/outputs/apk/debug/app-debug.apk`. Para gerar u
 
 ## Código-fonte e licenças
 
-A distribuição do aplicativo Android combinado usa a GNU GPL versão 3. O código-fonte correspondente está na tag de cada APK. O script `prepare-omnishell` fixa o código do host e contém a adaptação local do Gradle. Os avisos e textos de licença acompanham o APK na pasta `assets/licenses`.
+A distribuição do aplicativo Android combinado usa a GNU GPL versão 3. O código-fonte correspondente está na tag de cada APK. O script `prepare-omnishell` fixa o código do host e prepara a dependência local do Gradle. O arquivo `omnishell-fonts.patch` permite registrar no DivKit as fontes do Android para a manchete e a comemoração. Os avisos e textos de licença acompanham o APK na pasta `assets/licenses`.

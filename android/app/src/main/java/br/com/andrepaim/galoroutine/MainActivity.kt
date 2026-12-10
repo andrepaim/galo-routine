@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         program = assets.open("galo.json").bufferedReader().use { ProntoProgram(it.readText()) }
-        views = RoutineViews(this, program)
+        views = RoutineViews(this)
         cards = ProntoCards(this)
         views.root.setOnApplyWindowInsetsListener { view, insets ->
             if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -414,6 +414,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 headline = result.second
                 celebratingTask = task
+                views.root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
                     if (session === device) {
@@ -628,7 +629,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHeadline() {
         if (headlineLoading) {
-            views.newsLoading()
+            views.newsLoading(program.title("news"))
             return
         }
         val seen = today?.optJSONArray("shownIds")?.length() ?: 0
@@ -708,36 +709,73 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        views.begin(screen, program.title(screen), includeTitle = screen !in setOf("celebration", "news"))
+        val title = program.title(screen)
+        views.begin(screen)
         views.message(banner, offline && screen == "today" && today != null)
         views.progress(busy)
+        val goBack: () -> Unit = { navigate("back") }
+        val backToToday = R.string.club_back_today to goBack
+        val refreshOption = R.string.club_refresh to { refresh() }
         when (screen) {
             "pair" -> if (device != null) {
-                views.pairAnother({ openEnrollment(device?.origin.orEmpty()) }) { navigate("back") }
-            } else views.pair(BuildConfig.API_ORIGIN, ::pair, ::openEnrollment)
-            "pin" -> views.pin(::unlock) { navigate("back") }
-            "today" -> views.today(
-                today, device?.role == "parent", ::taskAction,
-                onParent = { navigate("parent") }, onRewards = { navigate("rewards") },
-                onNews = { headline = null; navigate("news") },
-                onRefresh = { refresh() }, onForget = {
-                    activeDialog = views.confirm("Desvincular este aparelho?", "Será preciso um novo código.", "Desvincular") { pairAgain(revoke = true) }
-                }
-            )
+                views.toolbar(back = backToToday)
+                views.pairAnother(title) { openEnrollment(device?.origin.orEmpty()) }
+            } else {
+                views.toolbar()
+                views.pair(title, BuildConfig.API_ORIGIN, ::pair, ::openEnrollment)
+            }
+            "pin" -> {
+                views.toolbar(title = title, back = backToToday)
+                views.pin(title, ::unlock)
+            }
+            "today", "rewards" -> {
+                val onToday = screen == "today"
+                val onParent: (() -> Unit)? = if (device?.role == "parent") ({ navigate("parent") }) else null
+                val options = if (onToday) listOf(refreshOption, R.string.club_unlink to ::confirmUnlink) else
+                    listOf(refreshOption)
+                views.toolbar(back = backToToday.takeUnless { onToday }, parent = onParent, options = options)
+                views.mainNavigation(
+                    today = { if (!onToday) navigate("back") },
+                    rewards = { if (onToday) navigate("rewards") },
+                    news = {
+                        headline = null
+                        if (!onToday) navigate("go_to_today", reload = false)
+                        navigate("news")
+                    }
+                )
+                if (onToday) views.today(today, ::taskAction) else views.rewards(title, rewards, ::redeem)
+            }
             "celebration" -> showCelebration()
             "news" -> showHeadline()
-            "review" -> views.review(review, ::reviewCompletion, ::reviewRedemption, { refresh() }, { navigate(it) })
-            "manage" -> views.manage(
-                managedTasks, managedRewards, suggestions, ::manageItem, ::removeItem, ::addSuggestedReward,
-                { refresh() }, { navigate(it) }
-            )
-            "periods" -> views.periods(
-                periods, familySettings, periodZone ?: familyZone(today), ::finishPeriod, ::editPeriodSettings,
-                { mutate("/periods/start", "POST", JSONObject()) }, { refresh() }, { navigate(it) }
-            )
-            "rewards" -> views.rewards(rewards, ::redeem, { refresh() }) { navigate("back") }
+            "review", "manage", "periods" -> {
+                val reviewing = screen == "review"
+                val back = if (reviewing) backToToday else R.string.club_back_reviews to goBack
+                val extra: Pair<Int, () -> Unit> = if (reviewing) {
+                    R.string.club_pair_another to { navigate("pair") }
+                } else {
+                    R.string.club_back_today to { navigate("lock") }
+                }
+                views.toolbar(title = getString(R.string.club_family), back = back, options = listOf(refreshOption, extra))
+                views.familyNavigation { navigate(it) }
+                when (screen) {
+                    "review" -> views.review(title, review, ::reviewCompletion, ::reviewRedemption)
+                    "manage" -> views.manage(
+                        title, managedTasks, managedRewards, suggestions, ::manageItem, ::removeItem, ::addSuggestedReward
+                    )
+                    "periods" -> views.periods(
+                        title, periods, familySettings, periodZone ?: familyZone(today), ::finishPeriod, ::editPeriodSettings,
+                        { mutate("/periods/start", "POST", JSONObject()) }
+                    )
+                }
+            }
         }
         views.finish()
+    }
+
+    private fun confirmUnlink() {
+        activeDialog = views.confirm("Desvincular este aparelho?", "Será preciso um novo código.", "Desvincular") {
+            pairAgain(revoke = true)
+        }
     }
 }
 

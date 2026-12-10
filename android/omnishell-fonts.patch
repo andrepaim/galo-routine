@@ -1,0 +1,24 @@
+--- a/android/divkit-android/src/main/kotlin/com/pronto/omnishell/android/OmnishellDiv2ViewHost.kt
++++ b/android/divkit-android/src/main/kotlin/com/pronto/omnishell/android/OmnishellDiv2ViewHost.kt
+@@ -31,6 +31,7 @@
+ import com.yandex.div.core.Div2Context
+ import com.yandex.div.core.DivActionHandler
+ import com.yandex.div.core.DivConfiguration
++import com.yandex.div.core.font.DivTypefaceProvider
+ import com.yandex.div.core.DivCustomContainerViewAdapter
+ import com.yandex.div.core.DivViewFacade
+ import com.yandex.div.core.expression.variables.DivVariableController as UpstreamDivVariableController
+@@ -81,9 +82,12 @@
+     private var lastAppliedAstCount = -1
+     private var unsubscribeVars: (() -> Unit)? = null
+
+-    fun mountView(activity: AppCompatActivity): Div2View {
++    fun mountView(activity: AppCompatActivity): Div2View = mountView(activity, emptyMap())
++
++    fun mountView(activity: AppCompatActivity, fonts: Map<String, DivTypefaceProvider>): Div2View {
+         val imageLoader = OmnishellDivImageLoader(activity.applicationContext, httpClient, imageExecutor)
+         val configBuilder = DivConfiguration.Builder(imageLoader)
++            .additionalTypefaceProviders(fonts)
+             .divVariableController(upstreamVariables)
+             .divCustomContainerViewAdapter(OmnishellCustomViewAdapter(host, { divContext }, kineticViewFactory))
+             .actionHandler(object : DivActionHandler() {

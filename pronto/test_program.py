@@ -73,7 +73,10 @@ class ProductContract(unittest.TestCase):
             nodes = list(tree(self.cards[screen]['card']['states'][0]['div']))
             bindings = {n['text'] for n in nodes if n.get('text', '').startswith('{')}
             self.assertEqual(bindings, expected_bindings)
-            self.assertTrue(any(n.get('image_url', '').startswith('data:image/svg+xml;') for n in nodes))
+            images = [n['image_url'] for n in nodes if n.get('type') == 'image']
+            self.assertTrue(images)
+            for image in images:
+                self.assertTrue(image.startswith('data:image/svg+xml;base64,'))
             actions = [a['url'] for n in nodes for a in n.get('actions', [])]
             self.assertEqual(actions, ['pronto://event/NAVIGATE?screen=' + destination])
         self.assertEqual(self.program['newsFallback']['source'], '')

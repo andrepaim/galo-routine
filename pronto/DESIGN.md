@@ -1,22 +1,22 @@
 ---
 colors:
-  primary: "#F8F5E9"
-  secondary: "#C6C3B6"
-  accent: "#FFD44E"
+  primary: "#F4F0E5"
+  secondary: "#BEBBB0"
+  accent: "#E7B849"
   danger: "#FF928B"
   neutral: "#101110"
-  surface: "#20221F"
-  border: "#45483E"
-  surface-muted: "#30332C"
+  surface: "#20211F"
+  border: "#454640"
+  surface-muted: "#30312D"
 dark:
-  primary: "#F8F5E9"
-  secondary: "#C6C3B6"
-  accent: "#FFD44E"
+  primary: "#F4F0E5"
+  secondary: "#BEBBB0"
+  accent: "#E7B849"
   danger: "#FF928B"
   neutral: "#101110"
-  surface: "#20221F"
-  border: "#45483E"
-  surface-muted: "#30332C"
+  surface: "#20211F"
+  border: "#454640"
+  surface-muted: "#30312D"
 shell:
   nav: none
 ---
@@ -27,8 +27,10 @@ A camisa preta e branca e a estrela dourada identificam o time. O escudo existen
 
 Hoje começa com a data local e o nome da criança. O saldo mostra as estrelas aprovadas em tamanho grande. O progresso das tarefas conta também as enviadas para revisão. Cada linha apresenta o nome da tarefa, o valor e um verbo ou estado legível. Uma linha pendente perde a ação de concluir. Reservar vermelho para um erro ou rejeição, sempre acompanhados de texto.
 
-Na comemoração, centralizar o nome da tarefa e seu valor sob a estrela. Indicar que as estrelas aguardam aprovação. Abrir a manchete automaticamente. A manchete ocupa o primeiro bloco de leitura, com fonte e data imediatamente abaixo. O botão dourado “Voltar para hoje” deve ficar acessível mesmo com texto ampliado. Uma notícia armazenada mostra sua data original. Se o aparelho ainda não recebeu notícias, usar o estado vazio com uma saída para Hoje.
+Na comemoração, a estrela dourada salta sobre bandeiras alvinegras. O nome da tarefa e o valor em estrelas ficam juntos em papel marfim, com o aviso de que aguardam aprovação. Abrir a manchete automaticamente.
+
+A página de notícias traz o escudo, o nome da seção e um filete de jornal. A manchete em serifa precede a fonte, a data original e o resumo. A ação “Voltar para hoje” fica no alto, acessível mesmo com texto ampliado. Quando houver um link e o aparelho estiver online, a ação de ler a notícia completa vem logo após o texto. Se o aparelho ainda não recebeu notícias, usar o estado vazio com a mesma saída para Hoje.
 
 A tela da família expõe o campo de PIN e a ação de voltar. Depois de desbloquear, a lista de revisão mostra nome, data e estrelas de cada tarefa, com ações separadas para aprovar e pedir para refazer. A navegação de gestão deve expor tarefas, prêmios e períodos. Voltar para Hoje encerra a sessão de responsável.
 
-Usar 20 dp nas margens, texto dinâmico de pelo menos 16 sp para a leitura, títulos de 28–32 sp, linhas de 48 dp ou mais e controles principais de 56 dp. Permitir rolagem em todas as telas inclusive paisagem, teclado aberto e fontes ampliadas.
+Usar margens de 20–24 dp, texto dinâmico de pelo menos 16 sp para leitura e controles principais com área de toque de 56 dp. As manchetes crescem em altura para acomodar o tamanho de fonte escolhido. Permitir rolagem em todas as telas inclusive paisagem, teclado aberto e fontes ampliadas.
