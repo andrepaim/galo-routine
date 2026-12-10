@@ -106,6 +106,7 @@ internal class RoutineViews(private val context: MainActivity) {
         navigation.removeAllViews()
         navigation.visibility = View.GONE
         page.removeAllViews()
+        page.gravity = if (screen == "celebration") Gravity.CENTER_VERTICAL else Gravity.TOP
         scroll.setBackgroundColor(if (screen in setOf("today", "rewards", "celebration", "news")) ink else paper)
         page.setPadding(0, 0, 0, dp(24))
         message = label("", 15, warning).apply {
