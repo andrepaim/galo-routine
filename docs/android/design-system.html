@@ -238,6 +238,10 @@
     .reward-stub .mock-action { color: var(--paper); min-height: 2.25rem; margin-top: .25rem; border: 1px solid var(--gold-dark); border-radius: .75rem; }
     .reward-stub p { font-size: .8125rem; font-weight: 650; margin-top: .2rem; }
     .family-ticket { border-left: 3px double var(--ticket-rule); }
+    .family-example { display: grid; gap: .6rem; margin-block: .75rem; }
+    .family-example h4 { margin: .4rem 0 0; font-size: 1.05rem; }
+    .family-summary { display: grid; gap: .35rem; padding: .8rem 1rem; border: 1px solid var(--rule); border-radius: .5rem; background: var(--surface); color: var(--ink); }
+    .family-summary span:not(.mock-action) { color: var(--muted); }
     .article-example { display: grid; gap: .5rem; padding: 1rem; background: #0B1119; color: var(--paper); border-radius: .4rem; }
     .article-example .source-action { margin-top: .45rem; }
     .night-receipt > strong { display: block; font: 800 2.7rem/1.08 "Arial Narrow", sans-serif; color: var(--gold); }
@@ -343,7 +347,7 @@
         <span>Rotina do Atleticano · Android</span>
       </div>
       <h1>Guia visual</h1>
-      <p>Referência de cores, tipografia, componentes e estados do aplicativo Android <code>0.5.1-alpha.1</code>. Uma tarefa enviada vira um gol sob os refletores. A criança vê o que acabou de fazer e recebe uma manchete real do Galo.</p>
+      <p>Referência de cores, tipografia, componentes e estados do aplicativo Android <code>1.0.0-rc.1</code>. Uma tarefa enviada vira um gol sob os refletores. A criança vê o que acabou de fazer e recebe uma manchete real do Galo.</p>
     </div>
   </header>
 
@@ -463,7 +467,7 @@
               <div class="progress" style="--progress: 66.667%" aria-hidden="true"></div>
             </div>
           </div>
-          <p class="caption">A capa de 168 dp traz as listras da camisa do Atlético. Três faixas marfim e um recorte diagonal destacam a trama à direita. Data e saudação ficam na área preta à esquerda. O placar escuro de largura inteira reúne saldo aprovado, estrelas em revisão e progresso. Um filete sólido separa os valores e a barra de progresso usa verde de campo. A leitura do placar permanece em texto nativo.</p>
+          <p class="caption">A capa de 168 dp traz as listras da camisa do Atlético. Três faixas marfim e um recorte diagonal destacam a trama à direita. Data e saudação ficam na área preta à esquerda. Quando a saudação ultrapassa a coluna ou a tela estreita usa texto ampliado, a escrita usa a largura inteira e a proteção escura acompanha o nome até a borda. O placar escuro de largura inteira reúne saldo aprovado, estrelas em revisão e progresso. Um filete sólido separa os valores e a barra de progresso usa verde de campo. A leitura do placar permanece em texto nativo.</p>
         </article>
         <article class="sheet flow">
           <h3>Progresso e destinos</h3>
@@ -473,7 +477,7 @@
             <span><svg class="icon" aria-hidden="true"><use href="#club_prize"/></svg>Prêmios</span>
             <span><svg class="icon" aria-hidden="true"><use href="#club_news"/></svg>Notícias</span>
           </div>
-          <p class="caption">Em Hoje e Prêmios, a barra fixa oferece Hoje, Prêmios e Notícias. A manchete tem retorno próprio. Atualizar e desvincular ficam em Mais opções.</p>
+          <p class="caption">Em Hoje e Prêmios, a barra fixa oferece Hoje, Prêmios e Notícias. Os três destinos dividem a largura igualmente enquanto os rótulos couberem. Com texto grande, cada palavra recebe a largura de que precisa. A barra pode empilhar os destinos em larguras extremas. A manchete tem retorno próprio. Atualizar e desvincular ficam em Mais opções.</p>
         </article>
       </div>
 
@@ -530,23 +534,34 @@
           </div>
           <div class="reward-card">
             <div class="reward-head"><span class="tile" aria-hidden="true"><svg class="icon"><use href="#club_prize"/></svg></span><strong>30 min de videogame</strong></div>
-            <div class="reward-stub"><strong class="condensed">5 ★</strong><span class="mock-action secondary">Pedir</span></div>
+            <div class="reward-stub"><strong class="condensed">5 ★</strong><span class="mock-action secondary">Resgatar</span></div>
           </div>
           <div class="reward-card">
             <div class="reward-head"><span class="tile" aria-hidden="true"><svg class="icon"><use href="#club_prize"/></svg></span><strong>Noite de cinema</strong></div>
             <div class="reward-stub"><strong class="condensed">15 ★</strong><p>Saldo insuficiente</p></div>
           </div>
-          <p>O custo dourado, a ação e o motivo de indisponibilidade ficam no próprio painel escuro, separados dos detalhes por um filete simples. Com fonte maior, essa área passa para baixo dos detalhes. Um prêmio esgotado mostra o motivo em texto. <strong>Meus pedidos</strong> separa o histórico com estados <strong>Aguardando responsável</strong>, <strong>Entregue</strong> e <strong>Recusado</strong>.</p>
+          <p><strong>Pedir</strong> envia o prêmio à família para aprovação. <strong>Resgatar</strong> confirma a troca imediata. A confirmação mostra o custo antes de debitar o saldo. Um pedido pendente aparece como <strong>Pedido enviado</strong> na própria linha. Saldo insuficiente e estoque esgotado também têm rótulos escritos. <strong>Meus pedidos</strong> separa o histórico com estados <strong>Aguardando responsável</strong>, <strong>Entregue</strong> e <strong>Recusado</strong>.</p>
         </article>
         <article class="sheet flow">
           <h3>Área da família</h3>
           <div class="mock-nav family" aria-label="Exemplo da navegação da família"><span class="active">Revisões</span><span>Rotina</span><span>Períodos</span></div>
-          <div class="reward-card family-ticket">
-            <strong>Organizar a mochila</strong>
-            <p class="muted">3 ★ · 10 de dez.</p>
-            <div class="mock-button-group"><span class="mock-action primary">Aprovar</span><span class="mock-action secondary">Recusar</span></div>
+          <div class="family-example">
+            <h4>Hoje · Bia</h4>
+            <div class="family-summary"><strong>12 ★ disponíveis</strong><span>0 de 3 aprovadas hoje</span></div>
+            <h4>Aguardando aprovação</h4>
+            <div class="family-summary">
+              <strong>Organizar a mochila</strong>
+              <span>3 ★ · 10 de dez.</span>
+              <div class="mock-button-group"><span class="mock-action primary">Aprovar</span><span class="mock-action secondary">Recusar</span></div>
+            </div>
           </div>
-          <p>O PIN controla o acesso. Revisões agrupa tarefas e pedidos de prêmios. Rotina reúne edições de tarefas e prêmios. Períodos mostra andamento, meta e controles de configuração. Voltar para Hoje encerra a sessão da família.</p>
+          <p>O PIN dá acesso à área da família. O resumo reúne saldo disponível e tarefas aprovadas. A fila reúne tarefas e pedidos de prêmios que exigem decisão. A lista do dia inclui também as tarefas disponíveis ou devolvidas. Ao sair para Hoje, a sessão de responsável termina.</p>
+        </article>
+        <article class="sheet flow">
+          <h3>Rotina e catálogo da família</h3>
+          <p>Em <strong>Rotina</strong>, o responsável cria e edita tarefas e prêmios. O resumo conta os itens ativos e soma as estrelas configuradas nas tarefas. A repetição de cada tarefa determina em quais dias ela aparece.</p>
+          <div class="family-summary"><strong>Criar prêmios padrão</strong><span>Videogame · 5 ★, filme · 8 ★, sorvete · 10 ★, passeio · 20 ★.</span></div>
+          <p>A ação aparece quando o catálogo está sem prêmios ativos e pede confirmação. Uma <strong>Sugestão do Galo</strong> abre um rascunho editável. Quando há um jogo, mostrar competição, data e horário informados. Uma sugestão já incluída recebe “Adicionado ao catálogo”.</p>
         </article>
         <article class="sheet flow">
           <h3>Ações do fluxo editorial</h3>
@@ -816,14 +831,14 @@
       <h2 id="titulo-implementacao">Onde está no código</h2>
       <p class="artifact-note">Use estes caminhos no repositório para comparar o guia com o código que produz o APK.</p>
       <dl class="sources">
-        <div><dt>Paleta e rótulos nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/values/club_colors.xml"><code>android/app/src/main/res/values/club_colors.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/values/club_strings.xml"><code>club_strings.xml</code></a></dd></div>
-        <div><dt>Vetores e capa</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/drawable/atletico_badge.xml"><code>drawable/atletico_badge.xml</code></a>, <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/values/launcher.xml"><code>launcher.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/drawable-nodpi/matchday_stripes.webp"><code>drawable-nodpi/matchday_stripes.webp</code></a></dd></div>
-        <div><dt>Telas e componentes nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/java/br/com/andrepaim/galoroutine/RoutineViews.kt"><code>RoutineViews.kt</code></a> define tamanhos, estados e nomes acessíveis. <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MatchdayCover.kt"><code>MatchdayCover.kt</code></a> mantém a trama da camisa à direita e preserva a área de leitura à esquerda.</dd></div>
-        <div><dt>Fluxo e conteúdo</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MainActivity.kt"><code>MainActivity.kt</code></a> coordena o registro e injeta dados nos cartões. <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/pronto/program.cue"><code>pronto/program.cue</code></a> guarda estados, transições e o tempo até a manchete.</dd></div>
-        <div><dt>Fontes e tema</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/values/styles.xml"><code>styles.xml</code></a> define o tema nativo. <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/java/br/com/andrepaim/galoroutine/ProntoCards.kt"><code>ProntoCards.kt</code></a> registra as famílias Android para o DivKit.</dd></div>
-        <div><dt>Cena do gol</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/java/br/com/andrepaim/galoroutine/GoalScene.kt"><code>GoalScene.kt</code></a> compõe a fotografia do estádio e a bola com a trajetória do chute e a reação da rede. <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/drawable-nodpi/night_goal_stadium.webp"><code>night_goal_stadium.webp</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/main/res/drawable-nodpi/night_match_ball.webp"><code>night_match_ball.webp</code></a> acompanham o APK.</dd></div>
-        <div><dt>Comemoração e manchete</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/pronto/native.cue"><code>pronto/native.cue</code></a> descreve a composição e os tipos. Os cartões fonte estão em <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/pronto/shell/screens/celebration.html"><code>celebration.html</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/pronto/shell/screens/news.html"><code>news.html</code></a>. O resultado gerado é <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/pronto/generated/cards.json"><code>pronto/generated/cards.json</code></a>.</dd></div>
-        <div><dt>Checagem de layout</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/android/app/src/androidTest/java/br/com/andrepaim/galoroutine/EditorAccessibilityTest.kt"><code>EditorAccessibilityTest.kt</code></a> testa campos e visibilidade de duas tarefas na primeira área de leitura em retrato. O <a href="https://github.com/andrepaim/galo-routine/blob/android-0.5.1-alpha.1/scripts/android-smoke.py"><code>android-smoke.py</code></a> cobre sincronização, manchete salva e aprovação.</dd></div>
+        <div><dt>Paleta e rótulos nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/club_colors.xml"><code>android/app/src/main/res/values/club_colors.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/club_strings.xml"><code>club_strings.xml</code></a></dd></div>
+        <div><dt>Vetores e capa</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable/atletico_badge.xml"><code>drawable/atletico_badge.xml</code></a>, <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/launcher.xml"><code>launcher.xml</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/matchday_stripes.webp"><code>drawable-nodpi/matchday_stripes.webp</code></a></dd></div>
+        <div><dt>Telas e componentes nativos</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/RoutineViews.kt"><code>RoutineViews.kt</code></a> define tamanhos, estados e nomes acessíveis. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MatchdayCover.kt"><code>MatchdayCover.kt</code></a> mantém a trama da camisa à direita e preserva a área de leitura à esquerda.</dd></div>
+        <div><dt>Fluxo e conteúdo</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/MainActivity.kt"><code>MainActivity.kt</code></a> coordena o registro e injeta dados nos cartões. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/program.cue"><code>pronto/program.cue</code></a> guarda estados, transições e o tempo até a manchete.</dd></div>
+        <div><dt>Fontes e tema</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/values/styles.xml"><code>styles.xml</code></a> define o tema nativo. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/ProntoCards.kt"><code>ProntoCards.kt</code></a> registra as famílias Android para o DivKit.</dd></div>
+        <div><dt>Cena do gol</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/java/br/com/andrepaim/galoroutine/GoalScene.kt"><code>GoalScene.kt</code></a> compõe a fotografia do estádio e a bola com a trajetória do chute e a reação da rede. <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/night_goal_stadium.webp"><code>night_goal_stadium.webp</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/main/res/drawable-nodpi/night_match_ball.webp"><code>night_match_ball.webp</code></a> acompanham o APK.</dd></div>
+        <div><dt>Comemoração e manchete</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/native.cue"><code>pronto/native.cue</code></a> descreve a composição e os tipos. Os cartões fonte estão em <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/shell/screens/celebration.html"><code>celebration.html</code></a> e <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/shell/screens/news.html"><code>news.html</code></a>. O resultado gerado é <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/pronto/generated/cards.json"><code>pronto/generated/cards.json</code></a>.</dd></div>
+        <div><dt>Checagem de layout</dt><dd><a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/android/app/src/androidTest/java/br/com/andrepaim/galoroutine/EditorAccessibilityTest.kt"><code>EditorAccessibilityTest.kt</code></a> testa campos e visibilidade de duas tarefas na primeira área de leitura em retrato. O <a href="https://github.com/andrepaim/galo-routine/blob/android-1.0.0-rc.1/scripts/android-smoke.py"><code>android-smoke.py</code></a> cobre sincronização, manchete salva e aprovação.</dd></div>
       </dl>
     </section>
   </main>

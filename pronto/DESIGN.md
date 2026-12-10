@@ -23,7 +23,7 @@ shell:
 
 # Sistema de design · Rotina do Atleticano
 
-Referência da edição Android **0.5.1-alpha.1**. Hoje recebe a criança com as listras da camisa do Atlético, o saldo e as tarefas do dia. Cada tarefa enviada termina com um chute a gol. A tela identifica a tarefa e suas estrelas pendentes, e a aprovação da família credita o saldo. A manchete dá espaço a uma notícia real do Atlético, com autoria e data preservadas. [Abrir o guia visual em HTML](../docs/android/design-system.html)
+Referência da edição Android **1.0.0-rc.1**. Hoje recebe a criança com as listras da camisa do Atlético, o saldo e as tarefas do dia. Cada tarefa enviada termina com um chute a gol. A tela identifica a tarefa e suas estrelas pendentes, e a aprovação da família credita o saldo. A manchete dá espaço a uma notícia real do Atlético, com autoria e data preservadas. [Abrir o guia visual em HTML](../docs/android/design-system.html)
 
 | Hoje | Comemoração | Notícia | Prêmios |
 | --- | --- | --- | --- |
@@ -79,11 +79,11 @@ As alturas de componentes com texto são mínimas. A página rola com texto ampl
 
 | Componente | Composição e comportamento |
 | --- | --- |
-| Capa de Hoje | Arte abstrata da camisa listrada, a toda largura e com mínimo de 168 dp. Três faixas marfim, trama fina e um recorte diagonal ficam à direita. Manter a data local e o nome como texto na coluna preta à esquerda. A altura cresce com a saudação. [Imagem da capa](../android/app/src/main/res/drawable-nodpi/matchday_stripes.webp) |
+| Capa de Hoje | Arte abstrata da camisa listrada, a toda largura e com mínimo de 168 dp. Três faixas marfim, trama fina e um recorte diagonal ficam à direita. Manter a data local e o nome como texto na coluna preta à esquerda. Se o nome ultrapassar a largura da coluna, a saudação usa a largura inteira. Em telas com menos de 360 dp e fonte acima de 130%, a data também ganha toda a largura. A trama à direita recebe uma proteção escura para manter as letras legíveis. [Imagem da capa](../android/app/src/main/res/drawable-nodpi/matchday_stripes.webp) |
 | Placar de saldo e progresso | Faixa escura a toda largura com duas áreas de largura igual, números marfim, estrela dourada e divisória sólida. Exibir o saldo aprovado e, abaixo dele, as estrelas em revisão. Exibir a fração de tarefas e a barra verde de 4 dp na segunda coluna. A contagem acessível anuncia “0 de 3 concluídas”, por exemplo. Com fonte ampliada as duas partes se empilham. |
 | Linha de tarefa | Painel escuro com mínimo de 69 dp. O círculo aberto marca a tarefa disponível. Relógio e visto distinguem pendência e aprovação. O nome e o estado continuam legíveis junto ao símbolo. O valor acompanha o horário entre os detalhes da tarefa. O botão “Concluir” de 14 sp tem preenchimento dourado, texto em tinta e alvo mínimo de 48 dp e fica à direita ou abaixo dos detalhes com texto ampliado. A linha disponível aceita toque e o botão nomeia a tarefa para teclado e leitor de tela. |
 | Etiqueta de estrelas | Número seguido de ★, texto de 13 sp, raio de 4 dp e preenchimento de 7 × 2 dp. Nos painéis escuros usar dourado sobre tinta com contorno. Na comemoração, dar ao valor real 24 sp em dourado, ao lado de “Aguardando aprovação”. |
-| Painel de prêmio | Painel escuro com ícone de 42 dp, nome e descrição. O custo dourado e a ação “Pedir” com contorno ficam no mesmo painel, após uma divisória contínua. Em largura estreita ou texto ampliado, essa área passa para baixo dos detalhes. Mostrar “Pedir” quando houver saldo e disponibilidade. Nos demais casos, mostrar “Saldo insuficiente” ou “Esgotada”. O histórico usa “Aguardando responsável”, “Entregue” e “Recusado”. |
+| Painel de prêmio | Painel escuro com ícone de 42 dp, nome e descrição. O custo dourado e a ação “Pedir” com contorno ficam no mesmo painel, após uma divisória contínua. Em largura estreita ou texto ampliado, essa área passa para baixo dos detalhes. Com saldo e disponibilidade, usar “Pedir” para aprovação pela família ou “Resgatar” para a troca imediata. Um pedido pendente recebe “Pedido enviado”. Nos demais casos, mostrar “Saldo insuficiente” ou “Esgotada”. O histórico usa “Aguardando responsável”, “Entregue” e “Recusado”. |
 | Ação principal | Botão nativo dourado com texto preto, alvo mínimo de 48 dp, raio de 8 dp, preenchimento de 13 × 6 dp. A ação secundária usa fundo transparente e mantém o alvo. O toque aplica uma onda escura sobre papel e uma onda clara sobre tinta. |
 | Campos e avisos | Campo nativo de 16 sp com mínimo de 52 dp e rótulo associado. Opções e caixas de seleção têm mínimo de 48 dp. Mostrar erro junto ao campo e preservar a edição. A faixa offline informa “Sem conexão · mostrando o que está salvo”. |
 
@@ -97,11 +97,13 @@ As alturas de componentes com texto são mínimas. A página rola com texto ampl
 | Devolvida pela família | “Precisa refazer”, com o motivo quando informado | Concluir de novo, enquanto o dia aceitar alterações |
 | Dia salvo anterior ao dia atual ou período fechado | Nota informa o último dia salvo ou a necessidade de um período aberto | Consulta |
 
-Na revisão, cada item mostra nome e estrelas. As tarefas trazem a data e as ações “Aprovar” e “Recusar”. Os pedidos de prêmio trazem “Entregar” e “Recusar”. Após aprovação, a criança encontra o novo saldo em Hoje. [Linhas, prêmios e revisão](../android/app/src/main/java/br/com/andrepaim/galoroutine/RoutineViews.kt)
+**Revisões.** Começar pela criança identificada por nome, saldo disponível e contagem de tarefas aprovadas hoje. Em seguida vêm os itens que precisam de decisão. Cada tarefa apresenta nome, data, valor e as ações “Aprovar” e “Recusar”. Os pedidos de prêmio têm “Entregar” e “Recusar”. A lista final reúne as tarefas do dia com o estado escrito de cada uma. No dia sem tarefas, “Gerenciar tarefas” leva à aba Rotina. [Painel e fila](../android/app/src/main/java/br/com/andrepaim/galoroutine/RoutineViews.kt)
+
+**Rotina.** O resumo informa a quantidade de tarefas e prêmios ativos e a soma dos valores das tarefas ativas. A ação “Criar prêmios padrão” fica disponível quando o catálogo está sem prêmios ativos. Confirmar antes de inserir os quatro itens, com custos de 5, 8, 10 e 20 estrelas. Uma sugestão do Galo exibe custo e dados do jogo fornecidos pelo calendário. “Adicionar” abre o formulário para ajustar o prêmio antes de salvar. Uma sugestão presente no catálogo recebe “Adicionado ao catálogo”. [Administração da rotina](../android/app/src/main/java/br/com/andrepaim/galoroutine/MainActivity.kt)
 
 ## Navegação e ícones
 
-A barra superior em tinta tem mínimo de 52 dp. Em Hoje e Prêmios a barra inferior distribui três destinos com larguras iguais, alvo mínimo de 62 dp, ícone de 21 dp e rótulo de 13 sp. A seleção combina painel preenchido, traço superior de 26 × 2 dp, ícone e texto dourados e estado selecionado para acessibilidade. As ações da barra superior têm alvo de 48 × 48 dp.
+A barra superior em tinta tem mínimo de 52 dp. Em Hoje e Prêmios a barra inferior distribui três destinos com larguras iguais quando os nomes cabem. Com fonte ampliada, a largura acompanha a palavra. Se os três nomes não couberem na mesma linha, a barra empilha os destinos. Cada um preserva alvo mínimo de 62 dp, ícone de 21 dp e rótulo de 13 sp. A seleção combina painel preenchido, traço superior de 26 × 2 dp, ícone e texto dourados e estado selecionado para acessibilidade. As ações da barra superior têm alvo de 48 × 48 dp.
 
 | Recurso ou símbolo | Uso e tamanho | Nome anunciado |
 | --- | --- | --- |
