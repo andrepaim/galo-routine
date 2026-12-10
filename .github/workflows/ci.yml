@@ -34,7 +34,8 @@ jobs:
         run: cd frontend && npm test -- --run
 
   e2e-tests:
-    runs-on: ubuntu-latest
+    # Playwright 1.58.2 supports Ubuntu 24.04 for Chromium.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
