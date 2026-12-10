@@ -30,10 +30,11 @@ internal data class SavedChildScreen(
                     }
                 }
             }
-            val completed = task?.takeIf { screen == "celebration" }?.let {
+            val completed = task?.takeIf { showsStory }?.let {
                 jsonObject(
                     "name" to it.optString("name").take(500), "starValue" to it.optInt("starValue"),
-                    "sentToday" to it.optInt("sentToday"), "totalToday" to it.optInt("totalToday")
+                    "sentToday" to it.optInt("sentToday"), "totalToday" to it.optInt("totalToday"),
+                    "replay" to it.optBoolean("replay")
                 )
             }
             return jsonObject(

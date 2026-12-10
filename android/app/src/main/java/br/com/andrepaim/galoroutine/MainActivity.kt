@@ -170,7 +170,10 @@ class MainActivity : AppCompatActivity() {
     private fun navigate(event: String, reload: Boolean = true): Boolean {
         val target = program.next(screen, event) ?: return false
         if (target == "today" && parentToken != null) lockParent()
+        if (event == "replay" && celebratingTask == null) return false
         val previous = screen
+        if (event == "replay") celebratingTask?.put("replay", true)
+        if (target != "celebration" && !(target == "news" && previous == "celebration")) celebratingTask = null
         screen = target
         banner = null
         if (target == "news" && previous != "celebration") headlineLoading = true
@@ -455,7 +458,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun markHeadlineSeen() {
-        if (!visiblyActive) return
+        if (!visiblyActive || celebratingTask?.optBoolean("replay") == true) return
         val item = headline ?: return
         val session = device ?: return
         runIo({ repository.markSeen(item, session) }, onError = {
@@ -694,6 +697,7 @@ class MainActivity : AppCompatActivity() {
         if (!offline) item.text("url")?.takeIf { it.startsWith("https://") }?.let { url ->
             views.newsLink { openNews(url) }
         }
+        if (celebratingTask != null) views.replayGoal { navigate("replay") }
     }
 
     private fun <T> perform(task: () -> T, success: (T) -> Unit) {

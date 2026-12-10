@@ -57,7 +57,7 @@ machine: omni.#Machine & {
 			on: {advance: "news", back: "news"}
 			after: "\(_delay)": "news"
 		}
-		news: on:    {dismiss: "today", back: "today"}
+		news: on:    {dismiss: "today", back: "today", replay: "celebration"}
 		pin: on:     {unlock: "review", back: "today"}
 		review: on:  {manage: "manage", periods: "periods", pair: "pair", lock: "today", back: "today"}
 		manage: on:  {review: "review", periods: "periods", lock: "today", back: "review"}

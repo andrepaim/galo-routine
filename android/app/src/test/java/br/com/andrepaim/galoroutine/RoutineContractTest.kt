@@ -97,8 +97,11 @@ class RoutineContractTest {
             val viewer = SavedChildScreen.encode(screen, session, item, task, 0, offline = false)
             val restored = SavedChildScreen.restore(viewer, session)
             assertEquals(screen, restored?.screen)
-            assertNull(restored?.task)
+            if (screen == "news") assertEquals("Ler", restored?.task?.optString("name"))
+            else assertNull(restored?.task)
         }
+        val standaloneNews = SavedChildScreen.encode("news", session, item, null, 0, false)
+        assertNull(SavedChildScreen.restore(standaloneNews, session)?.task)
     }
 
     @Test

@@ -481,6 +481,17 @@ internal class RoutineViews(private val context: MainActivity) {
         }, LinearLayout.LayoutParams(-1, -2))
     }
 
+    fun replayGoal(replay: () -> Unit) {
+        val bar = row().apply { gravity = Gravity.CENTER }
+        page.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        bar.addView(button(string(R.string.club_replay_goal), action = replay).apply {
+            setTextColor(paper)
+            background = ripple(ink, radius = 20, light = true)
+            setCompoundDrawables(iconDrawable(R.drawable.club_replay, gold, 18), null, null, null)
+            compoundDrawablePadding = dp(8)
+        })
+    }
+
     fun showProntoCard(card: View) {
         page.addView(card, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }

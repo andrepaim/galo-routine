@@ -56,7 +56,8 @@
         "news": {
             "go_to_today": "today",
             "dismiss": "today",
-            "back": "today"
+            "back": "today",
+            "replay": "celebration"
         },
         "pin": {
             "go_to_today": "today",

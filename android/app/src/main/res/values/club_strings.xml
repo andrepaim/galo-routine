@@ -34,5 +34,6 @@
     <string name="club_task_count">%1$d de %2$d concluídas</string>
     <string name="club_item_stars">%1$d ★</string>
     <string name="club_action_for_item">%1$s: %2$s</string>
+    <string name="club_replay_goal">Rever meu gol</string>
     <string name="club_read_news">Ler notícia completa</string>
 </resources>
