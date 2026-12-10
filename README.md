@@ -14,7 +14,7 @@ Today shows the child’s name, available stars and daily tasks. Completing a ta
 |:---:|:---:|:---:|
 | ![Oi, Bia! A arquibancada, o saldo de 12 estrelas e as três tarefas do dia.](screenshots/android/hoje.png) | ![Arrasou! Organizar a mochila vale três estrelas e aguarda aprovação.](screenshots/android/celebracao.png) | ![Manchete da Rádio Itatiaia, com data de publicação e botão para abrir a matéria.](screenshots/android/manchete.png) |
 
-These screenshots show the Android app running with a test household and a live news feed. [See the rewards screen](screenshots/android/premios.png). For installation, pairing and a disposable test household, see the [family alpha guide](docs/android/family-alpha.md). The [Pronto product model](pronto/README.md) defines the Android screens and transitions.
+These screenshots show the Android app running with a test household and a live news feed. [See the rewards screen](screenshots/android/premios.png). For installation, pairing and a disposable test household, see the [family alpha guide](docs/android/family-alpha.md). The [standalone HTML design guide](https://github.com/andrepaim/galo-routine/releases/download/android-0.3.0-alpha.1/design-system.html) shows the palette, typography, icons and component states. Its [design reference](pronto/DESIGN.md) maps the examples to the implementation. The [Pronto product model](pronto/README.md) defines the screens and transitions.
 
 ## Screenshots
 
