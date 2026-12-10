@@ -1,0 +1,11 @@
+<resources>
+    <item name="screen_title" type="id" />
+    <item name="pair_code" type="id" />
+    <item name="pair_device" type="id" />
+    <item name="open_parent" type="id" />
+    <item name="parent_pin" type="id" />
+    <item name="unlock_parent" type="id" />
+    <item name="star_balance" type="id" />
+    <item name="news_title" type="id" />
+    <item name="close_news" type="id" />
+</resources>
