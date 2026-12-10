@@ -668,28 +668,7 @@ internal class RoutineViews(private val context: MainActivity) {
         if (rewards.isNotEmpty()) content.addView(sectionHeading(string(R.string.club_rewards_section), paper).apply {
             setPadding(0, dp(16), 0, 0)
         })
-        rewards.forEach { reward ->
-            val entry = catalogueTicket(content)
-            val name = reward.getString("name")
-            val cost = reward.optInt("starCost")
-            itemTitle(entry, name, reward.text("description"), reward.text("icon"), R.drawable.club_prize, onInk = true)
-            val available = reward.optString("availability") != "limited" || reward.optInt("quantity") > 0
-            val costAndAction = row().apply {
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(5), 0, 0)
-            }
-            entry.addView(costAndAction)
-            costAndAction.addView(starChip(cost, onInk = true))
-            if (available && cost <= balance) {
-                costAndAction.addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-                costAndAction.addView(taskButton("Pedir", name, true) { redeem(reward) }.apply {
-                    background = ripple(gold, radius = 5)
-                })
-            } else {
-                costAndAction.addView(label(if (available) "Saldo insuficiente" else "Esgotada", 14, darkMuted),
-                    LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
-            }
-        }
+        rewards.forEach { reward -> rewardTicket(content, reward, balance, redeem) }
         val previous = data?.rows("redemptions").orEmpty()
         if (previous.isNotEmpty()) {
             content.addView(sectionHeading("Meus pedidos", paper).apply { setPadding(0, dp(16), 0, 0) })
@@ -703,6 +682,47 @@ internal class RoutineViews(private val context: MainActivity) {
                 itemTitle(item, entry.optString("rewardName"), null, null, R.drawable.club_prize, onInk = true)
                 item.addView(label(status.first, 14, status.second).apply { setPadding(0, dp(5), 0, 0) })
             }
+        }
+    }
+
+    private fun rewardTicket(parent: LinearLayout, reward: JSONObject, balance: Int, redeem: (JSONObject) -> Unit) {
+        val below = stackActions
+        val name = reward.getString("name")
+        val cost = reward.optInt("starCost")
+        val available = reward.optString("availability") != "limited" || reward.optInt("quantity") > 0
+        val ticket = ProgrammeTicket(darkPanel, inkRule, density(), rail = goldDark, stubColor = goldPale, stubBelow = below)
+        val card = (if (below) column() else row()).apply { background = ticket }
+        parent.addView(card, cardParams())
+
+        val detail = column().apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(14), dp(10), dp(10), dp(10))
+        }
+        card.addView(detail, if (below) LinearLayout.LayoutParams(-1, -2) else LinearLayout.LayoutParams(0, -1, 1f))
+        itemTitle(detail, name, reward.text("description"), reward.text("icon"), R.drawable.club_prize, onInk = true)
+
+        val stub = (if (below) row() else column()).apply {
+            gravity = if (below) Gravity.CENTER_VERTICAL else Gravity.CENTER
+            setPadding(dp(11), dp(8), dp(11), dp(8))
+            addOnLayoutChangeListener { view, _, _, _, _, _, _, _, _ ->
+                ticket.setStubSize(if (below) view.height else view.width)
+            }
+        }
+        card.addView(stub, LinearLayout.LayoutParams(if (below) -1 else dp(100), -2))
+        stub.addView(display(string(R.string.club_item_stars, cost), 28, goldDark).apply {
+            isAccessibilityHeading = false
+        }, LinearLayout.LayoutParams(-2, -2).apply { if (below) marginEnd = dp(9) })
+
+        if (available && cost <= balance) {
+            stub.addView(taskButton("Pedir", name) { redeem(reward) }.apply {
+                background = InsetDrawable(ripple(Color.TRANSPARENT, radius = 12, line = goldDark), 0, dp(6), 0, dp(6))
+                setPadding(dp(9), dp(3), dp(9), dp(3))
+            })
+        } else {
+            stub.addView(label(if (available) "Saldo insuficiente" else "Esgotada", 13, goldDark, bold = true).apply {
+                gravity = if (below) Gravity.START else Gravity.CENTER
+                setPadding(0, dp(4), 0, 0)
+            }, if (below) LinearLayout.LayoutParams(0, -2, 1f) else LinearLayout.LayoutParams(-1, -2))
         }
     }
 

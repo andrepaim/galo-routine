@@ -56,13 +56,17 @@ internal class ProgrammeTicket(
     private val density: Float,
     private val perforated: Boolean = false,
     private val rail: Int? = null,
-    private val serratedBottom: Boolean = false
+    private val serratedBottom: Boolean = false,
+    private val stubColor: Int? = null,
+    private val stubBelow: Boolean = false
 ) : Drawable() {
     private val silhouette = Path()
     private val cuts = Path()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val perforation = DashPathEffect(floatArrayOf(2 * density, 3 * density), 0f)
-    private var midX = 0f
+    private var seamX = 0f
+    private var seamY = 0f
+    private var stubExtent = 0
     private var alpha = 255
 
     override fun onBoundsChange(bounds: Rect) {
@@ -73,10 +77,14 @@ internal class ProgrammeTicket(
         silhouette.reset()
         silhouette.addRoundRect(area, radius, radius, Path.Direction.CW)
         cuts.reset()
-        midX = area.centerX()
-        if (perforated) {
-            cuts.addCircle(midX, area.top, 5 * density, Path.Direction.CW)
-            cuts.addCircle(midX, area.bottom, 5 * density, Path.Direction.CW)
+        seamX = if (stubExtent > 0) bounds.right - stubExtent.toFloat() else area.centerX()
+        seamY = bounds.bottom - stubExtent.toFloat()
+        if (stubExtent > 0 && stubBelow) {
+            cuts.addCircle(area.left, seamY, 5 * density, Path.Direction.CW)
+            cuts.addCircle(area.right, seamY, 5 * density, Path.Direction.CW)
+        } else if (perforated || stubExtent > 0) {
+            cuts.addCircle(seamX, area.top, 5 * density, Path.Direction.CW)
+            cuts.addCircle(seamX, area.bottom, 5 * density, Path.Direction.CW)
         }
         if (serratedBottom) {
             val step = 8 * density
@@ -96,6 +104,17 @@ internal class ProgrammeTicket(
         paint.style = Paint.Style.FILL
         setPaintColor(fill)
         canvas.drawPath(silhouette, paint)
+        if (stubColor != null && stubExtent > 0) {
+            val save = canvas.save()
+            canvas.clipPath(silhouette)
+            setPaintColor(stubColor)
+            if (stubBelow) {
+                canvas.drawRect(bounds.left.toFloat(), seamY, bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
+            } else {
+                canvas.drawRect(seamX, bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(), paint)
+            }
+            canvas.restoreToCount(save)
+        }
         if (rail != null) {
             val save = canvas.save()
             canvas.clipPath(silhouette)
@@ -111,12 +130,23 @@ internal class ProgrammeTicket(
         paint.strokeWidth = density
         setPaintColor(line)
         canvas.drawPath(silhouette, paint)
-        if (perforated) {
+        if (perforated || stubExtent > 0) {
             val inset = 9 * density
             paint.pathEffect = perforation
-            canvas.drawLine(midX, bounds.top + inset, midX, bounds.bottom - inset, paint)
+            if (stubExtent > 0 && stubBelow) {
+                canvas.drawLine(bounds.left + inset, seamY, bounds.right - inset, seamY, paint)
+            } else {
+                canvas.drawLine(seamX, bounds.top + inset, seamX, bounds.bottom - inset, paint)
+            }
             paint.pathEffect = null
         }
+    }
+
+    fun setStubSize(size: Int) {
+        if (size == stubExtent) return
+        stubExtent = size
+        onBoundsChange(bounds)
+        invalidateSelf()
     }
 
     private fun setPaintColor(color: Int) {
