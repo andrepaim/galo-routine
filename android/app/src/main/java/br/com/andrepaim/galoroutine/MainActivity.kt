@@ -1,5 +1,6 @@
 package br.com.andrepaim.galoroutine
 
+import android.animation.ValueAnimator
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import androidx.activity.OnBackPressedCallback
@@ -7,6 +8,9 @@ import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.WindowInsets
+import android.view.accessibility.AccessibilityManager
+import android.view.animation.DecelerateInterpolator
+import androidx.core.view.doOnLayout
 import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
 import android.content.Intent
@@ -170,8 +174,8 @@ class MainActivity : AppCompatActivity() {
         screen = target
         banner = null
         if (target == "news" && previous != "celebration") headlineLoading = true
-        if (target == "celebration") celebrationDeadline = SystemClock.elapsedRealtime() + program.celebrationDelayMs
-        render()
+        if (target == "celebration") celebrationDeadline = SystemClock.elapsedRealtime() + celebrationTimeout()
+        render(enteringCelebration = target == "celebration")
         when (target) {
             "celebration" -> startCelebration()
             "news" -> {
@@ -183,12 +187,20 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
+    private fun celebrationTimeout(): Long {
+        val accessibility = getSystemService(AccessibilityManager::class.java)
+        return accessibility.getRecommendedTimeoutMillis(
+            program.celebrationDelayMs.toInt(),
+            AccessibilityManager.FLAG_CONTENT_TEXT or AccessibilityManager.FLAG_CONTENT_CONTROLS
+        ).toLong()
+    }
+
     private fun startCelebration() {
         if (!visiblyActive) return
         celebration?.cancel()
         celebration = activities.launch {
             val remaining = celebrationDeadline - SystemClock.elapsedRealtime()
-            delay(remaining.coerceIn(0L, program.celebrationDelayMs))
+            delay(remaining.coerceIn(0L, celebrationTimeout()))
             if (visiblyActive && screen == "celebration") navigate("advance")
         }
     }
@@ -613,7 +625,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun showCelebration() {
+    private fun showCelebration(entering: Boolean) {
         val task = celebratingTask
         val card = cards.present("celebration", mapOf(
             "taskName" to task?.optString("name").orEmpty(),
@@ -622,9 +634,16 @@ class MainActivity : AppCompatActivity() {
             if (target == program.next(screen, "advance")) navigate("advance")
         }
         views.showProntoCard(card)
-        card.scaleX = 0.94f
-        card.scaleY = 0.94f
-        card.animate().scaleX(1f).scaleY(1f).setDuration(300).start()
+        if (entering && ValueAnimator.areAnimatorsEnabled()) {
+            card.doOnLayout {
+                card.pivotX = card.width * 0.5f
+                card.pivotY = 0f
+                card.rotation = -1.6f
+                card.translationY = -12f * resources.displayMetrics.density
+                card.animate().rotation(0f).translationY(0f)
+                    .setInterpolator(DecelerateInterpolator()).setDuration(300).start()
+            }
+        }
     }
 
     private fun showHeadline() {
@@ -708,7 +727,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun render() {
+    private fun render(enteringCelebration: Boolean = false) {
         val title = program.title(screen)
         views.begin(screen)
         views.message(banner, offline && screen == "today" && today != null)
@@ -745,7 +764,7 @@ class MainActivity : AppCompatActivity() {
                 )
                 if (onToday) views.today(today, ::taskAction) else views.rewards(title, rewards, ::redeem)
             }
-            "celebration" -> showCelebration()
+            "celebration" -> showCelebration(enteringCelebration)
             "news" -> showHeadline()
             "review", "manage", "periods" -> {
                 val reviewing = screen == "review"
