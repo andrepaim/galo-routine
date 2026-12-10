@@ -414,6 +414,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 headline = result.second
                 celebratingTask = task
+                views.root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
                     if (session === device) {
