@@ -1,0 +1,33 @@
+<resources>
+    <string name="club_brand">Rotina do\nAtleticano</string>
+    <string name="club_today">Hoje</string>
+    <string name="club_rewards">Prêmios</string>
+    <string name="club_news">Notícias</string>
+    <string name="club_rewards_title">Meus prêmios</string>
+    <string name="club_news_title">Notícias do Galo</string>
+    <string name="club_family">Área da família</string>
+    <string name="club_open_parent">Área dos responsáveis</string>
+    <string name="club_reviews">Revisões</string>
+    <string name="club_manage">Rotina</string>
+    <string name="club_manage_description">Gerenciar rotina</string>
+    <string name="club_periods">Períodos</string>
+    <string name="club_more">Mais opções</string>
+    <string name="club_refresh">Atualizar</string>
+    <string name="club_unlink">Desvincular este aparelho</string>
+    <string name="club_pair_another">Parear outro aparelho</string>
+    <string name="club_back_today">Voltar para hoje</string>
+    <string name="club_back_reviews">Voltar para revisões</string>
+    <string name="club_tasks">Minhas tarefas</string>
+    <string name="club_rewards_section">Prêmios disponíveis</string>
+    <string name="club_star_balance">Estrelas disponíveis</string>
+    <plurals name="club_star_balance_accessibility">
+        <item quantity="one">%1$d estrela disponível</item>
+        <item quantity="other">%1$d estrelas disponíveis</item>
+    </plurals>
+    <string name="club_pending_stars">%1$d ★ aguardando revisão</string>
+    <string name="club_greeting">Oi, %1$s!</string>
+    <string name="club_task_count">%1$d de %2$d concluídas</string>
+    <string name="club_item_stars">%1$d ★</string>
+    <string name="club_action_for_item">%1$s: %2$s</string>
+    <string name="club_read_news">Ler notícia completa</string>
+</resources>

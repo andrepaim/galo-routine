@@ -104,8 +104,8 @@ class EditorAccessibilityTest {
             scenario.onActivity { activity ->
                 val views = routineViews(activity)
                 var entered = ""
-                views.begin("pin", "Área da família", includeTitle = true)
-                views.pin({ entered = it }) {}
+                views.begin("pin")
+                views.pin("Área da família") { entered = it }
                 val field = views.root.findViewById<EditText>(R.id.parent_pin)
                 field.setText("01234567")
                 views.root.findViewById<View>(R.id.unlock_parent).performClick()
@@ -116,8 +116,7 @@ class EditorAccessibilityTest {
         }
     }
 
-    private fun routineViews(activity: MainActivity): RoutineViews =
-        activity.assets.open("galo.json").bufferedReader().use { RoutineViews(activity, ProntoProgram(it.readText())) }
+    private fun routineViews(activity: MainActivity) = RoutineViews(activity)
 
     private inline fun <reified T : View> AlertDialog.field(name: String): T =
         checkNotNull(findViewById<T>(control<TextView>(name).labelFor))

@@ -1,0 +1,16 @@
+<resources>
+    <color name="club_ink">#101110</color>
+    <color name="club_ink_panel">#20211F</color>
+    <color name="club_ink_muted">#BEBBB0</color>
+    <color name="club_paper">#F4F0E5</color>
+    <color name="club_paper_panel">#FFFCF4</color>
+    <color name="club_paper_rule">#DAD4C5</color>
+    <color name="club_paper_muted">#5D584D</color>
+    <color name="club_gold">#E7B849</color>
+    <color name="club_gold_pale">#F4E4B7</color>
+    <color name="club_gold_dark">#694D0D</color>
+    <color name="club_approved">#28583D</color>
+    <color name="club_approved_pale">#DAE9DB</color>
+    <color name="club_warning">#862D21</color>
+    <color name="club_warning_pale">#F9E1D7</color>
+</resources>
