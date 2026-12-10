@@ -79,7 +79,7 @@ internal class RoutineRepository(private val store: DeviceStore) {
 
     fun queueCompletion(taskId: String, undo: Boolean): TodayResult? {
         val snapshot = store.today() ?: return null
-        if (!isCurrentDate(snapshot)) return null
+        if (!canChangeTodayTasks(snapshot)) return null
         val commands = store.commands()
         val projected = overlayCommands(snapshot, commands)
         val task = projected.rows("tasks").firstOrNull { it.optString("id") == taskId } ?: return null

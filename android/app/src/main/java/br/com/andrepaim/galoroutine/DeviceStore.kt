@@ -8,12 +8,19 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-internal data class DeviceSession(val token: String, val role: String, val familyId: String, val origin: String)
+internal data class DeviceSession(
+    val token: String,
+    val role: String,
+    val familyId: String,
+    val origin: String,
+    val localId: String = UUID.randomUUID().toString()
+)
 internal data class CompletionCommand(
     val id: String, val taskId: String, val date: String, val undo: Boolean, val completionId: String? = null
 ) {
@@ -35,23 +42,33 @@ internal class DeviceStore(context: Context) {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
             val data = JSONObject(cipher.doFinal(body).toString(Charsets.UTF_8))
-            DeviceSession(data.getString("token"), data.getString("role"), data.getString("familyId"), data.getString("origin"))
+            val existingId = data.text("localId")
+            DeviceSession(
+                data.getString("token"), data.getString("role"), data.getString("familyId"), data.getString("origin"),
+                existingId ?: UUID.randomUUID().toString()
+            ).also { session ->
+                if (existingId == null) saveSession(session, resetCache = false)
+            }
         } catch (_: Exception) {
             clear()
             null
         }
     }
 
-    fun pair(session: DeviceSession) {
+    fun pair(session: DeviceSession) = saveSession(session, resetCache = true)
+
+    private fun saveSession(session: DeviceSession, resetCache: Boolean) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())
         val data = jsonObject(
-            "token" to session.token, "role" to session.role, "familyId" to session.familyId, "origin" to session.origin
+            "token" to session.token, "role" to session.role, "familyId" to session.familyId,
+            "origin" to session.origin, "localId" to session.localId
         )
         val encrypted = listOf(cipher.iv, cipher.doFinal(data.toString().toByteArray(Charsets.UTF_8)))
             .joinToString(".") { Base64.encodeToString(it, Base64.NO_WRAP) }
-        verifyWrite(preferences.edit().clear().putString("session", encrypted)
-            .commit())
+        val edit = preferences.edit()
+        if (resetCache) edit.clear()
+        verifyWrite(edit.putString("session", encrypted).commit())
     }
 
     fun clear() = verifyWrite(preferences.edit().clear().commit())

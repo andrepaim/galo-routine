@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.inputmethod.InputMethodManager
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
     private var busy = false
     private var refreshing = false
     private var celebration: Job? = null
+    private var celebrationDeadline = 0L
     private var liveConnection: Job? = null
     private var offlineRetry: Job? = null
     private var midnight: Job? = null
@@ -68,6 +70,7 @@ class MainActivity : AppCompatActivity() {
     private var suggestions: List<JSONObject> = emptyList()
     private var periods: List<JSONObject>? = null
     private var familySettings: JSONObject? = null
+    private var periodZone: ZoneId? = null
     private var celebratingTask: JSONObject? = null
     private var activeDialog: AlertDialog? = null
 
@@ -103,10 +106,26 @@ class MainActivity : AppCompatActivity() {
             device = saved?.first
             saved?.second?.let(::applyToday)
             if (device == null) screen = program.next(screen, "pair") ?: error("Missing pairing route")
+            SavedChildScreen.restore(savedInstanceState?.getString(CHILD_SCREEN_STATE), device)?.let { savedScreen ->
+                screen = savedScreen.screen
+                headline = savedScreen.headline
+                celebratingTask = savedScreen.task
+                celebrationDeadline = savedScreen.celebrationDeadline
+                offline = savedScreen.offline
+            }
             initialized = true
             render()
             refresh()
             startLiveConnection()
+            if (screen == "celebration") startCelebration()
+            if (screen == "news") markHeadlineSeen()
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        SavedChildScreen.encode(screen, device, headline, celebratingTask, celebrationDeadline, offline)?.let {
+            outState.putString(CHILD_SCREEN_STATE, it)
         }
     }
 
@@ -151,6 +170,7 @@ class MainActivity : AppCompatActivity() {
         screen = target
         banner = null
         if (target == "news" && previous != "celebration") headlineLoading = true
+        if (target == "celebration") celebrationDeadline = SystemClock.elapsedRealtime() + program.celebrationDelayMs
         render()
         when (target) {
             "celebration" -> startCelebration()
@@ -167,7 +187,8 @@ class MainActivity : AppCompatActivity() {
         if (!visiblyActive) return
         celebration?.cancel()
         celebration = activities.launch {
-            delay(program.celebrationDelayMs)
+            val remaining = celebrationDeadline - SystemClock.elapsedRealtime()
+            delay(remaining.coerceIn(0L, program.celebrationDelayMs))
             if (visiblyActive && screen == "celebration") navigate("advance")
         }
     }
@@ -253,10 +274,11 @@ class MainActivity : AppCompatActivity() {
                     )
                 } else null
                 "rewards" -> api.objectAt("/rewards", session.token)
-                "periods" -> if (grant != null) PeriodData(
-                    api.arrayAt("/periods", session.token, grant),
-                    api.objectAt("/family", session.token, grant).optJSONObject("settings")
-                ) else null
+                "periods" -> if (grant != null) {
+                    val family = api.objectAt("/family", session.token, grant)
+                    PeriodData(api.arrayAt("/periods", session.token, grant),
+                        family.optJSONObject("settings"), familyZone(family))
+                } else null
                 else -> repository.refreshToday(session)
             }
         }, onError = {
@@ -296,9 +318,10 @@ class MainActivity : AppCompatActivity() {
                         "periods" -> {
                             val result = data as? PeriodData ?: return@runIo
                             if (quiet && periods?.toString() == result.periods.toString() &&
-                                familySettings?.toString() == result.settings?.toString()) return@runIo
+                                familySettings?.toString() == result.settings?.toString() && periodZone == result.zone) return@runIo
                             periods = result.periods
                             familySettings = result.settings
+                            periodZone = result.zone
                         }
                         else -> return@runIo
                     }
@@ -345,8 +368,8 @@ class MainActivity : AppCompatActivity() {
     private fun unlock(pin: String) {
         val session = device ?: return
         val generation = foregroundGeneration
-        if (pin.length !in 4..6) {
-            banner = "Digite o PIN da família."
+        if (!ParentPin.isValid(pin)) {
+            banner = "Digite de ${ParentPin.MIN_LENGTH} a ${ParentPin.MAX_LENGTH} dígitos."
             views.message(banner, false)
             return
         }
@@ -524,6 +547,7 @@ class MainActivity : AppCompatActivity() {
         suggestions = emptyList()
         periods = null
         familySettings = null
+        periodZone = null
     }
 
     private fun showError(error: Exception) {
@@ -708,7 +732,7 @@ class MainActivity : AppCompatActivity() {
                 { refresh() }, { navigate(it) }
             )
             "periods" -> views.periods(
-                periods, familySettings, ::finishPeriod, ::editPeriodSettings,
+                periods, familySettings, periodZone ?: familyZone(today), ::finishPeriod, ::editPeriodSettings,
                 { mutate("/periods/start", "POST", JSONObject()) }, { refresh() }, { navigate(it) }
             )
             "rewards" -> views.rewards(rewards, ::redeem, { refresh() }) { navigate("back") }
@@ -717,13 +741,15 @@ class MainActivity : AppCompatActivity() {
     }
 }
 
+private const val CHILD_SCREEN_STATE = "child-screen"
+
 private data class ManageData(
     val tasks: List<JSONObject>,
     val rewards: List<JSONObject>,
     val suggestions: List<JSONObject>
 )
 
-private data class PeriodData(val periods: List<JSONObject>, val settings: JSONObject?)
+private data class PeriodData(val periods: List<JSONObject>, val settings: JSONObject?, val zone: ZoneId)
 
 private fun normalizedHeadline(value: String): String =
     Normalizer.normalize(value, Normalizer.Form.NFD)

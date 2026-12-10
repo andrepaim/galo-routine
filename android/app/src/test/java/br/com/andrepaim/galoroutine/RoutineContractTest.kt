@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 
 class RoutineContractTest {
     @Test
@@ -63,6 +65,76 @@ class RoutineContractTest {
         assertEquals(listOf(null, "server-id", null), updated.map { it.completionId })
         assertEquals("server-id", CompletionCommand(updated[1].json()).completionId)
         assertEquals(listOf(following, undo), assignCompletionToUndo(listOf(following, undo), issue, "server-id"))
+    }
+
+    @Test
+    fun childSnapshotRestoresOnlyWithinTheSamePairingAndFamily() {
+        val session = DeviceSession("private-token", "parent", "family", "https://family.example", "paired-device")
+        val item = jsonObject("id" to "headline-a", "title" to "Notícia do Galo")
+        val task = jsonObject("name" to "Ler", "starValue" to 3, "requiresProof" to true)
+        val encoded = checkNotNull(SavedChildScreen.encode("celebration", session, item, task, 10_000, offline = true))
+
+        assertNull(SavedChildScreen.restore(encoded, session.copy(localId = "paired-again")))
+        assertNull(SavedChildScreen.restore(encoded, session.copy(familyId = "other-family")))
+        assertNull(SavedChildScreen.restore(encoded, null))
+        val saved = checkNotNull(SavedChildScreen.restore(encoded, session))
+        assertEquals("celebration", saved.screen)
+        assertEquals("headline-a", saved.headline?.optString("id"))
+        assertEquals("Ler", saved.task?.optString("name"))
+        assertEquals(3, saved.task?.optInt("starValue"))
+        assertEquals(10_000L, saved.celebrationDeadline)
+        assertEquals(true, saved.offline)
+        assertEquals(false, encoded.contains("private-token"))
+        assertEquals(false, encoded.contains("requiresProof"))
+
+        for (screen in listOf("pin", "review", "manage", "periods", "pair")) {
+            assertNull(SavedChildScreen.encode(screen, session, item, task, 0, offline = false))
+        }
+        for (screen in listOf("rewards", "news")) {
+            val viewer = SavedChildScreen.encode(screen, session, item, task, 0, offline = false)
+            val restored = SavedChildScreen.restore(viewer, session)
+            assertEquals(screen, restored?.screen)
+            assertNull(restored?.task)
+        }
+    }
+
+    @Test
+    fun nativeParentPinAcceptsTheServerRangeAndPreservesLeadingZeros() {
+        assertEquals(true, ParentPin.isValid("0123"))
+        assertEquals(true, ParentPin.isValid("01234567"))
+        assertEquals(false, ParentPin.isValid("123"))
+        assertEquals(false, ParentPin.isValid("012345678"))
+        assertEquals(false, ParentPin.isValid("0123456x"))
+    }
+
+    @Test
+    fun todayMutationsRequireTheCurrentHouseholdDateAndAnOpenPeriod() {
+        val day = LocalDate.parse("2026-12-10")
+        val snapshot = jsonObject("date" to day.toString(), "timeZone" to "America/Sao_Paulo")
+        val period = jsonObject("startDay" to "2026-12-06", "endDay" to "2026-12-12", "status" to "active")
+
+        assertEquals(false, canChangeTodayTasks(snapshot, day))
+        snapshot.put("period", period)
+        assertEquals(true, canChangeTodayTasks(snapshot, day))
+        assertEquals(false, canChangeTodayTasks(snapshot, day.plusDays(1)))
+        period.put("status", "completed")
+        assertEquals(false, canChangeTodayTasks(snapshot, day))
+        period.put("status", "active").put("endDay", "2026-12-09")
+        assertEquals(false, canChangeTodayTasks(snapshot, day))
+    }
+
+    @Test
+    fun aClosedPeriodShowsItsHouseholdLocalEndPlusOneAsTheNextStart() {
+        val zone = ZoneId.of("America/Sao_Paulo")
+        val day = LocalDate.parse("2026-12-10")
+        val closed = jsonObject("startDate" to "2026-12-06T03:00:00Z", "endDate" to "2026-12-13T02:59:59.999Z",
+            "status" to "completed")
+        val next = LocalDate.parse("2026-12-13")
+        assertEquals(next, nextManualPeriodStart(listOf(closed), day, zone))
+        assertEquals(next, nextManualPeriodStart(listOf(closed), next, zone))
+        assertEquals(day, nextManualPeriodStart(emptyList(), day, zone))
+        closed.put("status", "active")
+        assertNull(nextManualPeriodStart(listOf(closed), day, zone))
     }
 
     @Test

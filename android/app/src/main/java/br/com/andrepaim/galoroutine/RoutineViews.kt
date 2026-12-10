@@ -25,6 +25,7 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -153,7 +154,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
                 id = R.id.parent_pin
                 importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
                 isSaveEnabled = false
-                filters = arrayOf(InputFilter.LengthFilter(6))
+                filters = arrayOf(InputFilter.LengthFilter(ParentPin.MAX_LENGTH))
             }
         page.addView(pin)
         page.addView(button("Desbloquear", true) { unlock(pin.text.toString()) }.apply { id = R.id.unlock_parent })
@@ -170,6 +171,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
             val pending = tasks.filter { it.optString("status") == "pending" }.sumOf { it.optInt("starValue") }
             val completed = tasks.count { it.optString("status") in setOf("pending", "approved") }
             val current = isCurrentDate(data)
+            val canChangeTasks = canChangeTodayTasks(data)
 
             val score = panel(page)
             score.addView(label(data.text("childName") ?: "Minha torcida", 16, textColor, bold = true))
@@ -183,6 +185,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
 
             page.addView(heading("Minhas tarefas", 23).apply { setPadding(0, dp(15), 0, dp(3)) })
             if (!current) page.addView(label("Mostrando o último dia salvo. Atualize para registrar novas tarefas.", 15, warning))
+            else if (!canChangeTasks) page.addView(label("Você pode registrar tarefas quando um período estiver aberto.", 15, muted))
             if (tasks.isEmpty()) page.addView(label("Nenhuma tarefa para este dia.", 16, muted))
             if (tasks.isNotEmpty()) page.addView(label("$completed de ${tasks.size} concluídas", 14, muted))
             tasks.forEach { task ->
@@ -195,10 +198,10 @@ internal class RoutineViews(private val context: MainActivity, private val progr
                 item.addView(label(details.joinToString(" · "), 14, gold))
                 task.text("description")?.takeIf(String::isNotBlank)?.let { item.addView(label(it, 15, muted)) }
                 when (task.optString("status")) {
-                    "available" -> if (current) item.addView(taskButton("Concluir", name, true) { onTask(task, false) })
+                    "available" -> if (canChangeTasks) item.addView(taskButton("Concluir", name, true) { onTask(task, false) })
                     "pending" -> {
                         item.addView(label(if (task.optBoolean("queued")) "Aguardando sincronização" else "Aguardando revisão", 15, muted))
-                        if (current) item.addView(taskButton("Desfazer", name) { onTask(task, true) })
+                        if (canChangeTasks) item.addView(taskButton("Desfazer", name) { onTask(task, true) })
                     }
                     "approved" -> item.addView(label("Aprovada", 15, gold, bold = true))
                     "rejected" -> {
@@ -206,7 +209,7 @@ internal class RoutineViews(private val context: MainActivity, private val progr
                         task.optJSONObject("completion")?.text("rejectionReason")?.takeIf(String::isNotBlank)?.let {
                             item.addView(label(it, 15, muted))
                         }
-                        if (current) item.addView(taskButton("Concluir de novo", name, true) { onTask(task, false) })
+                        if (canChangeTasks) item.addView(taskButton("Concluir de novo", name, true) { onTask(task, false) })
                     }
                 }
             }
@@ -310,21 +313,29 @@ internal class RoutineViews(private val context: MainActivity, private val progr
     }
 
     fun periods(
-        items: List<JSONObject>?, settings: JSONObject?, close: (JSONObject) -> Unit, edit: () -> Unit,
-        start: () -> Unit, refresh: () -> Unit, navigate: (String) -> Unit
+        items: List<JSONObject>?, settings: JSONObject?, zone: ZoneId, close: (JSONObject) -> Unit,
+        edit: () -> Unit, start: () -> Unit, refresh: () -> Unit, navigate: (String) -> Unit
     ) {
         if (settings != null) page.addView(button("Configurar períodos", true, edit))
         if (items == null) page.addView(label("Carregando períodos…", 16, muted))
         if (items?.isEmpty() == true) page.addView(label("Nenhum período registrado.", 16, muted))
-        if (settings?.optBoolean("autoRollPeriods", true) == false && items?.none {
-                it.optString("status") == "active"
-            } == true) page.addView(button("Iniciar período", action = start))
+        if (items != null && settings?.optBoolean("autoRollPeriods", true) == false) {
+            val today = LocalDate.now(zone)
+            when (val next = nextManualPeriodStart(items, today, zone)) {
+                null -> Unit
+                today -> page.addView(button("Iniciar período", action = start))
+                else -> {
+                    val formatted = next.format(DateTimeFormatter.ofPattern("d 'de' MMMM 'de' uuuu", portuguese))
+                    page.addView(label("Você pode iniciar o próximo período em $formatted.", 15, muted))
+                }
+            }
+        }
         items?.forEach { period ->
             val panel = panel(page)
             val active = period.optString("status") == "active"
             panel.addView(heading(if (active) "Em andamento" else "Encerrado", 20))
-            val dateStart = date(period.text("startDay") ?: period.text("startDate"))
-            val dateEnd = date(period.text("endDay") ?: period.text("endDate"))
+            val dateStart = date(periodStart(period, zone)?.toString())
+            val dateEnd = date(periodEnd(period, zone)?.toString())
             panel.addView(label("$dateStart – $dateEnd", 15, muted))
             panel.addView(label("${period.optInt("starsEarned")} ★ aprovadas · Meta ${period.optInt("starBudget")} ★", 15, gold))
             if (period.optInt("starsPending") > 0) {
