@@ -49,7 +49,7 @@ internal fun bindCardText(root: JSONObject, values: Map<String, String>) {
         val key = text.substring(1, text.length - 1)
         values[key]?.let { value ->
             root.put("text", value.replace("@{", "@\u200B{"))
-            if (value.isBlank() && key in setOf("summary", "byline")) root.put("visibility", "gone")
+            if (value.isBlank() && key in setOf("summary", "byline", "winProgress")) root.put("visibility", "gone")
         }
     }
     root.keys().forEach { key ->

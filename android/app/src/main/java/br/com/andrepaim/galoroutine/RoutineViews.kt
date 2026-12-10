@@ -270,7 +270,7 @@ internal class RoutineViews(private val context: MainActivity) {
         cover(data)
         if (data != null) {
             val pending = tasks.filter { it.optString("status") == "pending" }.sumOf { it.optInt("starValue") }
-            val completed = tasks.count { it.optString("status") == "pending" || it.optString("status") == "approved" }
+            val completed = tasks.sentTaskCount()
             scoreboard(data.optInt("starBalance"), pending, completed, tasks.size)
         }
 
@@ -448,11 +448,11 @@ internal class RoutineViews(private val context: MainActivity) {
                 else -> "Concluir"
             }
             val action = taskButton(actionText, name) { onTask(task, pending) }.apply {
-                setTextColor(if (pending) paper else goldPale)
+                setTextColor(if (pending) paper else ink)
                 textSize = 14f
-                val fill = if (pending) Color.TRANSPARENT else inkPending
-                val line = if (pending) inkRule else goldDark
-                background = InsetDrawable(ripple(fill, radius = 12, light = false, line = line), 0, dp(6), 0, dp(6))
+                val fill = if (pending) Color.TRANSPARENT else gold
+                val line = if (pending) inkRule else null
+                background = InsetDrawable(ripple(fill, radius = 18, light = pending, line = line), 0, dp(6), 0, dp(6))
                 setPadding(dp(10), dp(3), dp(10), dp(3))
             }
             val below = stackActions || rejected

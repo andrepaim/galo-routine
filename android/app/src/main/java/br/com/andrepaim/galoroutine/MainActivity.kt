@@ -425,7 +425,11 @@ class MainActivity : AppCompatActivity() {
                 refresh()
             } else {
                 headline = result.second
-                celebratingTask = task
+                val tasks = result.first.data?.rows("tasks").orEmpty()
+                celebratingTask = jsonObject(
+                    "name" to task.optString("name"), "starValue" to task.optInt("starValue"),
+                    "sentToday" to tasks.sentTaskCount(), "totalToday" to tasks.size
+                )
                 views.root.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
                 if (!navigate("complete")) render()
                 runIo({ repository.refreshToday(session) }) { updated ->
@@ -627,7 +631,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCelebration(entering: Boolean) {
         val task = celebratingTask
+        val sent = task?.optInt("sentToday") ?: 0
+        val total = task?.optInt("totalToday") ?: 0
+        val progress = when {
+            sent !in 1..total -> ""
+            sent == total -> getString(R.string.club_day_sent, sent, total)
+            else -> getString(R.string.club_tasks_sent, sent, total)
+        }
         val card = cards.present("celebration", mapOf(
+            "winProgress" to progress,
             "taskName" to task?.optString("name").orEmpty(),
             "taskStars" to "${task?.optInt("starValue") ?: 0} ★"
         )) { target ->
