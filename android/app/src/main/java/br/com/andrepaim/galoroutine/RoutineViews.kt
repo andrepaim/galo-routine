@@ -5,8 +5,11 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.InputFilter
 import android.text.InputType
@@ -73,7 +76,9 @@ internal class RoutineViews(private val context: MainActivity) {
         addView(page)
     }
     private val navigation = row().apply {
-        background = shape(ink, inkRule, 0)
+        background = LayerDrawable(arrayOf(ColorDrawable(inkRule), ColorDrawable(ink))).apply {
+            setLayerInsetTop(1, dp(1))
+        }
         setPadding(dp(10), dp(4), dp(10), dp(5))
         visibility = View.GONE
     }
@@ -411,7 +416,17 @@ internal class RoutineViews(private val context: MainActivity) {
         taskRow.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
         detail.addView(label(name, 17, paper, bold = true))
         val times = listOfNotNull(task.text("startTime"), task.text("endTime")).filter(String::isNotBlank)
-        if (times.isNotEmpty()) detail.addView(label(times.joinToString(" – "), 13, darkMuted))
+        val stars = starChip(task.optInt("starValue"), onInk = true)
+        if (times.isNotEmpty()) {
+            val metadata = if (stackActions) column() else row().apply { gravity = Gravity.CENTER_VERTICAL }
+            metadata.addView(label(times.joinToString(" – "), 13, darkMuted))
+            metadata.addView(stars, LinearLayout.LayoutParams(-2, -2).apply {
+                if (stackActions) topMargin = dp(2) else marginStart = dp(7)
+            })
+            detail.addView(metadata)
+        } else {
+            detail.addView(stars, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(2) })
+        }
         task.text("description")?.takeIf(String::isNotBlank)?.let { detail.addView(label(it, 13, darkMuted)) }
         when {
             done -> detail.addView(label("Aprovada", 13, inkApprovedText, bold = true))
@@ -426,27 +441,25 @@ internal class RoutineViews(private val context: MainActivity) {
             }
         }
 
-        val controls = if (stackActions || rejected) column().also(detail::addView) else column().apply {
-            gravity = Gravity.END
-            taskRow.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(4) })
-        }
-        controls.addView(starChip(task.optInt("starValue"), onInk = true), LinearLayout.LayoutParams(-2, -2))
         if (complete || (pending && canChange)) {
             val actionText = when {
                 rejected -> "Concluir de novo"
                 pending -> "Desfazer"
                 else -> "Concluir"
             }
-            controls.addView(taskButton(actionText, name) { onTask(task, pending) }.apply {
-                setTextColor(if (pending) paper else gold)
+            val action = taskButton(actionText, name) { onTask(task, pending) }.apply {
+                setTextColor(if (pending) paper else goldPale)
                 textSize = 14f
-                background = ripple(Color.TRANSPARENT, radius = 6, light = false)
-                setPadding(dp(5), dp(3), dp(5), dp(3))
-                if (!pending) {
-                    compoundDrawablePadding = dp(3)
-                    setCompoundDrawables(iconDrawable(R.drawable.club_check, gold, 15), null, null, null)
-                }
-            }, LinearLayout.LayoutParams(-2, -2))
+                val fill = if (pending) Color.TRANSPARENT else inkPending
+                val line = if (pending) inkRule else goldDark
+                background = InsetDrawable(ripple(fill, radius = 12, light = false, line = line), 0, dp(6), 0, dp(6))
+                setPadding(dp(10), dp(3), dp(10), dp(3))
+            }
+            val below = stackActions || rejected
+            val controls = if (below) detail else taskRow
+            controls.addView(action, LinearLayout.LayoutParams(-2, -2).apply {
+                if (!below) marginStart = dp(6)
+            })
         }
     }
 
@@ -936,7 +949,7 @@ internal class RoutineViews(private val context: MainActivity) {
         setImageDrawable(iconDrawable(resource, paper, 24))
         scaleType = ImageView.ScaleType.CENTER
         contentDescription = string(description)
-        background = ripple(ink, radius = 24, light = false)
+        background = ripple(Color.TRANSPARENT, radius = 24, light = false)
         setOnClickListener { action() }
     }
 
