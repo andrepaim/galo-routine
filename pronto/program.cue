@@ -12,7 +12,7 @@ _markup: _ @embed(glob="shell/screens/*.html", type=text)
 
 _pages: {
 	today:       {title: "Hoje", route: "/", states: ["empty", "available", "pending"]}
-	celebration: {title: "Mandou bem!", route: "/comemoracao", states: ["submitted"]}
+	celebration: {title: "Arrasou!", route: "/comemoracao", states: ["submitted"]}
 	news:        {title: "Notícias do Galo", route: "/noticias", states: ["cached", "empty"]}
 	pin:         {title: "Área da família", route: "/familia", states: ["locked", "invalid"]}
 	review:      {title: "Revisar tarefas", route: "/revisao", states: ["empty", "pending"]}
@@ -101,7 +101,7 @@ code: pronto.#App & {
 		description: "Tarefas, estrelas e notícias do Galo para a família."
 		targets:     ["pages"]
 		i18n:        {default: "pt-BR", locales: "pt-BR": path: "pt-br", catalogues: "messages/pt-BR.json": {}}
-		ir:          {source: "ir.html", sha256: "b3aa7103ab894ec3b6f3464264aba6882f77ed635e10684a8073dacdb7effdd9"}
+		ir:          {source: "ir.html", sha256: "6bbf3edb510786825d9b99d6f18e86cd97faf748ad5d4b5ad187997d216c0e8f"}
 	}
 }
 

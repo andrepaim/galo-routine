@@ -7,7 +7,7 @@
             "route": "/"
         },
         "celebration": {
-            "title": "Mandou bem!",
+            "title": "Arrasou!",
             "route": "/comemoracao"
         },
         "news": {
@@ -98,11 +98,11 @@
     },
     "colors": {
         "background": "#101110",
-        "surface": "#20221F",
-        "gold": "#FFD44E",
-        "text": "#F8F5E9",
-        "muted": "#C6C3B6",
-        "border": "#45483E"
+        "surface": "#20211F",
+        "gold": "#E7B849",
+        "text": "#F4F0E5",
+        "muted": "#BEBBB0",
+        "border": "#454640"
     },
     "newsFallback": {
         "title": "Ainda não há notícias salvas",

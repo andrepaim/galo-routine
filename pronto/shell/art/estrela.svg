@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="510" viewBox="0 0 1000 510">
+  <defs>
+    <radialGradient id="light">
+      <stop stop-color="#50412b"/>
+      <stop offset=".46" stop-color="#26251f"/>
+      <stop offset="1" stop-color="#101110"/>
+    </radialGradient>
+    <pattern id="screen" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="1.6" fill="#777467"/>
+    </pattern>
+    <path id="star" d="M0-146 33-46 138-45 53 18 86 118 0 56-86 118-53 18-138-45-33-46Z"/>
+  </defs>
+  <path fill="#101110" d="M0 0h1000v510H0z"/>
+  <ellipse cx="505" cy="232" rx="410" ry="280" fill="url(#light)"/>
+  <path fill="url(#screen)" opacity=".3" d="M-20 13Q212 48 380 209L0 148Zm1040 54Q799 68 644 211L1000 146Z"/>
+  <!-- Angular rays from the centre of the stand. -->
+  <g fill="#66655c">
+    <path d="m109 22 254 136-148-92Zm148-67 146 165-80-107Zm376 161L768-30l-89 118Zm44 45L975 11 848 60Zm6 97 311 18-139-16Zm-348-53L-29 98l197 39Z"/>
+  </g>
+  <g fill="#e7b849">
+    <path d="m263 23 114 101-77-55Zm359 80 51-91-42 99ZM263 277l70-20-33 16Zm455-73 170-32-102 13Z"/>
+    <path d="m172 113 11 2 6 17-10-4Zm623-39 10-18 8 4-10 17ZM672 318l17 7 4 11-17-10Z"/>
+  </g>
+  <!-- The sweeping black and white flags frame the star without covering it. -->
+  <path fill="#f4f0e5" d="M-66 181C65 122 154 173 226 246c76 78 132 121 222 109-74 61-166 69-234 49C118 374 39 320-55 347Z"/>
+  <path fill="#20211f" d="M-42 216C68 166 141 200 216 268c71 66 125 107 207 100-80 39-143 33-205 10C123 343 45 272-46 305Z"/>
+  <path fill="#99978d" d="M226 246c76 78 132 121 222 109-35 27-66 42-94 49 11-16 15-31 7-39-51-12-96-49-135-119Z"/>
+  <path fill="#262723" d="M-58 347c69-23 129-10 182 9l-69 97 16-72-110 22Z"/>
+  <path fill="#f4f0e5" d="M1064 112C904 99 834 165 769 249c-59 76-115 118-199 119 74 34 149 36 219 3 97-45 180-125 269-109Z"/>
+  <path fill="#20211f" d="M1057 144c-135-11-208 57-280 144-44 54-105 91-168 92 77 16 123 0 178-28 101-54 184-134 270-115Z"/>
+  <path fill="#99978d" d="M769 249c-59 76-115 118-199 119 32 15 66 24 99 25-5-15-3-29 13-36 33-18 64-61 87-108Z"/>
+  <path fill="#292a26" d="M1058 262c-51-6-102 17-147 43l77 76-22-71 84 6Z"/>
+  <!-- Short sparks stay readable even when cropped on a narrow phone. -->
+  <g fill="#f4f0e5">
+    <path d="m327 68 5 13 13 4-13 5-5 13-4-13-13-5 13-4Zm363 37 4 10 10 4-10 4-4 10-4-10-10-4 10-4Zm-331 208 3 9 9 3-9 3-3 10-3-10-10-3 10-3Z"/>
+  </g>
+  <g transform="translate(501 207) rotate(9)">
+    <use href="#star" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#star" transform="translate(6 9)" fill="#80541d" stroke="#80541d" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M0-146 33-46 138-45 53 18 86 118 0 56-86 118-53 18-138-45-33-46Z" fill="#e7b849" stroke="#f6ce6f" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M0-146 0-2-33-46Z" fill="#fff0ac"/>
+    <path d="M0-146 33-46 0-2Z" fill="#f6cd68"/>
+    <path d="m0-2 33-44 105 1Z" fill="#ffe89a"/>
+    <path d="M0-2 138-45 53 18Z" fill="#dc9c33"/>
+    <path d="M0-2 53 18 86 118Z" fill="#bd812b"/>
+    <path d="M0-2 86 118 0 56Z" fill="#efb94a"/>
+    <path d="M0-2 0 56-86 118Z" fill="#d89931"/>
+    <path d="M0-2-86 118-53 18Z" fill="#fbd371"/>
+    <path d="M0-2-53 18-138-45Z" fill="#e6ac42"/>
+    <path d="M0-2-138-45-33-46Z" fill="#ffe295"/>
+  </g>
+  <g fill="#a6a396">
+    <path d="m162 377 96 35-54-14Zm628 4 75-36-34 22Zm-451 47 42-29-24 23Zm314-15 35 22-28-12Z"/>
+  </g>
+</svg>
