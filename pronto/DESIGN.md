@@ -29,7 +29,11 @@ Referência da edição Android **1.0.0-rc.1**. Hoje recebe a criança com as li
 | --- | --- | --- | --- |
 | <a href="../screenshots/android/hoje.png"><img src="../screenshots/android/hoje.png" width="160" alt="Faixas marfim à direita da saudação a Bia, saldo disponível e tarefas do dia."></a> | <a href="../screenshots/android/celebracao.png"><img src="../screenshots/android/celebracao.png" width="160" alt="Gol, Golaço!, nome da tarefa, estrelas em aprovação e progresso do dia."></a> | <a href="../screenshots/android/manchete.png"><img src="../screenshots/android/manchete.png" width="160" alt="Manchete em marfim no fundo azul-noite, escudo CAM, fonte e data reais e ação de abrir a matéria."></a> | <a href="../screenshots/android/premios.png"><img src="../screenshots/android/premios.png" width="160" alt="Saldo, catálogo de prêmios, preços em estrelas e ações disponíveis."></a> |
 
-As quatro capturas mostram o aplicativo em emulador. Toque em uma delas para ampliar.
+As capturas mostram o aplicativo em emuladores com uma família de demonstração. Toque em uma imagem para ampliar.
+
+| Revisões | Comprovante | Editar família | Extrato |
+| --- | --- | --- | --- |
+| <a href="../screenshots/android/revisoes.png"><img src="../screenshots/android/revisoes.png" width="160" alt="Resumo de hoje e fila de tarefas da família."></a> | <a href="../screenshots/android/nota-em-revisao.png"><img src="../screenshots/android/nota-em-revisao.png" width="160" alt="Nota da criança antes das ações de aprovação e devolução."></a> | <a href="../screenshots/android/cadastro.png"><img src="../screenshots/android/cadastro.png" width="160" alt="Nomes da família e fuso horário local."></a> | <a href="../screenshots/android/extrato.png"><img src="../screenshots/android/extrato.png" width="160" alt="Extrato com valores e saldo depois de cada operação."></a> |
 
 ## Cores e contraste
 
@@ -101,7 +105,7 @@ As alturas de componentes com texto são mínimas. A página rola com texto ampl
 
 **Rotina.** O resumo informa a quantidade de tarefas e prêmios ativos e a soma dos valores das tarefas ativas. A ação “Criar prêmios padrão” fica disponível quando o catálogo está sem prêmios ativos. Confirmar antes de inserir os quatro itens, com custos de 5, 8, 10 e 20 estrelas. Uma sugestão do Galo exibe custo e dados do jogo fornecidos pelo calendário. “Adicionar” abre o formulário para ajustar o prêmio antes de salvar. Uma sugestão presente no catálogo recebe “Adicionado ao catálogo”. [Administração da rotina](../android/app/src/main/java/br/com/andrepaim/galoroutine/MainActivity.kt)
 
-**Comprovante.** “Requer comprovante (foto/nota)” fica no editor de tarefas. Ao concluir a tarefa, a criança encontra nome, campo “Nota sobre a tarefa” e as ações “Enviar nota”, “Escolher foto” e “Cancelar”. A nota aceita até 500 caracteres e o campo exibe o erro se estiver vazio. A foto escolhida aparece inteira em uma prévia, com altura máxima de 360 dp e nome acessível ligado à tarefa. Só “Enviar foto” confirma. Em Revisões, apresentar a nota ou o botão “Ver foto do comprovante” antes de “Aprovar”. [Entrada e prévia](../android/app/src/main/java/br/com/andrepaim/galoroutine/ProofDialogs.kt)
+**Comprovante.** “Requer comprovante (foto/nota)” fica no editor de tarefas. Ao concluir a tarefa, a criança encontra nome, campo “Nota sobre a tarefa” e as ações “Enviar nota”, “Escolher foto” e “Cancelar”. A nota aceita até 500 caracteres e o campo exibe o erro se estiver vazio. A foto escolhida aparece inteira em uma prévia, com altura máxima de 360 dp e nome acessível ligado à tarefa. Só “Enviar foto” confirma. O recibo mostra “Comprovante salvo” com a contagem de tarefas registradas no dia. Hoje diferencia “Aguardando sincronização” do estado “Aguardando revisão” devolvido pelo servidor. Em Revisões, apresentar a nota ou o botão “Ver foto do comprovante” antes de “Aprovar”. [Entrada e prévia](../android/app/src/main/java/br/com/andrepaim/galoroutine/ProofDialogs.kt)
 
 **Cadastro e extrato.** A área da família permite editar o nome do responsável, o nome da criança e o fuso horário. Erros aparecem junto ao campo e a tela conserva a edição. Em Prêmios, “Extrato de estrelas” mostra o saldo disponível e a data, o motivo, o valor e o saldo após cada movimento. [Cadastro e movimentações](../android/app/src/main/java/br/com/andrepaim/galoroutine/FamilyDialogs.kt)
 
