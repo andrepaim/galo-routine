@@ -12,13 +12,15 @@ function story(title, date, url) {
 
 test('headlines keep a stable identity, source and publication date, even when another entry is malformed', () => {
   const now = new Date('2026-12-10T20:00:00Z');
-  const valid = story('Hoje no Galo - Jornal', now.toUTCString(), 'https://example.org/stories/one');
+  const valid = story('Hoje no Galo - Jornal', now.toUTCString(), 'https://example.org/stories/one')
+    .replace('</item>', '<description>Hoje no Galo — Jornal</description></item>');
   const xml = story('Data inválida', 'n/a', 'https://example.org/stories/two') + valid +
     story('Antiga', '01 Jan 2024 00:00:00 GMT', 'https://example.org/stories/three');
   const [item] = parseNews(xml, 'Fonte', now);
   assert.equal(parseNews(xml, 'Fonte', now).length, 1);
   assert.equal(item.source, 'Jornal');
   assert.equal(item.title, 'Hoje no Galo');
+  assert.equal(item.summary, '');
   assert.equal(item.publishedAt, now.toISOString());
   assert.equal(item.id, parseNews(valid, 'Fonte', now)[0].id);
 });

@@ -90,7 +90,10 @@ export function parseNews(xml, defaultSource, now = new Date()) {
     const publishedAt = date.toISOString();
 
     const id = createHash('sha256').update(link).digest('hex').slice(0, 16);
-    items.push({ id, title, summary: description, url: link, source, publishedAt });
+    // A Google RSS excerpt often contains only the headline and its publisher.
+    const summary = title.localeCompare(description, 'pt-BR', { sensitivity: 'base', ignorePunctuation: true }) === 0
+      ? '' : description;
+    items.push({ id, title, summary, url: link, source, publishedAt });
   }
 
   return items;
