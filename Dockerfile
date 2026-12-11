@@ -1,3 +1,4 @@
+# Deprecated self-hosted PWA and API. See docs/legacy-self-hosting.md.
 # ── Stage 1: Build frontend ──────────────────────────────────────
 FROM node:22-alpine AS frontend-build
 

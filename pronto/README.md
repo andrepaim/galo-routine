@@ -1,6 +1,6 @@
 # Programa Pronto do Android
 
-O aplicativo usa Pronto v1.37.1, Omnishell v0.53.0, CUE v0.18.0 e Deno 2.9.7. O módulo CUE fixa também Mecha, Sayt e Bayt. O servidor da família continua responsável pelas regras de autorização e pela contabilidade de estrelas.
+O aplicativo usa Pronto v1.37.1, Omnishell v0.53.0, CUE v0.18.0 e Deno 2.9.7. O módulo CUE fixa também Mecha, Sayt e Bayt. O [aplicativo oficial com Firebase](../android/README.md) usa a projeção de Hoje em `spark.cue`. Na edição legada pareada, o servidor da família continua responsável pelas regras de autorização e pela contabilidade de estrelas.
 
 ## Gerar e verificar
 

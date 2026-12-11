@@ -1,6 +1,8 @@
 # CLAUDE.md
 
-Kids star-reward routine tracker with Google OAuth, served as a PWA at rotinadoatleticano.duckdns.org.
+Start with the [official Android/Firebase README](README.md) and the [Android build guide](android/README.md). The default Gradle build targets Firebase Spark.
+
+The instructions below apply to the deprecated self-hosted Node/SQLite server and paired clients. The original-design demo still uses components in `frontend/`. [Legacy operations](docs/legacy-self-hosting.md)
 
 ## Tech Stack
 

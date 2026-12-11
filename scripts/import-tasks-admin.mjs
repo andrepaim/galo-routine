@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 /**
- * scripts/import-tasks-admin.mjs
+ * Deprecated self-hosted API import. See docs/legacy-self-hosting.md.
  * Deletes all existing tasks and imports Vitor's routine.
- * Requires: serviceAccount.json at repo root (gitignored)
  * Run: node scripts/import-tasks-admin.mjs
  */
 

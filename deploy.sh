@@ -1,4 +1,5 @@
 #!/bin/bash
+# Deploys the deprecated self-hosted PWA. See docs/legacy-self-hosting.md.
 set -e
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR/frontend"
