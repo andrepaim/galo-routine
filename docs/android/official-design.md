@@ -1,0 +1,16 @@
+# Galo Stars on Android and the web
+
+The official Firebase clients use the original Galo Stars web design. Keep the original page composition, typography, colors, task emojis and interactions. Both clients mount the same React application. The Android host supplies account selection, Firebase data and device actions. [Official React application](../../frontend/src/official/App.tsx) · [Shared renderer entry point](../../frontend/src/official/mount.tsx)
+
+| Surface | Canonical source and details |
+| --- | --- |
+| Sign-in and access | The CAM shield sits inside a 160 px halo over the original dark blue background. The gold **Galo Stars ⭐** heading, Portuguese value sentence, white **Entrar com Google** button and family note retain the spacing of the original login. The button opens the provider’s account chooser. Access, connection and error states use the same layout. [Original login route](../../frontend/src/pages/Login.tsx) · [Shared login presentation](../../frontend/src/components/FamilyAccess.tsx) · [Access states](../../frontend/src/official/AuthScreen.tsx) |
+| Hoje and Prêmios | Keep the greeting, date, gold balance, expandable task list, task emojis, completion progress and reward cards on charcoal. The public web and Android hosts supply the signed-in family’s data. [Original child page](../../frontend/src/pages/Child.tsx) · [Child header and tasks](../../frontend/src/components/child/ChildRoutine.tsx) · [Reward catalog](../../frontend/src/components/child/ChildRewards.tsx) |
+| Confirm, celebrate and read | The task confirmation identifies the task and its star value. A successful submission triggers the original bouncing stars and then the published club headline when available. Source, publication date and article action belong to the news card. [Confirmation](../../frontend/src/components/child/TaskConfirmation.tsx) · [Celebration](../../frontend/src/components/galo/GaloCelebration.tsx) · [News card](../../frontend/src/components/galo/GaloNewsCard.tsx) |
+| Navigation | Preserve the current bottom bar with **Hoje**, **Prêmios** and **Notícias**. The active destination has a top indicator and a highlighted icon and label. The content scrolls above the bar. [Destinations and icons](../../frontend/src/components/child/navigation.ts) · [Navigation layout](../../frontend/src/original/navigation.css) |
+
+## Checking a change
+
+Use a synthetic household and compare the same task, balance, time and headline at the same viewport on both clients. Check the original login with the user signed out. Walk through account selection, denied access, an unpublished routine, a published routine with no tasks, lost connection and sign-out. The family name, balance and tasks disappear as soon as the session loses access.
+
+Inspect Hoje, the confirmation, the stars, the headline and each bottom destination. Repeat in landscape, at 320 CSS pixels wide and with 200% text. Scroll to the final action, use keyboard focus and Android Back, and check that the headline and confirmation fit above the system navigation. Identify the build and the fixture when capturing release screenshots. The separate original-design demo provides a repeatable visual reference. [Original demonstration and verification](original-design.md)

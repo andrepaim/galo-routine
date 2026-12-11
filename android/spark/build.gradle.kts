@@ -6,6 +6,30 @@ plugins {
 }
 
 val sparkApplicationId = "br.com.andrepaim.galoroutine.spark"
+val frontend = rootProject.layout.projectDirectory.dir("../frontend")
+val officialBundle = tasks.register<Exec>("buildOfficialWeb") {
+    workingDir(frontend.asFile)
+    commandLine("npm", "run", "build:official")
+    inputs.files(fileTree(frontend) {
+        include("src/**", "public/**", "official/**", "*.json", "*.ts", "*.js", "*.html")
+        exclude("public/canguru/**")
+    })
+    outputs.dir(frontend.dir("dist-official"))
+}
+val packagedAssets = layout.buildDirectory.dir("generated/officialAssets")
+val copyOfficialAssets = tasks.register<Sync>("copyOfficialAssets") {
+    dependsOn(officialBundle)
+    from(frontend.dir("dist-official")) { into("official") }
+    into(packagedAssets)
+}
+val launcherResources = layout.buildDirectory.dir("generated/officialResources")
+val copyLauncherIcon = tasks.register<Sync>("copyLauncherIcon") {
+    from(frontend.file("public/icon-192.png")) {
+        into("drawable-nodpi")
+        rename { "spark_launcher.png" }
+    }
+    into(launcherResources)
+}
 val prontoAssets = rootProject.layout.projectDirectory.dir("../pronto/generated-spark")
 require(prontoAssets.file("view.json").asFile.isFile) {
     "Generate the Spark Pronto view using the instructions in pronto/README.md."
@@ -49,8 +73,8 @@ android {
         applicationId = sparkApplicationId
         minSdk = 30
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-spark.1"
+        versionCode = 2
+        versionName = "1.0.0-spark.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         listOf(
             "spark_firebase_project_id", "spark_firebase_app_id", "spark_firebase_api_key", "spark_google_web_client_id"
@@ -58,10 +82,10 @@ android {
     }
 
     sourceSets.named("main") {
+        assets.srcDir(packagedAssets)
         assets.srcDir(prontoAssets)
         assets.srcDir("../shared/src/main/assets")
-        java.srcDir("../shared/src/main/java")
-        res.srcDir("../app/src/main/res")
+        res.srcDir(launcherResources)
     }
 
     if (sparkEmulatorTest) {
@@ -85,6 +109,7 @@ android {
 }
 
 kotlin { jvmToolchain(21) }
+tasks.named("preBuild").configure { dependsOn(copyOfficialAssets, copyLauncherIcon) }
 
 // A configuration-free debug build is useful for local checks. Require real project inputs for release.
 val requireSparkFirebaseConfig by tasks.registering {
@@ -96,6 +121,7 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { dependsOn(requir
 
 dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("androidx.webkit:webkit:1.14.0")
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")

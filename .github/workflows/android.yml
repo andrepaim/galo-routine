@@ -23,6 +23,12 @@ jobs:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
       - name: Install SDK
         run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       - uses: cue-lang/setup-cue@v1
@@ -47,12 +53,6 @@ jobs:
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm --prefix frontend ci
       - name: Assemble and lint the original design preview
         working-directory: android
         run: ./gradlew -PgaloOriginal=true :original:assembleRelease :original:lintDebug

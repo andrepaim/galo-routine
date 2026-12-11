@@ -1,6 +1,6 @@
 # Galo Routine on Firebase Spark
 
-Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje snapshot, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The published Android and web clients currently display the Hoje snapshot. The task commands are ready for client integration.
+Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje snapshot, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The official Android and web clients render the original task list, submit published assignments, open a sourced club headline and accept reward requests.
 
 ## Access contract
 
@@ -28,7 +28,7 @@ Each day has its own assignments. In the table, `F` means `families/{familyId}` 
 
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
-Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. Account-bound offline replay, private proof storage, the shared-device parent unlock and the mobile review screen are later work. The backend pilot uses separate Google identities for the child and reviewing adult. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. Account-bound offline replay, private proof storage, the shared-device parent unlock and the mobile parent review screen are later work. The backend pilot uses separate Google identities for the child and reviewing adult. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Verify locally
 
@@ -76,3 +76,15 @@ npm --prefix firebase run demo-access -- --project "$GALO_SPARK_PROJECT_ID" --ow
 ```
 
 Use `--action revoke` with the same role and UID to remove access. The child account must be distinct from the owner. An existing membership in a different family is preserved. The owner’s reviewer entitlement applies to their Google account, so use it only on the adult’s own signed-in device for this pilot. These commands manage the dedicated `galo-routine-spark` project and isolated `demo-*` emulator projects.
+
+### Official child screens
+
+The signed-in Android client and website use the original web presentation. Task confirmations persist through the task commands above. The star celebration leads to a credited club article. A pending reward request leaves the balance unchanged until it is reviewed.
+
+The trusted operator can populate the enrolled synthetic household’s task icons, schedule and reward catalog, and refresh the shared club headlines. If the upstream news feed returns no stories, the last published headlines remain available with their original publication dates.
+
+```sh
+node firebase/publish-routine-content.mjs --project "$GALO_SPARK_PROJECT_ID" --uid "$GALO_SPARK_OWNER_UID"
+```
+
+A verified member can read the global `clubFeed/current` projection and their own family’s `views/taskDetails`, `views/rewards` and individual `rewardRequests` documents. A reward request requires a published offer and sufficient stars. The client reads task availability and approval status for the current published São Paulo day.

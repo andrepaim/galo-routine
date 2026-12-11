@@ -2,7 +2,13 @@
 
 Start with the [official Android/Firebase README](README.md) and the [Android build guide](android/README.md). The default Gradle build targets Firebase Spark.
 
-The instructions below apply to the deprecated self-hosted Node/SQLite server and paired clients. The original-design demo still uses components in `frontend/`. [Legacy operations](docs/legacy-self-hosting.md)
+## Official product design
+
+Use the original Galo Stars web interface as the visual source for both Firebase clients. Preserve the composition of the Google login, the child’s Hoje screen and task emojis, the confirmation, bouncing stars, Galo headline and rewards. Keep the current bottom navigation for Hoje, Prêmios and Notícias. A visual redesign is a separate product decision. Edit the shared React components so the website and Android WebView receive the same change. [Official design reference and verification](docs/android/official-design.md)
+
+## Legacy projects
+
+The instructions below apply to the deprecated self-hosted Node/SQLite server and paired clients. The original-design demo also uses components in `frontend/`. [Legacy operations](docs/legacy-self-hosting.md)
 
 ## Tech Stack
 

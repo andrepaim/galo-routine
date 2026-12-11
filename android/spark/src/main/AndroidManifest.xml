@@ -4,14 +4,15 @@
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/spark_data_extraction_rules"
-        android:icon="@drawable/galo_icon"
+        android:icon="@drawable/spark_launcher"
         android:label="@string/spark_app_name"
         android:supportsRtl="true"
-        android:theme="@style/GaloTheme"
+        android:theme="@style/SparkTheme"
         android:usesCleartextTraffic="false">
         <activity
             android:name="br.com.andrepaim.galoroutine.SparkActivity"
-            android:exported="true">
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

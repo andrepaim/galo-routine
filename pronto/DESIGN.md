@@ -21,9 +21,11 @@ shell:
   nav: none
 ---
 
-# Sistema de design · Rotina do Atleticano
+# Arquivo visual · Android pareado 1.0.0-rc.1
 
-Referência da edição Android **1.0.0-rc.1**. Hoje recebe a criança com as listras da camisa do Atlético, o saldo e as tarefas do dia. Cada tarefa enviada termina com um chute a gol. A tela identifica a tarefa e suas estrelas pendentes, e a aprovação da família credita o saldo. A manchete dá espaço a uma notícia real do Atlético, com autoria e data preservadas. [Abrir o guia visual em HTML](../docs/android/design-system.html)
+O aplicativo oficial com Firebase segue o visual da interface web original do Galo Stars e utiliza a barra inferior Hoje, Prêmios e Notícias. O guia oficial identifica os componentes compartilhados pela web e pelo Android. [Referência de design oficial](../docs/android/official-design.md)
+
+Este documento registra a edição legada pareada **1.0.0-rc.1**. Hoje recebe a criança com as listras da camisa do Atlético, o saldo e as tarefas do dia. Cada tarefa enviada termina com um chute a gol. A tela identifica a tarefa e suas estrelas pendentes, e a aprovação da família credita o saldo. A manchete dá espaço a uma notícia real do Atlético, com autoria e data preservadas. [Abrir o guia visual em HTML](../docs/android/design-system.html)
 
 | Hoje | Comemoração | Notícia | Prêmios |
 | --- | --- | --- | --- |

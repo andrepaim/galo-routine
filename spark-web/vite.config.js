@@ -3,14 +3,13 @@ import { defineConfig } from 'vite';
 
 const source = relative => fileURLToPath(new URL(relative, import.meta.url));
 export default defineConfig({
+  esbuild: { jsx: 'automatic' },
+  css: { postcss: source('../frontend') },
+  resolve: { dedupe: ['firebase'] },
+  build: { license: { fileName: 'licenses/third-party.md' } },
   server: {
     fs: {
-      allow: [
-        source('./'),
-        source('../android/app/src/main/res/drawable-nodpi/matchday_stripes.webp'),
-        source('../android/spark/src/main/res/drawable-nodpi/spark_google_g.png'),
-        source('../frontend/public/atletico-badge.svg')
-      ]
+      allow: [source('./'), source('../frontend'), source('../firebase/task-commands.mjs')]
     }
   }
 });

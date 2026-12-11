@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { currentDay } from '../src/family.js';
 
 const require = createRequire(new URL('../../firebase/package.json', import.meta.url));
 const { initializeApp, deleteApp } = require('firebase-admin/app');
@@ -23,10 +24,10 @@ async function chooseAccount(page, email) {
   await popup.locator('#sign-in').click();
 }
 
-test('a signed-in family opens Hoje, revocation and account switches clear it', async ({ page, context }, testInfo) => {
+test('the official routine writes real requests and clears its screens on access loss', async ({ page, context }, testInfo) => {
   const admin = initializeApp({ projectId: project });
   const email = 'family-' + randomUUID() + '@example.invalid';
-  const child = 'Galo Mirim';
+  const greeting = 'Oi, Galo!';
   try {
     // The emulator popup's optional styles and fonts can block its inline auth script while loading.
     await context.route('https://unpkg.com/material-components-web@10/dist/**', (route) => route.abort());
@@ -34,34 +35,139 @@ test('a signed-in family opens Hoje, revocation and account switches clear it', 
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: testInfo.outputPath('entrada.png') });
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('entrada.png') });
     await chooseAccount(page, email);
     await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
-    await expect(page.locator('body')).not.toContainText(child);
+    await expect(page.locator('body')).not.toContainText(greeting);
     const { uid } = await getAuth(admin).getUserByEmail(email);
     execFileSync(process.execPath, [
       fileURLToPath(new URL('../../firebase/enroll-demo.mjs', import.meta.url)),
       '--project', project, '--uid', uid
     ]);
     await expect(page.getByText('Arrumar a mochila')).toBeVisible();
-    await expect(page.getByText('Saldo de estrelas')).toBeVisible();
-    await expect(page.getByText('Concluída')).toBeVisible();
+    await expect(page.getByLabel(/Saldo de estrelas/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /Concluída/ })).toBeDisabled();
+    const db = getFirestore(admin);
+    const member = db.doc('memberships/' + uid);
+    const family = db.collection('families').doc((await member.get()).data().familyId);
+    const day = currentDay();
+    const routine = (await family.collection('views').doc('today').get()).data();
+    const task = routine.tasks.find(item => item.status === 'pending');
+    const actor = page.getByRole('button', { name: new RegExp(task.name) });
+
+    execFileSync(process.execPath, [
+      fileURLToPath(new URL('../../firebase/publish-task-day.mjs', import.meta.url)),
+      '--project', project, '--uid', uid, '--date', day
+    ]);
+    const reward = { id: 'filme', name: 'Escolher o filme em família', starCost: 2 };
+    await Promise.all([
+      family.collection('views').doc('rewards').set({ items: [reward] }),
+      family.collection('rewardOffers').doc(reward.id).set({ starCost: reward.starCost }),
+      family.collection('views').doc('taskDetails').set({ items: [{ id: task.id, emoji: '🎒', startTime: '07:30' }] })
+    ]);
+    const feed = db.doc('clubFeed/current');
+    if (!(await feed.get()).exists) {
+      const timestamp = new Date().toISOString();
+      await feed.set({ updatedAt: new Date(), items: [
+        { id: 'club', title: 'Clube Atlético Mineiro', source: 'Atlético', summary: '',
+          publishedAt: timestamp, url: 'https://atletico.com.br/' },
+        { id: 'arena', title: 'Arena MRV', source: 'Arena MRV', summary: '',
+          publishedAt: timestamp, url: 'https://www.arenamrv.com.br/' }
+      ] });
+    }
+    const articles = (await feed.get()).data().items;
     await page.reload();
-    await expect(page.getByText('Olá, ' + child + '!')).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('hoje.png') });
+    await expect(page.getByRole('heading', { name: greeting })).toBeVisible();
+    await expect(actor).toContainText('07:30');
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('hoje.png') });
+    const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
+    const size = await navigation.boundingBox();
+    expect(size.height).toBe(71);
+    expect(await navigation.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(16, 17, 16)');
+
+    await expect(actor).toBeEnabled();
+    await actor.click();
+    const confirmation = page.getByRole('dialog', { name: 'Completar tarefa?' });
+    await expect(confirmation).toBeVisible();
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('confirmacao.png') });
+    await confirmation.getByRole('button', { name: 'Não', exact: true }).click();
+    expect((await family.collection('taskDays').doc(day).collection('completions').doc(task.id).get()).exists).toBe(false);
+    await actor.click();
+    await confirmation.getByRole('button', { name: /Fiz sim!/ }).click();
+    await expect(page.getByText('Arrasou!')).toBeVisible();
+    await expect(page.getByText('+' + task.starValue, { exact: true })).toBeVisible();
+    await expect(page.locator('.animate-bounce')).toHaveCount(8);
+    await expect(page.getByText('Arrasou!').locator('..')).toHaveCSS('opacity', '1');
+    await page.screenshot({ path: testInfo.outputPath('celebracao.png') });
+    const submitted = (await family.collection('taskDays').doc(day).collection('completions').doc(task.id).get()).data();
+    expect(submitted).toMatchObject({ status: 'pending', submittedBy: uid });
+    const receipt = await family.collection('taskDays').doc(day).collection('tasks').doc(task.id)
+      .collection('submissions').doc(submitted.submissionId).get();
+    expect(receipt.data().submittedBy).toBe(uid);
+
+    const summary = page.getByText('Notícias do Galo', { exact: true });
+    const read = page.getByRole('button', { name: /Ler artigo completo/ });
+    await expect(summary).toBeVisible();
+    await expect(read).toBeVisible();
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('manchete.png') });
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    const newsDialog = page.getByRole('dialog', { name: 'Notícias do Galo' });
+    expect((await newsDialog.boundingBox()).y).toBeGreaterThanOrEqual(0);
+    await read.scrollIntoViewIfNeeded();
+    await expect(read).toBeInViewport();
+    await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
+    await page.setViewportSize({ width: 360, height: 800 });
+    const shownTitle = await page.locator('.line-clamp-4').textContent();
+    const visibleHeadline = articles.find(item => item.title === shownTitle);
+    expect(visibleHeadline).toBeDefined();
+    await context.route(visibleHeadline.url, route => route.fulfill({ body: 'Fonte da notícia' }));
+    const popupEvent = context.waitForEvent('page');
+    await read.click();
+    const brandPage = await popupEvent;
+    await expect(brandPage).toHaveURL(new URL(visibleHeadline.url).href);
+    await brandPage.close();
+    await page.getByRole('button', { name: 'Fechar' }).click();
+    await expect(actor).toBeDisabled();
+    await expect(actor).toHaveAccessibleName(/Aguardando aprovação/);
+    await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
+
+    await navigation.getByRole('link', { name: 'Meus prêmios' }).click();
+    await expect(page.getByText(reward.name)).toBeVisible();
+    await page.getByRole('button', { name: 'Resgatar' }).click();
+    await expect(page.getByText('⏳ Pedido!')).toBeVisible();
+    expect((await family.collection('rewardRequests').doc(reward.id).get()).data())
+      .toMatchObject({ requestedBy: uid, status: 'pending' });
+    await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('premios.png') });
+
+    await navigation.getByRole('link', { name: 'Notícias do Galo' }).click();
+    await expect(read).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Notícias do Galo' })).toHaveAttribute('aria-current', 'page');
+    if (articles.length > 1) {
+      await expect(page.locator('main .line-clamp-4')).not.toHaveText(visibleHeadline.title);
+      const articleText = await page.locator('main .line-clamp-4').textContent();
+      await page.getByRole('button', { name: 'Próxima notícia' }).click();
+      await expect(page.locator('main .line-clamp-4')).not.toHaveText(articleText);
+    }
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('noticias.png') });
+    await navigation.getByRole('link', { name: 'Hoje' }).click();
+    await page.getByRole('button', { name: 'Atualizar' }).click();
+    await expect(actor).toBeDisabled();
+
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await context.setOffline(true);
     await expect(page.getByRole('heading', { name: 'Sem conexão' })).toBeVisible();
-    await expect(page.locator('body')).not.toContainText(child);
+    await expect(page.locator('body')).not.toContainText(greeting);
     await context.setOffline(false);
     await expect(page.getByText('Arrumar a mochila')).toBeVisible();
 
     const membership = getFirestore(admin).doc('memberships/' + uid);
     await membership.update({ active: false });
     await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
-    await expect(page.locator('body')).not.toContainText(child);
-    await page.screenshot({ path: testInfo.outputPath('sem-acesso.png') });
+    await expect(page.locator('body')).not.toContainText(greeting);
+    await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('sem-acesso.png') });
     await membership.update({ active: true });
     await expect(page.getByText('Arrumar a mochila')).toBeVisible();
     const secondTab = await context.newPage();
@@ -73,11 +179,11 @@ test('a signed-in family opens Hoje, revocation and account switches clear it', 
     });
     expect(visibleImmediately).toBe(false);
     await expect(secondTab.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
-    await expect(secondTab.locator('body')).not.toContainText(child);
+    await expect(secondTab.locator('body')).not.toContainText(greeting);
     await secondTab.close();
     await chooseAccount(page, 'visitor-' + randomUUID() + '@example.invalid');
     await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
-    await expect(page.locator('body')).not.toContainText(child);
+    await expect(page.locator('body')).not.toContainText(greeting);
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
     await expect(page.getByText('Arrumar a mochila')).toHaveCount(0);

@@ -16,7 +16,11 @@ internal data class SparkToday(val childName: String, val starBalance: Int, val 
     }
 }
 
-internal data class SparkTask(val name: String, val stars: Int, val done: Boolean) {
+internal data class SparkTask(
+    val name: String, val stars: Int, val done: Boolean, val id: String = "",
+    val status: String = if (done) "done" else "pending",
+    val day: String? = null, val emoji: String? = null, val startTime: String? = null,
+) {
     companion object {
         fun parse(value: Any?): SparkTask {
             val data = value as? Map<*, *>
@@ -27,7 +31,7 @@ internal data class SparkTask(val name: String, val stars: Int, val done: Boolea
             require(name != null && name.codePointCount(0, name.length) in 1..120)
             val status = if (data.containsKey("status")) data["status"] else "pending"
             require(status == "pending" || status == "done")
-            return SparkTask(name, data["starValue"].starAmount(1_000), status == "done")
+            return SparkTask(name, data["starValue"].starAmount(1_000), status == "done", id)
         }
     }
 }

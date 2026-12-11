@@ -1,30 +1,42 @@
 # Rotina do Atleticano para Android
 
-O build padrão gera o APK do Firebase Spark para Android 11 ou mais recente. Prepare o projeto com JDK 21, Android SDK Platform 36 e Build Tools 35.0.0.
+O build padrão gera o APK oficial do Galo Stars para Android 11 ou mais recente. Prepare o projeto com Node.js 22, JDK 21, Android SDK Platform 36 e Build Tools 35.0.0.
 
 ```sh
+npm --prefix frontend ci
 cd android
 ./prepare-omnishell
 ```
 
 ## Firebase Spark
 
-O aplicativo oficial usa Firebase Authentication e Firestore. A versão piloto usa o pacote `br.com.andrepaim.galoroutine.spark` e pode ser instalada ao lado do aplicativo legado pareado. Inclui login com Google e a tela Hoje em modo de leitura. O host Kotlin cuida da autenticação e monta Hoje com os blocos, rótulos, paleta e tipografia do [programa Pronto do Spark](../pronto/spark.cue).
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.2` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
 ```sh
+npm --prefix ../frontend ci
 ./gradlew assembleDebug testDebugUnitTest
 ./gradlew -PgaloSparkFirebaseConfig=/caminho/google-services.json :spark:assembleRelease
 ```
 
 Também é possível informar o arquivo usando `GALO_SPARK_FIREBASE_CONFIG`. O APK de release precisa da configuração do Firebase e fica em `spark/build/outputs/apk/release/spark-release-unsigned.apk` para assinatura externa. Um APK de debug sem o arquivo exibe o aviso de configuração. Para testar o login de um APK de debug configurado, registre também o SHA-1 desse certificado no projeto de teste.
 
-O Firebase identifica a conta por UID. Um responsável pelo ambiente libera uma associação ativa via os procedimentos em [Firebase](../firebase/README.md). O aplicativo consulta o servidor ao abrir, atualizar ou reconectar. Sem conexão, o conteúdo da família sai da tela. A sessão do Firebase fica no armazenamento privado do aplicativo e o cache do Firestore fica em memória.
+O host Kotlin mantém a sessão de Credential Manager/Google e Firebase, consulta a associação da conta ao abrir, atualizar ou reconectar e monitora alterações enquanto a atividade está visível. A interface usa os rótulos do [programa Pronto do Spark](../pronto/spark.cue) e recebe somente os dados necessários após uma leitura autorizada. Ao perder o acesso, sair ou ir para o plano de fundo, a atividade remove a rotina da interface. O cache do Firestore fica em memória.
 
-O botão de login usa [a marca oficial do Google](https://developers.google.com/identity/branding-guidelines) e uma versão reduzida da [fonte Google Sans](https://github.com/google/fonts/tree/main/ofl/googlesans) no peso Medium. O texto da licença da fonte acompanha o APK.
+O WebView abre os arquivos locais empacotados sob `https://appassets.androidplatform.net/official/`. A ponte `SparkNative` aceita ações específicas do documento principal. A interface recebe o estado da sessão e o modelo de apresentação, enquanto as credenciais e as operações do Firebase ficam no Kotlin. A ação de abrir uma notícia envia seu identificador. O Kotlin resolve a URL HTTPS a partir do artigo publicado e a entrega ao navegador do Android.
 
-O APK de debug fica em `spark/build/outputs/apk/debug/spark-debug.apk`. O parâmetro antigo `-PgaloSpark=true` continua disponível. [Guia do piloto e APK assinado](../docs/android/spark-preview.md)
+O documento envia `ready` após instalar o receptor `onmessage` e recebe um novo estado completo a cada atualização. As ações `completeTask` e `requestReward` incluem um UUID que pode ser reutilizado em uma tentativa. O cliente comemora quando o servidor confirma um novo envio. A aprovação e o crédito de estrelas seguem as regras do Firestore.
+
+O APK de debug fica em `spark/build/outputs/apk/debug/spark-debug.apk`. Para executar a instrumentação com dados fictícios, inicie os emuladores locais de Authentication e Firestore no projeto `demo-galo-spark` e use um emulador Android. A variante `galoSparkEmulatorTest` usa um pacote separado.
+
+```sh
+adb -s emulator-5554 reverse tcp:9099 tcp:9099
+adb -s emulator-5554 reverse tcp:8085 tcp:8085
+ANDROID_SERIAL=emulator-5554 ./gradlew -PgaloSparkEmulatorTest=true :spark:connectedDebugAndroidTest
+```
+
+[Guia da edição piloto anterior](../docs/android/spark-preview.md)
 
 ## Demonstração do design original
 
@@ -45,6 +57,10 @@ O endereço do servidor é escolhido ao vincular um aparelho. Para preencher o c
 O APK de teste legado fica em `app/build/outputs/apk/debug/app-debug.apk`. Para gerar um pacote para assinatura externa, execute `./gradlew :app:assembleRelease`.
 
 [Instalação e operação do servidor legado](../docs/legacy-self-hosting.md)
+
+## Visual oficial
+
+O APK inclui os componentes React da versão web original. Firebase Authentication e Cloud Firestore continuam no Android nativo. As telas Hoje, Prêmios e Notícias compartilham a mesma barra inferior. [Referência visual](../docs/android/official-design.md)
 
 ## Código-fonte e licenças
 

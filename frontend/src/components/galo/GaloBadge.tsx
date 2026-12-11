@@ -1,4 +1,5 @@
 import React from 'react';
+import badge from '../../../public/atletico-badge.svg?url';
 
 interface Props {
   size?: number;          // width of the shield in px (default 40)
@@ -38,7 +39,7 @@ export function GaloBadge({ size = 40, glow = false, invert = false, className =
 
       {/* Shield */}
       <img
-        src={`${import.meta.env.BASE_URL}atletico-badge.svg`}
+        src={import.meta.env.MODE === 'original' ? `${import.meta.env.BASE_URL}atletico-badge.svg` : badge}
         alt="Atlético Mineiro"
         draggable={false}
         style={{
