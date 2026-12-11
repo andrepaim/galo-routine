@@ -1,5 +1,9 @@
 const BASE = '/api';
 
+export function getCompletionProofUrl(completionId: string): string | undefined {
+  return `${BASE}/v1/completions/${encodeURIComponent(completionId)}/proof`;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;

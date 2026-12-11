@@ -5,6 +5,7 @@ import { GaloBadge } from './GaloBadge';
 interface Props {
   news: GaloNewsItem;
   onClose: () => void;
+  embedded?: boolean;
 }
 
 function relativeDate(iso: string): string {
@@ -16,7 +17,22 @@ function relativeDate(iso: string): string {
   return `há ${d} dia${d > 1 ? 's' : ''}`;
 }
 
-export function GaloNewsCard({ news, onClose }: Props) {
+function newsDate(iso: string): string {
+  if (import.meta.env.MODE !== 'original') return relativeDate(iso);
+  return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+function openArticle(url: string) {
+  if (import.meta.env.MODE !== 'original') {
+    window.open(url, '_blank');
+  } else if (window.location.hostname === 'appassets.androidplatform.net') {
+    window.location.assign(url);
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer');
+  }
+}
+
+export function GaloNewsCard({ news, onClose, embedded = false }: Props) {
   // Don't show summary if it's identical (or near-identical) to the title
   const showSummary =
     news.summary &&
@@ -24,7 +40,9 @@ export function GaloNewsCard({ news, onClose }: Props) {
     news.summary.length > 20;
 
   return (
-    <div className="fixed inset-0 bg-black/90 flex items-end justify-center z-50 p-4 pb-8 animate-fade-in">
+    <div className={embedded
+      ? 'flex justify-center p-4 py-8 animate-fade-in'
+      : 'fixed inset-0 bg-black/90 flex items-end justify-center z-50 p-4 pb-8 animate-fade-in'}>
       <div
         className="w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-fade-in-up"
         style={{ border: '1px solid rgba(255,215,0,0.25)' }}
@@ -52,7 +70,7 @@ export function GaloNewsCard({ news, onClose }: Props) {
             <span className="text-[10px] font-bold uppercase tracking-wider text-star-gold bg-star-gold/10 px-2 py-0.5 rounded-full">
               {news.source}
             </span>
-            <span className="text-[11px] text-gray-500">{relativeDate(news.publishedAt)}</span>
+            <time dateTime={news.publishedAt} className="text-[11px] text-gray-500">{newsDate(news.publishedAt)}</time>
           </div>
 
           {/* Title */}
@@ -73,7 +91,7 @@ export function GaloNewsCard({ news, onClose }: Props) {
           {/* Action buttons */}
           <div className="flex flex-col gap-2">
             <button
-              onClick={() => window.open(news.url, '_blank')}
+              onClick={() => openArticle(news.url)}
               className="w-full py-3.5 rounded-xl font-extrabold text-sm active:scale-95 transition-all"
               style={{
                 background: 'linear-gradient(135deg, #FFD700 0%, #FFA500 100%)',

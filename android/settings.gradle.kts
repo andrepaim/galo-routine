@@ -25,3 +25,5 @@ if (providers.gradleProperty("galoSpark").orNull == "true") include(":spark")
 val prontoHost = file(".omnishell/android")
 require(prontoHost.isDirectory) { "Run ./prepare-omnishell from android/ before building." }
 includeBuild(prontoHost)
+
+if (providers.gradleProperty("galoOriginal").orNull == "true") include(":original")

@@ -31,25 +31,24 @@ export function useGaloSchedule() {
   return { schedule, activeSuggestions, loading };
 }
 
-export function pickNextNews(news: GaloNewsItem[], shownIds: string[]): GaloNewsItem | null {
+export function pickNextNews(news: GaloNewsItem[], shownIds: string[], includeArchived = false): GaloNewsItem | null {
   if (!news || news.length === 0) return null;
 
-  // Filter to last 3 days
   const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
-  const recent = news.filter((n) => n.publishedAt >= threeDaysAgo);
-  if (recent.length === 0) return null;
+  const candidates = includeArchived ? news : news.filter((n) => n.publishedAt >= threeDaysAgo);
+  if (candidates.length === 0) return null;
 
   // Prefer unshown
-  const unshown = recent.filter((n) => !shownIds.includes(n.id));
+  const unshown = candidates.filter((n) => !shownIds.includes(n.id));
   if (unshown.length > 0) {
     return unshown[Math.floor(Math.random() * unshown.length)];
   }
 
-  // All shown: pick the oldest shown (first in shownIds that's in recent)
+  // All shown: pick the oldest shown eligible article.
   for (const id of shownIds) {
-    const found = recent.find((n) => n.id === id);
+    const found = candidates.find((n) => n.id === id);
     if (found) return found;
   }
 
-  return recent[0];
+  return candidates[0];
 }

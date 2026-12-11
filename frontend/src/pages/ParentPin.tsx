@@ -8,7 +8,7 @@ import { GaloBadge } from '../components/galo/GaloBadge';
 export default function ParentPin() {
   const navigate = useNavigate();
   const [query] = useSearchParams();
-  const pairing = query.get('next') === 'pair';
+  const pairing = import.meta.env.MODE !== 'original' && query.get('next') === 'pair';
   const unlockParent = useAuthStore((s) => s.unlockParent);
   const setup = useAuthStore((s) => s.family?.parentPinConfigured === false);
   const canConfigure = useAuthStore((s) => s.googleUser?.recentSignIn);
@@ -75,7 +75,7 @@ export default function ParentPin() {
           </button>
         </form>
       )}
-      {setup && <a href={pairing ? "/api/auth/google?next=pair" : "/api/auth/google"} className="mt-6 text-star-gold underline">Entrar novamente com Google</a>}
+      {import.meta.env.MODE !== 'original' && setup && <a href={pairing ? "/api/auth/google?next=pair" : "/api/auth/google"} className="mt-6 text-star-gold underline">Entrar novamente com Google</a>}
       <button onClick={() => navigate('/child', { replace: true })} className="mt-8 text-star-gold">
         Voltar
       </button>

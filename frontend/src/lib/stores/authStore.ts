@@ -3,7 +3,7 @@ import type { UserRole, AuthState, Family } from '../types';
 import { apiFetch } from '../api/client';
 import { getSSE } from '../api/sse';
 
-const ROLE_KEY = 'star_routine_role';
+const ROLE_KEY = import.meta.env.MODE === 'original' ? 'galo_original_preview_role' : 'star_routine_role';
 
 interface GoogleUser {
   userId: string;
