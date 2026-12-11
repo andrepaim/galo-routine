@@ -59,6 +59,138 @@ service cloud.firestore {
         && data.get('updatedAt', request.time) is timestamp;
     }
 
+    function validDayId(dayId) {
+      return dayId is string && dayId.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])');
+    }
+
+    function validTaskId(taskId) {
+      return taskId is string && taskId.matches('[A-Za-z0-9_-]{1,80}');
+    }
+
+    function validSubmissionId(submissionId) {
+      return submissionId is string
+        && submissionId.matches('[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}');
+    }
+
+    function validTaskDay(data) {
+      return data.keys().hasOnly(['opensAt', 'closesAt'])
+        && data.opensAt is timestamp && data.closesAt is timestamp
+        && data.opensAt < data.closesAt;
+    }
+
+    function validAssignment(data) {
+      return data.keys().hasOnly(['name', 'starValue'])
+        && data.name is string && data.name.matches('(?s).{1,120}')
+        && data.starValue is int && data.starValue >= 0 && data.starValue <= 1000;
+    }
+
+    function validReviewer(data) {
+      return data.keys().hasOnly(['active']) && data.active is bool;
+    }
+
+    function activeReviewer(familyId) {
+      let reviewer = get(/databases/$(database)/documents/families/$(familyId)/reviewers/$(request.auth.uid)).data;
+      return validReviewer(reviewer) && reviewer.active == true;
+    }
+
+    function completionPath(familyId, dayId, taskId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/completions/$(taskId);
+    }
+
+    function receiptPath(familyId, dayId, taskId, submissionId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)/submissions/$(submissionId);
+    }
+
+    function ledgerPath(familyId, dayId, taskId) {
+      let ledgerId = dayId + '_' + taskId;
+      return /databases/$(database)/documents/families/$(familyId)/taskLedger/$(ledgerId);
+    }
+
+    function approvalPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId)/private/taskApproval;
+    }
+
+    function validCompletion(data) {
+      return data.submittedBy is string && validSubmissionId(data.submissionId)
+        && data.submittedAt is timestamp
+        && (data.status == 'pending'
+          ? data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt'])
+          : data.status in ['approved', 'rejected']
+            && data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'reviewedBy', 'reviewedAt'])
+            && data.reviewedBy is string && data.reviewedAt is timestamp);
+    }
+
+    function submissionsOpen(familyId, dayId, taskId) {
+      let day = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)).data;
+      let assignment = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)).data;
+      return validTaskDay(day) && request.time >= day.opensAt && request.time < day.closesAt
+        && validAssignment(assignment);
+    }
+
+    function validReceipt(data) {
+      return data.keys().hasOnly(['submittedBy', 'createdAt'])
+        && data.submittedBy is string && data.createdAt is timestamp;
+    }
+
+    function newSubmission(familyId, dayId, taskId) {
+      let data = request.resource.data;
+      let receipt = receiptPath(familyId, dayId, taskId, data.submissionId);
+      return validCompletion(data) && data.status == 'pending'
+        && data.submittedBy == request.auth.uid && data.submittedAt == request.time
+        && submissionsOpen(familyId, dayId, taskId)
+        && !exists(receipt)
+        && getAfter(receipt).data == {'submittedBy': request.auth.uid, 'createdAt': request.time};
+    }
+
+    function reviewsSubmission(before, after) {
+      return before.status == 'pending' && after.status in ['approved', 'rejected']
+        && after.diff(before).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && after.reviewedBy == request.auth.uid && after.reviewedAt == request.time;
+    }
+
+    function newLedger(familyId, dayId, taskId) {
+      let path = ledgerPath(familyId, dayId, taskId);
+      return !exists(path) && existsAfter(path);
+    }
+
+    function validLedger(data, ledgerId) {
+      return data.keys().hasOnly(['dayId', 'taskId', 'submissionId', 'stars', 'reviewedBy', 'createdAt'])
+        && validDayId(data.dayId) && validTaskId(data.taskId) && ledgerId == data.dayId + '_' + data.taskId
+        && validSubmissionId(data.submissionId) && data.reviewedBy is string && data.createdAt is timestamp
+        && data.stars is int && data.stars >= 0 && data.stars <= 1000;
+    }
+
+    function validApproval(data) {
+      return data.keys().hasOnly(['dayId', 'taskId']) && validDayId(data.dayId) && validTaskId(data.taskId);
+    }
+
+    function creditsApproval(familyId) {
+      // One family-wide pointer permits exactly one new ledger entry per balance update.
+      let approval = getAfter(approvalPath(familyId)).data;
+      let balance = request.resource.data.starBalance;
+      return validApproval(approval) && newLedger(familyId, approval.dayId, approval.taskId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starBalance'])
+        && balance is int && balance >= 0 && balance <= 1000000
+        && balance == resource.data.starBalance + getAfter(ledgerPath(familyId, approval.dayId, approval.taskId)).data.stars;
+    }
+
+    function createsLedger(familyId, ledgerId) {
+      let data = request.resource.data;
+      let completion = completionPath(familyId, data.dayId, data.taskId);
+      let assignment = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(data.dayId)/tasks/$(data.taskId)).data;
+      let today = /databases/$(database)/documents/families/$(familyId)/views/today;
+      let approved = getAfter(completion).data;
+      let approval = approvalPath(familyId);
+      let nextApproval = {'dayId': data.dayId, 'taskId': data.taskId};
+      return validLedger(data, ledgerId) && data.reviewedBy == request.auth.uid && data.createdAt == request.time
+        && reviewsSubmission(get(completion).data, approved) && approved.status == 'approved'
+        && data.submissionId == approved.submissionId
+        && validAssignment(assignment) && data.stars == assignment.starValue
+        && getAfter(approval).data == nextApproval
+        && (!exists(approval) || get(approval).data != nextApproval)
+        && getAfter(today).data.starBalance == get(today).data.starBalance + data.stars;
+    }
+
     match /memberships/{uid} {
       allow get: if verifiedGoogle()
         && request.auth.uid == uid
@@ -69,6 +201,65 @@ service cloud.firestore {
       allow get: if verifiedGoogle()
         && activeMember(familyId)
         && (resource == null || validToday(resource.data));
+      allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && creditsApproval(familyId);
+    }
+
+    match /families/{familyId}/reviewers/{uid} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && request.auth.uid == uid
+        && (resource == null || validReviewer(resource.data));
+    }
+
+    match /families/{familyId}/taskDays/{dayId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId)
+        && (resource == null || validTaskDay(resource.data));
+
+      match /tasks/{taskId} {
+        // Assignments are published by the Admin SDK. Queries cannot validate each result's shape.
+        allow list: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId);
+        allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && (resource == null || validAssignment(resource.data));
+
+        match /submissions/{submissionId} {
+          allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+            && validSubmissionId(submissionId)
+            && (resource == null || validReceipt(resource.data) && resource.data.submittedBy == request.auth.uid);
+          allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+            && validSubmissionId(submissionId)
+            && request.resource.data == {'submittedBy': request.auth.uid, 'createdAt': request.time}
+            && getAfter(completionPath(familyId, dayId, taskId)).data == {
+              'status': 'pending', 'submittedBy': request.auth.uid, 'submissionId': submissionId, 'submittedAt': request.time
+            };
+        }
+      }
+
+      match /completions/{taskId} {
+        allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && (resource == null || validCompletion(resource.data));
+        allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && newSubmission(familyId, dayId, taskId);
+        allow update: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && (resource.data.status == 'rejected' && newSubmission(familyId, dayId, taskId)
+            || activeReviewer(familyId) && validCompletion(resource.data) && validCompletion(request.resource.data)
+              && reviewsSubmission(resource.data, request.resource.data)
+              && (request.resource.data.status == 'rejected' || newLedger(familyId, dayId, taskId)));
+        allow delete: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && validCompletion(resource.data) && resource.data.status == 'pending'
+          && resource.data.submittedBy == request.auth.uid;
+      }
+    }
+
+    match /families/{familyId}/taskLedger/{ledgerId} {
+      allow get: if verifiedGoogle() && activeMember(familyId)
+        && (resource == null || validLedger(resource.data, ledgerId));
+      allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && createsLedger(familyId, ledgerId);
+    }
+
+    match /families/{familyId}/private/taskApproval {
+      allow create, update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && validApproval(request.resource.data)
+        && newLedger(familyId, request.resource.data.dayId, request.resource.data.taskId);
     }
 
     match /{document=**} {

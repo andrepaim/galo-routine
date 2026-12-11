@@ -1,0 +1,334 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as wait } from 'node:timers/promises';
+import { after, before, beforeEach, test } from 'node:test';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { deleteApp, initializeApp } from 'firebase/app';
+import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
+import {
+  Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
+  getDocsFromServer, getFirestore, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch,
+} from 'firebase/firestore';
+
+const projectId = 'demo-galo-spark';
+const family = 'families/family-a';
+const otherFamily = 'families/family-b';
+const dayId = '2026-12-11';
+const day = `${family}/taskDays/${dayId}`;
+const today = `${family}/views/today`;
+const guard = `${family}/private/taskApproval`;
+const verifiedGoogle = { email_verified: true, firebase: { sign_in_provider: 'google.com' } };
+const snapshot = {
+  childName: 'Galo Mirim', starBalance: 18,
+  tasks: Array.from({ length: 12 }, (_, i) => ({ id: `legacy-${i}`, name: 'Tarefa', starValue: 1 })),
+  updatedAt: Timestamp.fromMillis(0),
+};
+
+const assignment = (task) => `${day}/tasks/${task}`;
+const completion = (task) => `${day}/completions/${task}`;
+const receipt = (task, submissionId) => `${assignment(task)}/submissions/${submissionId}`;
+const ledger = (task) => `${family}/taskLedger/${dayId}_${task}`;
+
+let environment;
+
+function client(uid, claims = verifiedGoogle) {
+  return environment.authenticatedContext(uid, claims).firestore();
+}
+
+function read(database, path) {
+  return getDocFromServer(doc(database, path));
+}
+
+function fixtures(documents) {
+  return environment.withSecurityRulesDisabled((context) => {
+    const database = context.firestore();
+    const batch = writeBatch(database);
+    for (const [path, data] of Object.entries(documents)) batch.set(doc(database, path), data);
+    return batch.commit();
+  });
+}
+
+function windowAt(opensAt, closesAt) {
+  return { opensAt: Timestamp.fromMillis(opensAt), closesAt: Timestamp.fromMillis(closesAt) };
+}
+
+function submit(database, uid, task, submissionId, overrides = {}) {
+  const batch = writeBatch(database);
+  batch.set(doc(database, completion(task)), {
+    status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(), ...overrides,
+  });
+  batch.set(doc(database, receipt(task, submissionId)), { submittedBy: uid, createdAt: serverTimestamp() });
+  return batch.commit();
+}
+
+function review(database, uid, task, status, overrides = {}) {
+  return updateDoc(doc(database, completion(task)), { status, reviewedBy: uid, reviewedAt: serverTimestamp(), ...overrides });
+}
+
+function addApproval(batch, database, uid, task, submissionId, options = {}) {
+  const { stars = 2, balance = 20, omit, ledgerFields, todayFields } = options;
+  if (omit !== 'completion') {
+    batch.update(doc(database, completion(task)), { status: 'approved', reviewedBy: uid, reviewedAt: serverTimestamp() });
+  }
+  if (omit !== 'ledger') {
+    batch.set(doc(database, ledger(task)), {
+      dayId, taskId: task, submissionId, stars, reviewedBy: uid, createdAt: serverTimestamp(), ...ledgerFields,
+    });
+  }
+  if (omit !== 'today') batch.update(doc(database, today), { starBalance: balance, ...todayFields });
+  if (omit !== 'guard') batch.set(doc(database, guard), { dayId, taskId: task });
+}
+
+function approve(database, uid, task, submissionId, options) {
+  const batch = writeBatch(database);
+  addApproval(batch, database, uid, task, submissionId, options);
+  return batch.commit();
+}
+
+before(async () => {
+  assert.ok(process.env.FIRESTORE_EMULATOR_HOST && process.env.FIREBASE_AUTH_EMULATOR_HOST, 'Run npm run test:emulator');
+  setLogLevel('silent');
+  environment = await initializeTestEnvironment({
+    projectId,
+    firestore: { rules: await readFile(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+
+beforeEach(async () => {
+  await environment.clearFirestore();
+  const now = Date.now();
+  await fixtures({
+    'memberships/child': { active: true, familyId: 'family-a' },
+    'memberships/sibling': { active: true, familyId: 'family-a' },
+    'memberships/parent': { active: true, familyId: 'family-a' },
+    'memberships/second-parent': { active: true, familyId: 'family-a' },
+    'memberships/other': { active: true, familyId: 'family-b' },
+    [`${family}/reviewers/parent`]: { active: true },
+    [`${family}/reviewers/second-parent`]: { active: true },
+    [`${family}/reviewers/other`]: { active: true },
+    [today]: snapshot,
+    [day]: windowAt(now - 60_000, now + 60_000),
+    [assignment('bag')]: { name: 'Arrumar a mochila', starValue: 2 },
+    [assignment('read')]: { name: 'Ler', starValue: 2 },
+    [assignment('zero')]: { name: 'Tarefa sem estrelas', starValue: 0 },
+    [`${otherFamily}/taskDays/${dayId}/tasks/bag`]: { name: 'Outro dia', starValue: 10 },
+  });
+});
+
+after(async () => {
+  await environment?.cleanup();
+});
+
+test('verified family members can read the day and assignments, with no access to other families or private collections', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const guest = environment.unauthenticatedContext().firestore();
+  const unverified = client('child', { ...verifiedGoogle, email_verified: false });
+  const password = client('child', { ...verifiedGoogle, firebase: { sign_in_provider: 'password' } });
+  const other = client('other');
+
+  const assignments = await assertSucceeds(getDocsFromServer(collection(child, `${day}/tasks`)));
+  assert.deepEqual(assignments.docs.map((item) => item.id), ['bag', 'read', 'zero']);
+  assert.equal((await assertSucceeds(read(child, day))).exists(), true);
+  assert.equal((await assertSucceeds(read(child, assignment('bag')))).data().starValue, 2);
+  assert.equal((await assertSucceeds(read(child, completion('bag')))).exists(), false);
+  assert.equal((await assertSucceeds(read(child, `${family}/reviewers/child`))).exists(), false);
+  assert.equal((await assertSucceeds(read(parent, `${family}/reviewers/parent`))).data().active, true);
+  await assertFails(read(child, `${family}/reviewers/parent`));
+  await assertFails(read(parent, guard));
+  await assertFails(read(child, `${otherFamily}/taskDays/${dayId}/tasks/bag`));
+  await assertFails(getDocsFromServer(collectionGroup(child, 'tasks')));
+  for (const database of [guest, unverified, password, other]) {
+    await assertFails(read(database, day));
+    await assertFails(getDocsFromServer(collection(database, `${day}/tasks`)));
+    await assertFails(read(database, completion('bag')));
+    await assertFails(read(database, ledger('bag')));
+    await assertFails(submit(database, 'child', 'bag', randomUUID()));
+  }
+  for (const name of ['taskDays', 'reviewers', 'taskLedger']) {
+    await assertFails(getDocsFromServer(collection(child, `${family}/${name}`)));
+  }
+  await assertFails(getDocsFromServer(collection(child, `${day}/completions`)));
+  await assertFails(getDocsFromServer(collection(child, `${assignment('bag')}/submissions`)));
+  await assertFails(updateDoc(doc(child, day), windowAt(0, 1000)));
+  await assertFails(updateDoc(doc(child, assignment('bag')), { starValue: 1000 }));
+  await assertFails(setDoc(doc(child, `${family}/reviewers/child`), { active: true }));
+});
+
+test('pending submission requires a matching receipt, assigned task, caller UID, UUID, and server time', async () => {
+  const child = client('child');
+  const sibling = client('sibling');
+  const submissionId = randomUUID();
+
+  await assertFails(setDoc(doc(child, completion('bag')), {
+    status: 'pending', submittedBy: 'child', submissionId, submittedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(child, receipt('bag', submissionId)), { submittedBy: 'child', createdAt: serverTimestamp() }));
+  await assertFails(submit(child, 'child', 'unassigned', submissionId));
+  await assertFails(submit(child, 'child', 'bag', 'guessable'));
+  await assertFails(submit(child, 'sibling', 'bag', submissionId));
+  await assertFails(submit(child, 'child', 'bag', submissionId, { submittedAt: Timestamp.now() }));
+  await assertFails(submit(child, 'child', 'bag', submissionId, { proof: 'private' }));
+  await assertFails(submit(child, 'child', 'bag', submissionId, { status: 'approved' }));
+  await assertSucceeds(submit(child, 'child', 'bag', submissionId));
+
+  const pending = (await assertSucceeds(read(sibling, completion('bag')))).data();
+  const created = (await assertSucceeds(read(child, receipt('bag', submissionId)))).data();
+  assert.equal(pending.status, 'pending');
+  assert.equal(pending.submissionId, submissionId);
+  assert.ok(pending.submittedAt.isEqual(created.createdAt));
+  await assertFails(read(sibling, receipt('bag', submissionId)));
+  await assertFails(submit(sibling, 'sibling', 'bag', randomUUID()));
+  await assertFails(deleteDoc(doc(sibling, completion('bag'))));
+  await assertFails(deleteDoc(doc(child, receipt('bag', submissionId))));
+  await assertSucceeds(deleteDoc(doc(child, completion('bag'))));
+  await assertFails(submit(child, 'child', 'bag', submissionId));
+  await assertFails(submit(sibling, 'sibling', 'bag', submissionId));
+  assert.equal((await assertSucceeds(read(child, completion('bag')))).exists(), false);
+  await assertSucceeds(submit(child, 'child', 'bag', randomUUID()));
+});
+
+test('Firestore enforces a narrow server-time submission window and keeps review open afterward', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const now = Date.now();
+  const opensAt = now + 700;
+  const closesAt = opensAt + 1250;
+  await fixtures({ [day]: windowAt(opensAt, closesAt) });
+  await assertFails(submit(child, 'child', 'bag', randomUUID()));
+  await wait(Math.max(0, opensAt - Date.now() + 20));
+  const id = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'bag', id));
+  const { submittedAt } = (await assertSucceeds(read(child, completion('bag')))).data();
+  assert.ok(submittedAt.toMillis() >= opensAt && submittedAt.toMillis() < closesAt);
+  await wait(Math.max(0, closesAt - Date.now() + 20));
+  await assertFails(submit(child, 'child', 'read', randomUUID()));
+  await assertSucceeds(approve(parent, 'parent', 'bag', id));
+  assert.equal((await assertSucceeds(read(child, ledger('bag')))).data().submissionId, id);
+});
+
+test('review uses an active entitlement and can reject without a credit, then accept a fresh submission', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const other = client('other');
+  const oldId = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'bag', oldId));
+  await assertFails(review(child, 'child', 'bag', 'rejected'));
+  await assertFails(review(other, 'other', 'bag', 'rejected'));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected', { reviewedBy: 'second-parent' }));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected', { reviewedAt: Timestamp.fromMillis(0) }));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected', { submissionId: randomUUID() }));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected', { submittedBy: 'parent' }));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected', { note: 'extra metadata' }));
+
+  const entitlement = `${family}/reviewers/parent`;
+  await fixtures({ [entitlement]: { active: false } });
+  await assertFails(review(parent, 'parent', 'bag', 'rejected'));
+  await fixtures({ [entitlement]: { active: true }, 'memberships/parent': { active: false, familyId: 'family-a' } });
+  await assertFails(read(parent, completion('bag')));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected'));
+  await fixtures({ 'memberships/parent': { active: true, familyId: 'family-a' } });
+
+  await assertSucceeds(review(parent, 'parent', 'bag', 'rejected'));
+  assert.equal((await assertSucceeds(read(child, today))).data().starBalance, 18);
+  assert.equal((await assertSucceeds(read(child, ledger('bag')))).exists(), false);
+  await assertFails(deleteDoc(doc(child, completion('bag'))));
+  await assertFails(submit(child, 'child', 'bag', oldId));
+  const newId = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'bag', newId));
+  await assertFails(approve(parent, 'parent', 'bag', oldId));
+  await assertSucceeds(approve(parent, 'parent', 'bag', newId));
+});
+
+test('approved completion, immutable ledger, pointer and exact balance credit are coupled', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const id = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'bag', id));
+  for (const omit of ['completion', 'ledger', 'today', 'guard']) {
+    await assertFails(approve(parent, 'parent', 'bag', id, { omit }));
+  }
+  await assertFails(approve(child, 'child', 'bag', id));
+  await assertFails(approve(parent, 'parent', 'bag', id, { stars: 12, balance: 30 }));
+  await assertFails(approve(parent, 'parent', 'bag', id, { balance: 22 }));
+  await assertFails(approve(parent, 'parent', 'bag', id, { todayFields: { childName: 'Edit' } }));
+  await assertFails(approve(parent, 'parent', 'bag', id, { ledgerFields: { reviewedBy: 'child' } }));
+  await assertFails(approve(parent, 'parent', 'bag', id, { ledgerFields: { createdAt: Timestamp.fromMillis(0) } }));
+  await assertFails(approve(parent, 'parent', 'bag', id, { ledgerFields: { taskId: 'read' } }));
+  assert.deepEqual((await assertSucceeds(read(parent, today))).data(), snapshot);
+  assert.equal((await assertSucceeds(read(parent, completion('bag')))).data().status, 'pending');
+  assert.equal((await assertSucceeds(read(parent, ledger('bag')))).exists(), false);
+
+  await assertSucceeds(approve(parent, 'parent', 'bag', id));
+  const entry = (await assertSucceeds(read(child, ledger('bag')))).data();
+  assert.deepEqual(entry, { dayId, taskId: 'bag', submissionId: id, stars: 2, reviewedBy: 'parent', createdAt: entry.createdAt });
+  assert.equal((await assertSucceeds(read(child, completion('bag')))).data().status, 'approved');
+  assert.deepEqual((await assertSucceeds(read(child, today))).data(), { ...snapshot, starBalance: 20 });
+  await assertFails(approve(parent, 'parent', 'bag', id, { balance: 22 }));
+  await assertFails(review(parent, 'parent', 'bag', 'rejected'));
+  await assertFails(deleteDoc(doc(child, completion('bag'))));
+  await assertFails(updateDoc(doc(parent, ledger('bag')), { stars: 10 }));
+  await assertFails(deleteDoc(doc(parent, ledger('bag'))));
+  await assertFails(updateDoc(doc(parent, today), { starBalance: 22 }));
+
+  const zeroId = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'zero', zeroId));
+  await assertSucceeds(approve(parent, 'parent', 'zero', zeroId, { stars: 0, balance: 20 }));
+  assert.equal((await assertSucceeds(read(child, ledger('zero')))).data().stars, 0);
+});
+
+test('a batch cannot use one credit for two tasks, and racing approvals cannot double credit', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const secondParent = client('second-parent');
+  const bagId = randomUUID();
+  const readingId = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'bag', bagId));
+  await assertSucceeds(submit(child, 'child', 'read', readingId));
+
+  for (const balance of [20, 22]) {
+    const batch = writeBatch(parent);
+    addApproval(batch, parent, 'parent', 'bag', bagId, { balance, omit: 'guard' });
+    addApproval(batch, parent, 'parent', 'read', readingId, { balance, omit: 'today' });
+    await assertFails(batch.commit());
+  }
+  const repeated = writeBatch(parent);
+  addApproval(repeated, parent, 'parent', 'bag', bagId);
+  addApproval(repeated, parent, 'parent', 'read', readingId, { balance: 22 });
+  await assertFails(repeated.commit());
+
+  const results = await Promise.allSettled([
+    approve(parent, 'parent', 'bag', bagId),
+    approve(secondParent, 'second-parent', 'bag', bagId),
+  ]);
+  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+  assert.equal(results.find(({ status }) => status === 'rejected').reason.code, 'permission-denied');
+  assert.equal((await assertSucceeds(read(child, today))).data().starBalance, 20);
+  await assertFails(approve(parent, 'parent', 'read', readingId));
+  await assertSucceeds(approve(parent, 'parent', 'read', readingId, { balance: 22 }));
+  assert.equal((await assertSucceeds(read(child, today))).data().starBalance, 22);
+});
+
+test('a Google Auth emulator session can act until its server-side membership is revoked', async (context) => {
+  const subject = randomUUID();
+  const app = initializeApp({ apiKey: 'demo-api-key', projectId }, subject);
+  context.after(() => deleteApp(app));
+  const auth = getAuth(app);
+  connectAuthEmulator(auth, `http://${process.env.FIREBASE_AUTH_EMULATOR_HOST}`, { disableWarnings: true });
+  const credential = GoogleAuthProvider.credential(JSON.stringify({
+    sub: subject, email: `${subject}@example.test`, email_verified: true,
+  }));
+  const { user } = await signInWithCredential(auth, credential);
+  const database = getFirestore(app);
+  const [host, port] = process.env.FIRESTORE_EMULATOR_HOST.split(':');
+  connectFirestoreEmulator(database, host, Number(port));
+  const membership = `memberships/${user.uid}`;
+
+  await fixtures({ [membership]: { active: true, familyId: 'family-a' } });
+  await assertSucceeds(submit(database, user.uid, 'bag', randomUUID()));
+  await fixtures({ [membership]: { active: false, familyId: 'family-a' } });
+  await assertFails(read(database, completion('bag')));
+  await assertFails(deleteDoc(doc(database, completion('bag'))));
+  await assertFails(submit(database, user.uid, 'read', randomUUID()));
+});

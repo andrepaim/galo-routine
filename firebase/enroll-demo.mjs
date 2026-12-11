@@ -4,9 +4,10 @@ import { parseArgs } from 'node:util';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
+import { isValidDemoUid } from './demo-target.mjs';
 
-const demoKind = 'spark-demo-v1';
-const today = {
+export const demoKind = 'spark-demo-v1';
+export const today = {
   childName: 'Galo Mirim',
   starBalance: 18,
   tasks: [
@@ -16,12 +17,15 @@ const today = {
   ],
 };
 
+export function demoFamilyId(uid) {
+  return `spark-demo-${createHash('sha256').update(uid).digest('hex').slice(0, 32)}`;
+}
+
 function enrollmentTarget() {
   const { values: { project, uid } } = parseArgs({
     options: { project: { type: 'string' }, uid: { type: 'string' } },
   });
-  if (!project?.match(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/) || !uid || uid.length > 128
-    || uid.includes('/') || uid === '.' || uid === '..' || /^__.*__$/.test(uid)) {
+  if (!project?.match(/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/) || !isValidDemoUid(uid)) {
     throw new Error('Usage: npm run enroll-demo -- --project PROJECT_ID --uid FIREBASE_UID');
   }
 
@@ -33,13 +37,17 @@ function enrollmentTarget() {
   return { project, uid };
 }
 
-export async function enrollDemo(app, uid, firestore = getFirestore(app)) {
+export async function requireDemoTester(app, uid) {
   const user = await getAuth(app).getUser(uid);
   if (user.disabled || !user.emailVerified || !user.providerData.some((provider) => provider.providerId === 'google.com')) {
     throw new Error('Enrollment requires an enabled Firebase UID with a verified email and a linked Google identity.');
   }
+}
 
-  const familyId = `spark-demo-${createHash('sha256').update(uid).digest('hex').slice(0, 32)}`;
+export async function enrollDemo(app, uid, firestore = getFirestore(app)) {
+  await requireDemoTester(app, uid);
+
+  const familyId = demoFamilyId(uid);
   const membership = firestore.doc(`memberships/${uid}`);
   const family = firestore.doc(`families/${familyId}`);
   const view = family.collection('views').doc('today');

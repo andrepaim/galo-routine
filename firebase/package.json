@@ -2,11 +2,15 @@
   "name": "galo-routine-spark-firebase",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
     "test:emulator": "firebase --config ../firebase.json emulators:exec --only auth,firestore --project demo-galo-spark 'npm test'",
-    "enroll-demo": "node enroll-demo.mjs"
+    "enroll-demo": "node enroll-demo.mjs",
+    "publish-task-day": "node publish-task-day.mjs",
+    "demo-access": "node demo-access.mjs"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "5.0.0",

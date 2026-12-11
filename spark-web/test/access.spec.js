@@ -16,6 +16,8 @@ async function chooseAccount(page, email) {
   const opening = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Entrar com Google' }).click();
   const popup = await opening;
+  // The emulator renders the account button before its inline script binds the click handler.
+  await popup.waitForLoadState('domcontentloaded');
   await popup.locator('#add-account-button').click();
   await popup.locator('#email-input').fill(email);
   await popup.locator('#sign-in').click();
@@ -26,6 +28,9 @@ test('a signed-in family opens Hoje, revocation and account switches clear it', 
   const email = 'family-' + randomUUID() + '@example.invalid';
   const child = 'Galo Mirim';
   try {
+    // The emulator popup's optional styles and fonts can block its inline auth script while loading.
+    await context.route('https://unpkg.com/material-components-web@10/dist/**', (route) => route.abort());
+    await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
