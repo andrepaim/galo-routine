@@ -51,6 +51,21 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
         throw AssertionError("Expected $description to be ${if (expected) "present" else "absent"}")
     }
 
+    fun fill(id: String, value: String) {
+        val changed = evaluate("""
+            (() => {
+                const input = document.getElementById(${JSONObject.quote(id)});
+                if (!input || input.disabled) return false;
+                // React tracks programmatic value changes. Use the browser's setter to model typing.
+                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSONObject.quote(value)});
+                input.dispatchEvent(new Event('input', { bubbles: true }));
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                return true;
+            })()
+        """.trimIndent())
+        assertEquals("Input $id is available", "true", changed)
+    }
+
     fun click(text: String, selector: String = "button", times: Int = 1) {
         val quotedText = JSONObject.quote(text)
         val quotedSelector = JSONObject.quote(selector)

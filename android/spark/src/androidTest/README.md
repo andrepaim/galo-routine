@@ -33,3 +33,5 @@ adb shell am instrument -w \
 adb pull /sdcard/Android/data/br.com.andrepaim.galoroutine.spark.emulatortest/files/android-parent-review.png
 adb shell locksettings clear --old 2468
 ```
+
+The same disposable-emulator setup runs `parentSchedulesEditsAndArchivesWithoutPublishingADay`. It creates a weekday task from the parent UI, edits it to include today, submits it as a separate child, and then edits and archives it before approval. The test checks the original credit and the absence of an operator-published day. With `sparkScreenshots` enabled it writes `android-routine-form.png` and `android-routine-manager.png`.

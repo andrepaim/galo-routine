@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { currentDay } from '../src/family.js';
+import { routineWeekday } from '../../firebase/routine-schedule.mjs';
 
 const require = createRequire(new URL('../../firebase/package.json', import.meta.url));
 const { initializeApp, deleteApp } = require('firebase-admin/app');
@@ -187,6 +188,64 @@ test('the official routine writes real requests and clears its screens on access
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
     await expect(page.getByText('Arrumar a mochila')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
+test('a recurring task can be submitted without publishing a day and preserves the confirmed details', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  const email = `scheduled-${randomUUID()}@example.invalid`;
+  try {
+    await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+    await context.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.goto('/');
+    await chooseAccount(page, email);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+
+    const { uid } = await getAuth(admin).getUserByEmail(email);
+    const db = getFirestore(admin);
+    const family = db.collection('families').doc(randomUUID());
+    const date = currentDay();
+    const day = family.collection('taskDays').doc(date);
+    const taskId = 'stretch';
+    const template = family.collection('routineTasks').doc(taskId);
+    const completion = day.collection('completions').doc(taskId);
+    const snapshot = day.collection('scheduledSnapshots').doc(taskId);
+    const original = { name: 'Alongar', emoji: '⭐', startTime: '16:00', starValue: 4, revision: 1 };
+    const replacement = { ...original, name: 'Alongar e caminhar', starValue: 6, revision: 2 };
+    await Promise.all([
+      db.doc(`memberships/${uid}`).set({ active: true, familyId: family.id }),
+      family.collection('views').doc('today').set({ childName: 'Galo', starBalance: 0, tasks: [] }),
+      template.set({ ...original, weekdays: [routineWeekday(date)], archived: false }),
+    ]);
+
+    const actor = page.getByRole('button', { name: /Alongar/ });
+    const dialog = page.getByRole('dialog', { name: 'Completar tarefa?' });
+    await expect(actor).toContainText('16:00');
+    await actor.click();
+    await expect(dialog).toContainText(original.name);
+    await template.update(replacement);
+    await dialog.getByRole('button', { name: /Fiz sim!/ }).click();
+    await expect(page.getByRole('alert')).toContainText('Esta tarefa mudou. Confira os dados e tente novamente.');
+    expect((await completion.get()).exists).toBe(false);
+    expect((await snapshot.get()).exists).toBe(false);
+
+    await expect(actor).toContainText(replacement.name);
+    await actor.click();
+    await expect(dialog).toContainText(replacement.name);
+    await dialog.getByRole('button', { name: /Fiz sim!/ }).click();
+    await expect(page.getByText('Arrasou!')).toBeVisible();
+    await expect(page.getByText('+6', { exact: true })).toBeVisible();
+    expect((await snapshot.get()).data()).toEqual(replacement);
+    expect((await completion.get()).data()).toMatchObject({ submittedBy: uid, status: 'pending' });
+    expect((await day.get()).exists).toBe(false);
+
+    await template.update({ archived: true, name: 'Editada depois', revision: 3 });
+    await page.reload();
+    await expect(actor).toBeDisabled();
+    await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação/);
+    await expect(page.getByText('Editada depois')).toHaveCount(0);
   } finally {
     await deleteApp(admin);
   }

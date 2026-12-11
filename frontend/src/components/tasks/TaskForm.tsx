@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { DAY_NAMES, STAR_VALUES, TASK_CATEGORIES } from '../../constants';
+import { STAR_VALUES, TASK_CATEGORIES } from '../../constants';
+import { WeekdayButtons } from './WeekdayButtons';
 import type { TaskFormData, TaskCategoryId } from '../../lib/types';
 
 interface TaskFormProps {
@@ -146,22 +147,7 @@ export function TaskForm({
 
         {/* Days (when specific_days) */}
         {recurrenceType === 'specific_days' && (
-          <div className="flex flex-wrap gap-2 mt-2">
-            {DAY_NAMES.map((dayName, index) => (
-              <button
-                key={index}
-                type="button"
-                onClick={() => toggleDay(index)}
-                className={`w-12 h-12 rounded-full text-sm font-bold border transition-all active:scale-95 ${
-                  days.includes(index)
-                    ? 'bg-star-gold text-galo-black border-star-gold'
-                    : 'bg-card-bg text-text-secondary border-card-border'
-                }`}
-              >
-                {dayName}
-              </button>
-            ))}
-          </div>
+          <WeekdayButtons days={days} onToggle={toggleDay} />
         )}
 
         {/* Time */}

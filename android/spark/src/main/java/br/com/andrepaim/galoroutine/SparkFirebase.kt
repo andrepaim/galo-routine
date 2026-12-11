@@ -51,14 +51,16 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         val snapshot = firestore.collection("families").document(familyId)
             .collection("views").document("today").get(Source.SERVER).await()
         val base = snapshot.data?.let(SparkToday::parse) ?: return FamilyView(familyId, null)
-        val result = readSparkRoutine(firestore, familyId, base)
-        check(this.uid == uid)
-        return result
+        while (true) {
+            val result = readSparkRoutine(firestore, familyId, base)
+            check(this.uid == uid)
+            if (result.date == sparkDay()) return result
+        }
     }
 
-    suspend fun completeTask(uid: String, familyId: String, day: String, taskId: String, requestId: String): Boolean {
+    suspend fun completeTask(uid: String, familyId: String, action: SparkAction.CompleteTask): SparkSubmission {
         check(this.uid == uid)
-        return submitSparkTask(firestore, uid, familyId, day, taskId, requestId)
+        return submitSparkTask(firestore, uid, familyId, action)
     }
 
     suspend fun requestReward(uid: String, familyId: String, rewardId: String, requestId: String): Boolean {
@@ -74,6 +76,36 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     suspend fun reviewTask(
         uid: String, familyId: String, action: SparkAction.ReviewTask, isUnlocked: () -> Boolean,
     ): Boolean = reviewSparkTask(firestore, uid, familyId, action) { this.uid == uid && isUnlocked() }
+
+    suspend fun readRoutineManager(uid: String, familyId: String): List<SparkRoutineTask> {
+        check(this.uid == uid)
+        return readSparkRoutineManager(firestore, uid, familyId)
+    }
+
+    suspend fun editRoutineTask(
+        uid: String, familyId: String, action: SparkAction.EditRoutine, current: SparkRoutineTask?, isUnlocked: () -> Boolean,
+    ): Boolean = changeSparkRoutineTask(firestore, uid, familyId, action, current) { this.uid == uid && isUnlocked() }
+
+    fun watchRoutineTemplates(
+        familyId: String,
+        initialRevisions: Map<String, Int>,
+        onChanged: () -> Unit,
+        onFailure: (Throwable) -> Unit,
+    ): ListenerRegistration {
+        var revisions = initialRevisions
+        return firestore.collection("families").document(familyId).collection("routineTasks")
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    onFailure(error)
+                } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                    val updated = snapshot.documents.associate { it.id to (it.getLong("revision")?.toInt() ?: 0) }
+                    if (updated != revisions) {
+                        revisions = updated
+                        onChanged()
+                    }
+                }
+            }
+    }
 
     fun watchReviewer(uid: String, familyId: String, onAccess: (Boolean) -> Unit): ListenerRegistration {
         var sawServer = false
@@ -113,7 +145,10 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
 
     private fun membership(uid: String) = firestore.collection("memberships").document(uid)
 
-    data class FamilyView(val familyId: String, val today: SparkToday?, val extras: SparkExtras = SparkExtras())
+    data class FamilyView(
+        val familyId: String, val today: SparkToday?, val extras: SparkExtras = SparkExtras(),
+        val date: LocalDate? = null, val templateRevisions: Map<String, Int> = emptyMap(),
+    )
 
     companion object {
         private var instance: SparkFirebase? = null

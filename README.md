@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.3"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.4"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,9 +20,20 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website use the original web design and share family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.3)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.4)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. A new account needs enrollment before it can open a private household. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
+
+## Set up the weekly routine
+
+On the parent’s Android phone, scroll to **Área dos pais** in **Hoje**, unlock, and tap **Gerenciar tarefas → + Nova tarefa**. Give the task a name and emoji, set its stars, choose the weekdays, and add a time if you want one. Tap **Criar tarefa**. For example, a school-bag task set for Monday through Friday appears on school days on both Android and the companion website. The family calendar uses São Paulo time.
+
+Open a task to edit or archive it. A change applies to upcoming occurrences. A task already submitted keeps its original star value for parent approval.
+
+<p align="center">
+  <a href="screenshots/spark/gerenciar-spark4.png"><img src="screenshots/spark/gerenciar-spark4.png" width="270" alt="Parent’s task list with weekday schedules, times and star values"></a>
+  <a href="screenshots/spark/tarefa-spark4.png"><img src="screenshots/spark/tarefa-spark4.png" width="270" alt="Creating a recurring task with name, emoji, weekdays, time and stars"></a>
+</p>
 
 ## Finish a task
 
@@ -53,7 +64,7 @@ Use the bottom menu to switch between **Hoje**, **Prêmios** and **Notícias**. 
   <a href="screenshots/spark/noticias-spark2.png"><img src="screenshots/spark/noticias-spark2.png" width="250" alt="Notícias tab with the club crest, a dated article and a button to read it at the publisher"></a>
 </p>
 
-The screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.3/official-design.html)
+The screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.4/official-design.html)
 
 ## Build from source
 

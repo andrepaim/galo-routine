@@ -149,16 +149,20 @@ async function start() {
     taskResult = undefined;
     show('today', screen.family);
     try {
-      const result = await store.submit({ uid, familyId, taskId: task.id, dayId: action.day, submissionId: requestId });
+      const result = await store.submit({
+        uid, familyId, taskId: task.id, dayId: action.day, submissionId: requestId,
+        expectedName: action.expectedName, expectedStars: action.expectedStars
+      });
       if (!sameFamily(scope)) return;
       if (!result.replayed) taskPatches.set(task.id, { day: action.day, priorCompletionId: task.completionId });
       taskResult = { requestId, ok: true, celebrate: !result.replayed };
     } catch (error) {
       if (!sameFamily(scope)) return;
-      taskResult = {
-        requestId, ok: false,
-        message: error.code === 'submission-conflict' ? 'Esta tarefa já foi enviada.' : undefined
+      const messages = {
+        'submission-conflict': 'Esta tarefa já foi enviada.',
+        'assignment-changed': 'Esta tarefa mudou. Confira os dados e tente novamente.'
       };
+      taskResult = { requestId, ok: false, message: messages[error.code] };
     } finally {
       if (sameFamily(scope)) {
         taskInFlight = undefined;

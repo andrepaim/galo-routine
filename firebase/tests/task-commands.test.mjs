@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import { initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { Timestamp, doc, getDocFromServer, setDoc, setLogLevel } from 'firebase/firestore';
+import { Timestamp, doc, getDocFromServer, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch } from 'firebase/firestore';
+import { routineDayId, routineWeekday } from '../routine-schedule.mjs';
 import { createSubmissionId, reviewTaskSubmission, submitTask, TaskCommandError, undoTaskSubmission } from '../task-commands.mjs';
 
 const familyId = 'family-a';
@@ -19,8 +20,8 @@ const tasks = [
 const originalToday = { childName: 'Galo Mirim', starBalance: 18, tasks };
 let environment;
 
-function command(uid = 'member', { taskId = 'read', submissionId = createSubmissionId(), claims = google } = {}) {
-  return { db: environment.authenticatedContext(uid, claims).firestore(), uid, familyId, dayId, taskId, submissionId };
+function command(uid = 'member', { taskId = 'read', submissionId = createSubmissionId(), claims = google, dayId: date = dayId } = {}) {
+  return { db: environment.authenticatedContext(uid, claims).firestore(), uid, familyId, dayId: date, taskId, submissionId };
 }
 
 function approve(request) {
@@ -84,6 +85,128 @@ beforeEach(async () => {
 
 after(async () => {
   await environment?.cleanup();
+});
+
+function todayTemplate() {
+  return { name: 'Ler o livro', emoji: '📚', startTime: '21:00', starValue: 6, revision: 1,
+    archived: false, weekdays: [routineWeekday(routineDayId())] };
+}
+
+test('scheduled submissions capture one immutable snapshot and approval uses the captured stars', async () => {
+  const date = routineDayId();
+  const request = command('member', { taskId: 'scheduled', dayId: date });
+  const reviewer = command('reviewer-a', request);
+  const template = doc(reviewer.db, family, 'routineTasks', request.taskId);
+  const capture = `${family}/taskDays/${date}/scheduledSnapshots/${request.taskId}`;
+  const { archived, weekdays, ...snapshot } = todayTemplate();
+  await setDoc(template, { ...snapshot, archived, weekdays });
+
+  const results = await Promise.all([submitTask(request), submitTask(command('member', request))]);
+  assert.deepEqual(results.map(({ replayed }) => replayed).sort(), [false, true]);
+  assert.deepEqual(await readFixture(capture), snapshot);
+
+  await updateDoc(template, { name: 'Outra edição', starValue: 900, archived: true, revision: 2 });
+  await assert.rejects(submitTask(command('member', { taskId: request.taskId, dayId: date })), errorCode('submission-conflict'));
+  assert.equal((await submitTask(request)).replayed, true);
+
+  const { db, uid, taskId, submissionId } = reviewer;
+  const ledger = `${family}/taskLedger/${date}_${taskId}`;
+  const changedAward = writeBatch(db);
+  changedAward.update(doc(db, `${family}/taskDays/${date}/completions/${taskId}`), {
+    status: 'approved', reviewedBy: uid, reviewedAt: serverTimestamp(),
+  });
+  changedAward.set(doc(db, ledger), {
+    dayId: date, taskId, submissionId, stars: 900, reviewedBy: uid, createdAt: serverTimestamp(),
+  });
+  changedAward.update(doc(db, today), { starBalance: 918 });
+  changedAward.set(doc(db, `${family}/private/taskApproval`), { dayId: date, taskId });
+  await assert.rejects(changedAward.commit(), { code: 'permission-denied' });
+
+  assert.equal((await approve(reviewer)).replayed, false);
+  assert.equal((await approve(reviewer)).replayed, true);
+  assert.equal((await readFixture(ledger)).stars, snapshot.starValue);
+  assert.deepEqual(await readFixture(capture), snapshot);
+
+  const zero = command('member', { taskId: 'scheduled-zero', dayId: date });
+  await setDoc(doc(reviewer.db, family, 'routineTasks', zero.taskId), { ...todayTemplate(), starValue: 0 });
+  await submitTask(zero);
+  await approve(command('reviewer-a', zero));
+  assert.deepEqual(await readFixture(today), { ...originalToday, starBalance: 18 + snapshot.starValue });
+});
+
+test('undo preserves the original schedule and a fresh submission requires an active due template', async () => {
+  const date = routineDayId();
+  const request = command('member', { taskId: 'scheduled', dayId: date });
+  const reviewer = command('reviewer-a', request);
+  const template = doc(reviewer.db, family, 'routineTasks', request.taskId);
+  const capture = `${family}/taskDays/${date}/scheduledSnapshots/${request.taskId}`;
+  const original = todayTemplate();
+  await setDoc(template, original);
+  await submitTask(request);
+  await undoTaskSubmission(request);
+  assert.equal((await submitTask(request)).replayed, true);
+
+  const next = command('member', { taskId: request.taskId, dayId: date });
+  await updateDoc(template, { archived: true, revision: 2 });
+  await assert.rejects(submitTask(next), errorCode('permission-denied'));
+  await updateDoc(template, { archived: false, weekdays: [original.weekdays[0] % 7 + 1], revision: 3 });
+  await assert.rejects(submitTask(next), errorCode('permission-denied'));
+  await updateDoc(template, { weekdays: original.weekdays, starValue: 30, revision: 4 });
+  await submitTask(next);
+  await approve(command('reviewer-a', next));
+  assert.equal((await readFixture(capture)).revision, 1);
+  assert.equal((await readFixture(`${family}/taskLedger/${date}_${next.taskId}`)).stars, original.starValue);
+});
+
+test('a confirmation with outdated details writes no receipt, completion or snapshot', async () => {
+  const date = routineDayId();
+  const request = command('member', { taskId: 'scheduled', dayId: date });
+  const reviewer = command('reviewer-a', request);
+  const template = doc(reviewer.db, family, 'routineTasks', request.taskId);
+  const original = todayTemplate();
+  await setDoc(template, original);
+  await updateDoc(template, { name: 'Escolher um livro', starValue: 15, revision: 2 });
+  await assert.rejects(submitTask({ ...request, expectedName: original.name, expectedStars: original.starValue }),
+    errorCode('assignment-changed'));
+  const actualDay = `${family}/taskDays/${date}`;
+  assert.equal(await readFixture(`${actualDay}/scheduledSnapshots/${request.taskId}`), undefined);
+  assert.equal(await readFixture(`${actualDay}/completions/${request.taskId}`), undefined);
+  assert.equal(await readFixture(`${actualDay}/tasks/${request.taskId}/submissions/${request.submissionId}`), undefined);
+  assert.equal((await submitTask({ ...request, expectedName: 'Escolher um livro', expectedStars: 15 })).replayed, false);
+});
+
+test('legacy pending and rejected submissions retain the original award when edited or archived', async () => {
+  const date = routineDayId();
+  const actualDay = `${family}/taskDays/${date}`;
+  const now = Date.now();
+  await writeFixtures({
+    [actualDay]: { opensAt: Timestamp.fromMillis(now - 60000), closesAt: Timestamp.fromMillis(now + 60000) },
+    [`${actualDay}/tasks/read`]: { name: 'Ler', starValue: 3 },
+    [`${actualDay}/tasks/bag`]: { name: 'Arrumar a mochila', starValue: 2 },
+  });
+  const pending = command('member', { taskId: 'read', dayId: date });
+  const old = command('member', { taskId: 'bag', dayId: date });
+  const pendingReview = command('reviewer-a', pending);
+  const rejectedReview = command('reviewer-a', old);
+  await submitTask(pending);
+  await submitTask(old);
+  await reject(rejectedReview);
+
+  const readTemplate = doc(pendingReview.db, family, 'routineTasks', 'read');
+  const bagTemplate = doc(rejectedReview.db, family, 'routineTasks', 'bag');
+  await setDoc(readTemplate, { ...todayTemplate(), starValue: 50, archived: true });
+  await setDoc(bagTemplate, { ...todayTemplate(), starValue: 20, archived: true });
+  await approve(pendingReview);
+  assert.equal((await submitTask(old)).replayed, true);
+  const fresh = command('member', { taskId: 'bag', dayId: date });
+  await assert.rejects(submitTask(fresh), errorCode('permission-denied'));
+  await updateDoc(bagTemplate, { archived: false, revision: 2 });
+  await submitTask(fresh);
+  assert.equal(await readFixture(`${actualDay}/scheduledSnapshots/bag`), undefined);
+  await approve(command('reviewer-a', fresh));
+  assert.equal((await readFixture(`${family}/taskLedger/${date}_read`)).stars, 3);
+  assert.equal((await readFixture(`${family}/taskLedger/${date}_bag`)).stars, 2);
+  assert.equal((await readFixture(today)).starBalance, 23);
 });
 
 test('simultaneous retries of a submit persist one completion and one receipt', async () => {

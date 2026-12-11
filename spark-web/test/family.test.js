@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { routineWeekday } from '../../firebase/routine-schedule.mjs';
 import { currentDay, watchFamily } from '../src/family.js';
 
 function setup() {
@@ -30,6 +31,15 @@ const member = { active: true, familyId: 'family-a' };
 const routine = { childName: 'Criança A', starBalance: 4, tasks: [] };
 const family = ['families', member.familyId];
 const todayPath = [...family, 'views', 'today'];
+
+test('the date and weekday change at midnight in São Paulo', () => {
+  const sunday = currentDay(new Date('2026-12-14T02:59:59Z'));
+  const monday = currentDay(new Date('2026-12-14T03:00:00Z'));
+  assert.equal(sunday, '2026-12-13');
+  assert.equal(routineWeekday(sunday), 7);
+  assert.equal(monday, '2026-12-14');
+  assert.equal(routineWeekday(monday), 1);
+});
 
 test('only online active membership opens its one family and only a server view can be shown', () => {
   const { streams, stream, screen, stop } = setup();
@@ -113,6 +123,7 @@ test('published assignments and requests are actionable only after their online 
     const dayPath = [...family, 'taskDays', date];
     const day = { opensAt: { toMillis: () => Date.now() - 60_000 }, closesAt: { toMillis: () => Date.now() + 60_000 } };
     stream(...todayPath).push(today);
+    stream(...family, 'routineTasks').push([]);
     stream(...dayPath).push(day);
     stream(...dayPath, 'tasks').push([{ id: 'task-a', data: () => ({ name: 'Ler o livro', starValue: 0 }) }]);
     const current = () => screen.at(-1)[1];
@@ -144,6 +155,53 @@ test('published assignments and requests are actionable only after their online 
       { id: 'bad', title: 'Descartar', source: 'Fonte', publishedAt: '2026-12-01', url: 'javascript:alert(1)' }
     ] });
     assert.deepEqual(current().news.items, []);
+  } finally {
+    stop();
+  }
+});
+
+test('recurring tasks override legacy rows and retain the frozen assignment after submission', () => {
+  const { stream, screen, stop } = setup();
+  try {
+    stream('memberships', 'adult-a').push(member);
+    const date = currentDay();
+    const dayPath = [...family, 'taskDays', date];
+    const weekday = routineWeekday(date);
+    const old = { id: 'stretch', name: 'Alongar', starValue: 2 };
+    const template = { name: 'Alongar às 16h', emoji: '⭐', startTime: '16:00', starValue: 5,
+      weekdays: [weekday], archived: false, revision: 1 };
+    const row = (id, fields) => ({ id, data: () => fields });
+    const templates = stream(...family, 'routineTasks');
+    const snapshots = stream(...dayPath, 'scheduledSnapshots');
+    const tasks = () => screen.at(-1)[1].today.tasks;
+
+    stream(...todayPath).push({ ...routine, tasks: [old, { ...old, id: 'off-day' }] });
+    stream(...dayPath, 'tasks').push([row('stretch', old)]);
+    stream(...dayPath).push(undefined);
+    snapshots.push([]);
+    templates.push([row('stretch', template), row('off-day', { ...template, weekdays: [weekday % 7 + 1] })]);
+    const completion = stream(...dayPath, 'completions', 'stretch');
+    completion.push(undefined);
+    assert.equal(tasks().length, 1);
+    assert.equal(tasks()[0].name, template.name);
+    assert.equal(tasks()[0].day, date);
+    assert.equal(tasks()[0].startTime, template.startTime);
+
+    const submissionId = 'receipt';
+    const { weekdays, archived, ...firstAssignment } = template;
+    snapshots.push([row('stretch', firstAssignment)]);
+    completion.push({ status: 'pending', submissionId });
+    templates.push([row('stretch', { ...template, name: 'Mudou', starValue: 8, archived: true, revision: 2 })]);
+    assert.equal(tasks()[0].name, template.name);
+    assert.equal(tasks()[0].starValue, template.starValue);
+    assert.equal(tasks()[0].status, 'submitted');
+    assert.equal(tasks()[0].day, undefined);
+    completion.push({ status: 'approved', submissionId });
+    assert.equal(tasks()[0].status, 'done');
+
+    snapshots.push([]);
+    assert.equal(tasks()[0].name, old.name);
+    assert.equal(tasks()[0].starValue, old.starValue);
   } finally {
     stop();
   }

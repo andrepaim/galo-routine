@@ -7,6 +7,7 @@ import { GaloCelebration } from '../components/galo/GaloCelebration';
 import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import type { GaloNewsItem } from '../lib/types';
 import { pickNextNews } from '../lib/utils/news';
+import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
 import type { OfficialAction, OfficialSnapshot, OfficialTask } from './contract';
@@ -54,7 +55,7 @@ function finished(task: OfficialTask) {
 function taskLabel(task: OfficialTask) {
   if (task.status === 'done') return 'Concluída';
   if (task.status === 'submitted') return 'Aguardando aprovação';
-  if (task.status === 'rejected') return 'Pode enviar novamente';
+  if (task.status === 'rejected' && task.day) return 'Pode enviar novamente';
   return task.day ? undefined : 'Envio indisponível';
 }
 
@@ -168,11 +169,17 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       setError('Esta tarefa não está mais disponível para envio.');
       return;
     }
+    if (task.name !== confirm.name || task.starValue !== confirm.starValue) {
+      setError('Esta tarefa mudou. Confira os dados e tente novamente.');
+      return;
+    }
     setError('');
     const requestId = taskRequest?.task.id === task.id && taskRequest.task.day === task.day
+      && taskRequest.task.name === confirm.name && taskRequest.task.starValue === confirm.starValue
       ? taskRequest.requestId : crypto.randomUUID();
     setTaskRequest({ task, requestId, waiting: true, priorResult: completion });
-    dispatch({ type: 'completeTask', taskId: task.id, day: task.day, requestId });
+    dispatch({ type: 'completeTask', taskId: task.id, day: task.day, requestId,
+      expectedName: confirm.name, expectedStars: confirm.starValue });
   }
 
   function requestReward(rewardId: string) {
@@ -265,6 +272,9 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
   if (snapshot.state === 'today' && snapshot.today && snapshot.scope) {
     const review = snapshot.review;
     if (review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
+      if (review.canManageRoutine && review.manager) {
+        return <RoutineManager key={snapshot.scope} manager={review.manager} dispatch={dispatch} />;
+      }
       return <TaskReview key={snapshot.scope} review={review} childName={snapshot.today.childName} dispatch={dispatch} />;
     }
     return <FamilyRoutine key={snapshot.scope} snapshot={{ ...snapshot, today: snapshot.today }} dispatch={dispatch} />;

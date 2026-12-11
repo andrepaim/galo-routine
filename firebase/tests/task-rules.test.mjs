@@ -10,6 +10,7 @@ import {
   Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
   getDocsFromServer, getFirestore, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
+import { routineDayId, routineWeekday } from '../routine-schedule.mjs';
 
 const projectId = 'demo-galo-spark';
 const family = 'families/family-a';
@@ -118,6 +119,99 @@ beforeEach(async () => {
 
 after(async () => {
   await environment?.cleanup();
+});
+
+function scheduledAssignment(date) {
+  return { name: 'Alongar', emoji: '⭐', startTime: '', starValue: 4, revision: 1,
+    weekdays: [routineWeekday(date)], archived: false };
+}
+
+function commitScheduled(database, uid, date, task, fields, { omission, updateTemplate } = {}) {
+  const path = `${family}/taskDays/${date}`;
+  const submissionId = randomUUID();
+  const batch = writeBatch(database);
+  if (omission !== 'completion') batch.set(doc(database, `${path}/completions/${task}`), {
+    status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(),
+  });
+  if (omission !== 'snapshot') batch.set(doc(database, `${path}/scheduledSnapshots/${task}`), fields);
+  if (omission !== 'receipt') batch.set(doc(database, `${path}/tasks/${task}/submissions/${submissionId}`), {
+    submittedBy: uid, createdAt: serverTimestamp(),
+  });
+  if (updateTemplate) batch.update(doc(database, `${family}/routineTasks/${task}`), updateTemplate);
+  return batch.commit();
+}
+
+test('only active family reviewers can create or revise well-formed routine templates', async () => {
+  const parent = client('parent');
+  const child = client('child');
+  const other = client('other');
+  const tasks = `${family}/routineTasks`;
+  const path = `${tasks}/stretch`;
+  const record = scheduledAssignment(routineDayId());
+  const malformed = [
+    { revision: 0 }, { revision: 2 }, { name: '' }, { emoji: '' }, { weekdays: [] }, { weekdays: [1, 1] },
+    { weekdays: [0] }, { weekdays: [8] }, { weekdays: ['1'] }, { weekdays: [1.5] }, { weekdays: true },
+    { startTime: '9:45' }, { startTime: '24:00' }, { starValue: 1001 }, { starValue: 1.5 },
+    { archived: 'false' }, { proof: 'extra' },
+  ];
+  for (const fields of malformed) await assertFails(setDoc(doc(parent, path), { ...record, ...fields }));
+  await assertFails(setDoc(doc(child, path), record));
+  await assertFails(setDoc(doc(other, path), record));
+  await assertFails(setDoc(doc(parent, `${otherFamily}/routineTasks/stretch`), record));
+  await assertSucceeds(setDoc(doc(parent, path), record));
+  await assertSucceeds(getDocsFromServer(collection(child, tasks)));
+  await assertFails(getDocsFromServer(collection(other, tasks)));
+  await assertFails(updateDoc(doc(child, path), { archived: true, revision: 2 }));
+  await assertFails(updateDoc(doc(parent, path), { archived: true, revision: 1 }));
+  await assertFails(updateDoc(doc(parent, path), { archived: true, revision: 3 }));
+  await assertSucceeds(updateDoc(doc(parent, path), { archived: true, revision: 2 }));
+  await assertFails(deleteDoc(doc(parent, path)));
+  await fixtures({ [`${family}/reviewers/parent`]: { active: false } });
+  await assertFails(updateDoc(doc(parent, path), { archived: false, revision: 3 }));
+});
+
+test('materialization requires the local server date, due weekday, exact revision, completion and receipt', async () => {
+  const child = client('child');
+  const sibling = client('sibling');
+  const parent = client('parent');
+  const actualDay = routineDayId();
+  const { weekdays, archived, ...fields } = scheduledAssignment(actualDay);
+  const nextDay = new Date(`${actualDay}T00:00:00.000Z`);
+  nextDay.setUTCDate(nextDay.getUTCDate() + 1);
+  const future = nextDay.toISOString().slice(0, 10);
+  const record = { ...fields, weekdays: [weekdays[0], routineWeekday(future)], archived };
+  await fixtures({
+    [`${family}/routineTasks/stretch`]: record,
+    [`${family}/routineTasks/undue`]: { ...record, weekdays: [routineWeekday(future)] },
+    [`${family}/routineTasks/archived`]: { ...record, archived: true },
+    [`${family}/taskDays/${actualDay}/tasks/archived`]: { name: 'Legacy archived', starValue: 10 },
+    [`${family}/taskDays/${actualDay}`]: windowAt(Date.now() - 60000, Date.now() + 60000),
+  });
+  const path = `${family}/taskDays/${actualDay}/scheduledSnapshots/stretch`;
+  await assertFails(setDoc(doc(child, path), fields));
+  await assertFails(commitScheduled(child, 'child', future, 'stretch', fields));
+  await assertFails(commitScheduled(child, 'child', actualDay, 'undue', fields));
+  await assertFails(commitScheduled(child, 'child', actualDay, 'archived', fields));
+  await assertFails(commitScheduled(child, 'child', actualDay, 'archived', fields, { omission: 'snapshot' }));
+  for (const omission of ['snapshot', 'completion', 'receipt']) {
+    await assertFails(commitScheduled(child, 'child', actualDay, 'stretch', fields, { omission }));
+  }
+  await assertFails(commitScheduled(child, 'child', actualDay, 'stretch', { ...fields, starValue: 1000 }));
+  await assertFails(commitScheduled(parent, 'parent', actualDay, 'stretch', fields, {
+    updateTemplate: { archived: true, revision: 2 },
+  }));
+  await assertSucceeds(updateDoc(doc(parent, `${family}/routineTasks/stretch`), { name: 'Depois', revision: 2 }));
+  await assertFails(commitScheduled(child, 'child', actualDay, 'stretch', fields));
+  const replacement = { ...fields, name: 'Depois', revision: 2 };
+  const results = await Promise.allSettled([
+    commitScheduled(child, 'child', actualDay, 'stretch', replacement),
+    commitScheduled(sibling, 'sibling', actualDay, 'stretch', replacement),
+  ]);
+  assert.equal(results.filter(({ status }) => status === 'fulfilled').length, 1);
+  assert.deepEqual((await assertSucceeds(read(child, path))).data(), replacement);
+  await assertFails(updateDoc(doc(parent, path), { starValue: 1000 }));
+  await assertFails(deleteDoc(doc(parent, path)));
+  await assertFails(read(client('other'), path));
 });
 
 test('verified family members can read the day and assignments, with no access to other families or private collections', async () => {
