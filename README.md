@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="frontend/public/atletico-badge.png" width="72" alt="Atlético Mineiro crest">
+  <img src="frontend/public/icon-192.png" width="72" height="72" alt="Galo Stars app icon">
   <h1>Rotina do Atleticano</h1>
   <p><strong>A daily routine for a young Galo fan.</strong></p>
   <p>Finish a task, celebrate with gold stars and catch a headline from Atlético Mineiro.</p>
