@@ -1,0 +1,78 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verifiedGoogle() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function validMembership(data) {
+      return data.keys().hasOnly(['active', 'familyId'])
+        && data.active is bool
+        && data.familyId is string
+        && data.familyId.matches('[A-Za-z0-9_-]{1,80}');
+    }
+
+    function activeMember(familyId) {
+      let membership = get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data;
+      return validMembership(membership)
+        && membership.active == true
+        && membership.familyId == familyId;
+    }
+
+    function validTask(task) {
+      let stars = task.starValue;
+      return task.keys().hasOnly(['id', 'name', 'starValue', 'status'])
+        && task.id.matches('[A-Za-z0-9_-]{1,80}')
+        && task.name.matches('(?s).{1,120}')
+        && stars is int && stars >= 0 && stars <= 1000
+        && task.get('status', 'pending') in ['pending', 'done'];
+    }
+
+    function validTaskAt(tasks, count, index) {
+      return count <= index || validTask(tasks[index]);
+    }
+
+    function validTasks(tasks) {
+      // Firestore Rules cannot loop over a list. Bound it and check every slot.
+      let count = tasks.size();
+      return tasks is list && count <= 12
+        && validTaskAt(tasks, count, 0) && validTaskAt(tasks, count, 1)
+        && validTaskAt(tasks, count, 2) && validTaskAt(tasks, count, 3)
+        && validTaskAt(tasks, count, 4) && validTaskAt(tasks, count, 5)
+        && validTaskAt(tasks, count, 6) && validTaskAt(tasks, count, 7)
+        && validTaskAt(tasks, count, 8) && validTaskAt(tasks, count, 9)
+        && validTaskAt(tasks, count, 10) && validTaskAt(tasks, count, 11);
+    }
+
+    function validToday(data) {
+      return data.keys().hasOnly(['childName', 'starBalance', 'tasks', 'updatedAt'])
+        && data.childName is string
+        && data.childName.size() > 0
+        && data.childName.size() <= 80
+        && data.starBalance is int
+        && data.starBalance >= 0
+        && data.starBalance <= 1000000
+        && validTasks(data.tasks)
+        && data.get('updatedAt', request.time) is timestamp;
+    }
+
+    match /memberships/{uid} {
+      allow get: if verifiedGoogle()
+        && request.auth.uid == uid
+        && (resource == null || validMembership(resource.data));
+    }
+
+    match /families/{familyId}/views/today {
+      allow get: if verifiedGoogle()
+        && activeMember(familyId)
+        && (resource == null || validToday(resource.data));
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

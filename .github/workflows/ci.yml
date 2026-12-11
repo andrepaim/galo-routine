@@ -7,6 +7,50 @@ on:
     branches: [master]
 
 jobs:
+  spark-firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: firebase/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Firebase test dependencies
+        run: npm --prefix firebase ci
+      - name: Verify Spark access rules and enrollment in emulators
+        run: npm --prefix firebase run test:emulator
+
+  spark-web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: spark-web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: spark-web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm --prefix firebase ci
+        working-directory: .
+      - name: Test Google-provider account isolation in Chromium
+        working-directory: .
+        run: firebase/node_modules/.bin/firebase --config firebase.json emulators:exec --only auth,firestore --project demo-galo-spark 'npm --prefix spark-web run test:browser'
+
   backend-tests:
     runs-on: ubuntu-latest
     steps:

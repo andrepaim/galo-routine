@@ -40,3 +40,6 @@ jobs:
       - name: Build APK and run unit tests
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+      - name: Build and test Spark staging without a live account
+        working-directory: android
+        run: ./gradlew -PgaloSpark=true :spark:assembleDebug :spark:testDebugUnitTest :spark:lintDebug

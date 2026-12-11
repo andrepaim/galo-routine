@@ -1,0 +1,20 @@
+{
+  "name": "galo-spark-web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:emulator": "vite --mode emulator --host 127.0.0.1",
+    "build": "vite build",
+    "test": "node --test test/*.test.js",
+    "test:browser": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.3.1",
+    "firebase": "12.19.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.58.2",
+    "vite": "7.3.8"
+  }
+}

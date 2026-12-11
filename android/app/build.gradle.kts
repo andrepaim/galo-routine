@@ -1,8 +1,8 @@
 import java.net.URI
 
 plugins {
-    id("com.android.application") version "8.13.2"
-    id("org.jetbrains.kotlin.android") version "2.3.21"
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 
 val apiOrigin = providers.gradleProperty("galoApiOrigin")
@@ -43,6 +43,7 @@ android {
 
     sourceSets.named("main") {
         assets.srcDir(prontoAssets)
+        java.srcDir("../shared/src/main/java")
     }
 
     compileOptions {

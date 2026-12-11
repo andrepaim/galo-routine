@@ -1,0 +1,40 @@
+<resources>
+    <string name="spark_app_name">Rotina do Atleticano · Spark</string>
+    <string name="spark_club_name">Rotina do Atleticano</string>
+    <string name="spark_staging">Ambiente de teste</string>
+    <string name="spark_sign_in">Entrar com Google</string>
+    <string name="spark_signing_in">Abrindo o Google…</string>
+    <string name="spark_sign_in_prompt">Use a Conta do Google que recebeu acesso à rotina da família.</string>
+    <string name="spark_no_google_account">Adicione uma Conta do Google ao aparelho e tente de novo.</string>
+    <string name="spark_sign_in_offline">Conecte-se à internet para entrar com Google.</string>
+    <string name="spark_sign_in_error">Não foi possível entrar com Google. Tente de novo.</string>
+    <string name="spark_session_expired">Sua sessão expirou. Entre com Google novamente.</string>
+    <string name="spark_check_access">Verificando acesso…</string>
+    <string name="spark_check_access_details">A rotina aparece após a verificação da sua conta.</string>
+    <string name="spark_no_access">Conta sem acesso</string>
+    <string name="spark_no_access_details">Peça a um responsável para liberar esta Conta do Google.</string>
+    <string name="spark_switch_account">Usar outra conta</string>
+    <string name="spark_sign_out">Sair</string>
+    <string name="spark_offline">Sem conexão</string>
+    <string name="spark_offline_details">Conecte-se à internet para verificar o acesso e abrir a rotina.</string>
+    <string name="spark_read_error">Não deu para abrir a rotina</string>
+    <string name="spark_read_error_details">Tente novamente em alguns instantes.</string>
+    <string name="spark_retry">Tentar novamente</string>
+    <string name="spark_unconfigured">Spark sem configuração</string>
+    <string name="spark_unconfigured_details">Instale o APK de teste configurado para entrar com Google.</string>
+    <string name="spark_today">Hoje</string>
+    <string name="spark_greeting">Olá, %1$s!</string>
+    <string name="spark_star_balance">Saldo de estrelas</string>
+    <string name="spark_progress_description">%1$d de %2$d tarefas feitas</string>
+    <string name="spark_tasks">Tarefas de hoje</string>
+    <string name="spark_no_tasks">Nenhuma tarefa para hoje.</string>
+    <string name="spark_no_routine">Rotina ainda indisponível</string>
+    <string name="spark_no_routine_details">A rotina ainda não foi publicada no ambiente de teste.</string>
+    <string name="spark_refresh">Atualizar</string>
+    <string name="spark_done">Concluída</string>
+    <string name="spark_pending">A fazer</string>
+    <plurals name="spark_star_count">
+        <item quantity="one">%1$d estrela</item>
+        <item quantity="other">%1$d estrelas</item>
+    </plurals>
+</resources>
