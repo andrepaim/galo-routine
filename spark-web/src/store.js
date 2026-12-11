@@ -18,22 +18,42 @@ export function openStore(app, emulator) {
     submit(options) {
       return submitTask({ db, ...options });
     },
-    async requestReward({ uid, familyId, rewardId, requestId }) {
-      const membership = (await getDocFromServer(doc(db, 'memberships', uid))).data();
-      if (membership?.active !== true || membership.familyId !== familyId) {
-        throw Object.assign(new Error('Active family membership is required.'), { code: 'permission-denied' });
-      }
-      const request = doc(db, 'families', familyId, 'rewardRequests', rewardId);
+    async requestReward({ uid, familyId, rewardId, requestId, expected }) {
+      const family = ['families', familyId];
+      const member = doc(db, 'memberships', uid);
+      const request = doc(db, ...family, 'rewardRequests', rewardId);
+      const catalog = doc(db, ...family, 'rewardCatalog', rewardId);
+      const legacy = doc(db, ...family, 'rewardOffers', rewardId);
+      const today = doc(db, ...family, 'views', 'today');
+      const wasRequested = data => data?.requestId === requestId && data?.requestedBy === uid;
       const write = () => runTransaction(db, async transaction => {
+        const membership = (await transaction.get(member)).data();
+        if (membership?.active !== true || membership.familyId !== familyId) {
+          throw Object.assign(new Error('Active family membership is required.'), { code: 'permission-denied' });
+        }
         const current = await transaction.get(request);
-        if (current.data()?.status === 'pending') return;
-        transaction.set(request, { requestedBy: uid, requestId, requestedAt: serverTimestamp(), status: 'pending' });
+        if (wasRequested(current.data())) return;
+        if (current.exists()) throw new Error('This prize already has a request.');
+        const managed = (await transaction.get(catalog)).data();
+        const starCost = managed?.starCost ?? (await transaction.get(legacy)).data()?.starCost;
+        const balance = (await transaction.get(today)).data()?.starBalance;
+        const offerChanged = managed && (managed.archived || managed.name !== expected.name ||
+          managed.emoji !== expected.emoji || managed.description !== expected.description);
+        if (offerChanged || starCost !== expected.starCost || !Number.isInteger(balance) || balance < starCost) {
+          throw new Error('The prize or balance has changed.');
+        }
+        const data = { requestedBy: uid, requestId, requestedAt: serverTimestamp(), status: 'pending' };
+        if (managed) {
+          const { name, emoji, description } = managed;
+          data.offer = { name, emoji, description, starCost };
+        }
+        transaction.set(request, data);
       });
       try {
         await write();
       } catch (error) {
         // A concurrent request can land before the transaction's rules check.
-        if (error.code !== 'permission-denied' || (await getDocFromServer(request)).data()?.status !== 'pending') throw error;
+        if (error.code !== 'permission-denied' || !wasRequested((await getDocFromServer(request)).data())) throw error;
       }
     },
     close() { return terminate(db); }

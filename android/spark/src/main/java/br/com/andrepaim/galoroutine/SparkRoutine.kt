@@ -16,14 +16,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-internal data class SparkReward(
-    val id: String, val name: String, val starCost: Int, val emoji: String,
-    val description: String, val requested: Boolean,
-) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("starCost", starCost)
-        .put("emoji", emoji).put("description", description).put("requested", requested)
-}
-
 internal data class SparkArticle(
     val id: String, val title: String, val summary: String, val source: String,
     val publishedAt: String, val url: String,
@@ -35,6 +27,7 @@ internal data class SparkArticle(
 internal data class SparkExtras(
     val rewards: List<SparkReward> = emptyList(), val news: List<SparkArticle> = emptyList(),
     val rewardsStatus: String = "ready", val newsStatus: String = "ready",
+    val rewardRevisions: Map<String, Int> = emptyMap(),
 )
 
 private val documentId = Regex("[A-Za-z0-9_-]{1,80}")
@@ -49,19 +42,6 @@ internal suspend fun DocumentReference.rows(): List<Map<*, *>> {
 private fun Map<*, *>.text(key: String) = (this[key] as String).also { require(it.isNotBlank()) }
 internal fun Map<*, *>.itemId() = text("id").also { require(documentId.matches(it)) }
 
-private suspend fun rewards(family: DocumentReference) = coroutineScope {
-    family.collection("views").document("rewards").rows().map { row ->
-        async {
-            val id = row.itemId()
-            val cost = row["starCost"] as Long
-            require(cost in 1..1_000_000)
-            val request = family.collection("rewardRequests").document(id).get(Source.SERVER).await()
-            SparkReward(id, row.text("name"), cost.toInt(), row["emoji"] as? String ?: "🎁",
-                row["description"] as? String ?: "", request.getString("status") == "pending")
-        }
-    }.awaitAll()
-}
-
 private suspend fun news(db: FirebaseFirestore) = db.collection("clubFeed").document("current").rows().map { row ->
     val url = URI(row.text("url"))
     require(url.scheme == "https" && !url.host.isNullOrBlank() && url.userInfo == null)
@@ -70,23 +50,23 @@ private suspend fun news(db: FirebaseFirestore) = db.collection("clubFeed").docu
     SparkArticle(row.itemId(), row.text("title"), row["summary"] as? String ?: "", row.text("source"), date, url.toString())
 }
 
-private suspend fun <T> section(load: suspend () -> List<T>): Pair<String, List<T>> = try {
+private suspend fun <T> section(empty: T, load: suspend () -> T): Pair<String, T> = try {
     "ready" to load()
 } catch (error: FirebaseFirestoreException) {
     // An access failure invalidates the whole family view, including any previous account's data.
     if (error.code == FirebaseFirestoreException.Code.PERMISSION_DENIED ||
         error.code == FirebaseFirestoreException.Code.UNAUTHENTICATED) throw error
-    "error" to emptyList()
+    "error" to empty
 } catch (_: IllegalArgumentException) {
-    "error" to emptyList()
+    "error" to empty
 }
 
 internal suspend fun readSparkRoutine(
     db: FirebaseFirestore, familyId: String, base: SparkToday, now: Instant = Instant.now(),
 ) = coroutineScope {
     val family = db.collection("families").document(familyId)
-    val rewardData = async { section { rewards(family) } }
-    val newsData = async { section { news(db) } }
+    val rewardData = async { section(SparkRewardProjection(emptyList(), emptyMap())) { readSparkRewards(family) } }
+    val newsData = async { section(emptyList<SparkArticle>()) { news(db) } }
     val details = async { family.collection("views").document("taskDetails").rows().associateBy { it.itemId() } }
     val templates = async { family.readSparkTemplates() }
     val date = sparkDay(now)
@@ -134,7 +114,7 @@ internal suspend fun readSparkRoutine(
     val (rewardStatus, catalog) = rewardData.await()
     val (newsStatus, stories) = newsData.await()
     SparkFirebase.FamilyView(
-        familyId, base.copy(tasks = tasks), SparkExtras(catalog, stories, rewardStatus, newsStatus),
+        familyId, base.copy(tasks = tasks), SparkExtras(catalog.rewards, stories, rewardStatus, newsStatus, catalog.revisions),
         date, scheduled.associate { it.id to it.revision },
     )
 }
@@ -188,21 +168,5 @@ internal suspend fun submitSparkTask(
         transaction.set(completion, mapOf("status" to "pending", "submittedBy" to uid, "submissionId" to requestId, "submittedAt" to serverTime))
         transaction.set(receipt, mapOf("submittedBy" to uid, "createdAt" to serverTime))
         SparkSubmission.FRESH
-    }.await()
-}
-
-internal suspend fun requestSparkReward(
-    db: FirebaseFirestore, uid: String, familyId: String, rewardId: String, requestId: String,
-): Boolean {
-    require(documentId.matches(familyId) && documentId.matches(rewardId) && UUID.fromString(requestId).toString() == requestId)
-    val ref = db.collection("families").document(familyId).collection("rewardRequests").document(rewardId)
-    return db.runTransaction { tx ->
-        val existing = tx.get(ref)
-        if (existing.exists()) {
-            check(existing.getString("requestId") == requestId && existing.getString("requestedBy") == uid)
-            return@runTransaction false
-        }
-        tx.set(ref, mapOf("status" to "pending", "requestedBy" to uid, "requestId" to requestId, "requestedAt" to FieldValue.serverTimestamp()))
-        true
     }.await()
 }

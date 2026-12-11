@@ -27,4 +27,13 @@
     <string name="spark_routine_stale">Esta tarefa foi alterada. Abra a versão atual e tente novamente.</string>
     <string name="spark_routine_saved">Tarefa salva.</string>
     <string name="spark_routine_archived">Tarefa arquivada.</string>
+    <string name="spark_reward_read_error">Não foi possível carregar os prêmios. Tente novamente.</string>
+    <string name="spark_reward_write_error">Não foi possível confirmar a alteração. Tente novamente.</string>
+    <string name="spark_reward_stale">Este prêmio ou pedido mudou. Confira os dados atualizados e tente novamente.</string>
+    <string name="spark_reward_insufficient">Saldo de estrelas insuficiente.</string>
+    <string name="spark_reward_saved">Prêmio salvo.</string>
+    <string name="spark_reward_archived">Prêmio arquivado.</string>
+    <string name="spark_reward_approved">Pedido aprovado.</string>
+    <string name="spark_reward_declined">Pedido recusado.</string>
+    <string name="spark_reward_delivered">Prêmio marcado como entregue.</string>
 </resources>

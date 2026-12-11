@@ -39,6 +39,17 @@ function parseRewards(value) {
   });
 }
 
+function parseManagedRewards(rows) {
+  return rows.flatMap(row => {
+    const data = row.data();
+    if (!validId(row.id) || !string(data?.name, 120) || !string(data.emoji, 16) ||
+        typeof data.description !== 'string' || [...data.description].length > 280 ||
+        !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean') return [];
+    const { name, emoji, description, starCost, archived } = data;
+    return [{ id: row.id, name, emoji, description, starCost, archived }];
+  });
+}
+
 function parseNews(value) {
   if (!Array.isArray(value?.items)) return [];
   return value.items.flatMap(item => {
@@ -123,6 +134,8 @@ function watchRoutine(store, access, attached, show, failure) {
   const requestWatches = new Map();
   const requests = new Map();
   let routine;
+  let legacyCatalog = loading;
+  let managedCatalog = loading;
   let catalog = loading;
   let news = loading;
   let details = new Map();
@@ -164,7 +177,12 @@ function watchRoutine(store, access, attached, show, failure) {
     const rewards = catalog.status !== 'ready' ? catalog
       : catalog.items.some(item => requests.get(item.id) === 'error') ? failed
       : catalog.items.some(item => !requests.has(item.id)) ? loading
-      : ready(catalog.items.map(item => ({ ...item, requested: requests.get(item.id) === 'pending' })));
+      : ready(catalog.items.flatMap(({ archived, ...item }) => {
+        const request = requests.get(item.id);
+        if (archived && !request) return [];
+        const legacy = request && legacyCatalog.items.find(offer => offer.id === item.id);
+        return [{ ...item, ...(request?.offer ?? legacy), requested: !!request, requestStatus: request?.status }];
+      }));
     show('today', {
       scope: access.scope, familyId: access.id, rewards, news,
       today: { ...routine, tasks }
@@ -282,7 +300,7 @@ function watchRoutine(store, access, attached, show, failure) {
   function watchRequest(id, watching) {
     const stop = store.watch([...base, 'rewardRequests', id], snapshot => {
       if (!attached() || !watching() || snapshot.metadata.hasPendingWrites) return;
-      if (online(snapshot)) requests.set(id, snapshot.data()?.status === 'pending' ? 'pending' : 'available');
+      if (online(snapshot)) requests.set(id, snapshot.data() ?? null);
       else requests.delete(id);
       publish();
     }, () => {
@@ -296,16 +314,30 @@ function watchRoutine(store, access, attached, show, failure) {
     };
   }
 
-  function updateRewards(next) {
+  function updateRewards() {
     if (!attached()) return;
-    catalog = next;
-    reconcileWatches(requestWatches, catalog.items.map(item => item.id), watchRequest);
+    const items = new Map([...legacyCatalog.items, ...managedCatalog.items].map(item => [item.id, item]));
+    if (legacyCatalog.status === 'error' || managedCatalog.status === 'error') catalog = failed;
+    else if (legacyCatalog.status === 'ready' && managedCatalog.status === 'ready') catalog = ready([...items.values()]);
+    else catalog = loading;
+    reconcileWatches(requestWatches, items.keys(), watchRequest);
     publish();
   }
 
-  const stopRewards = store.watch([...base, 'views', 'rewards'],
-    snapshot => updateRewards(online(snapshot) ? ready(parseRewards(snapshot.data())) : loading),
-    () => updateRewards(failed));
+  const stopRewards = store.watch([...base, 'views', 'rewards'], snapshot => {
+    legacyCatalog = online(snapshot) ? ready(parseRewards(snapshot.data())) : loading;
+    updateRewards();
+  }, () => {
+    legacyCatalog = failed;
+    updateRewards();
+  });
+  const stopManagedRewards = store.watchList([...base, 'rewardCatalog'], snapshot => {
+    managedCatalog = online(snapshot) ? ready(parseManagedRewards(snapshot.docs)) : loading;
+    updateRewards();
+  }, () => {
+    managedCatalog = failed;
+    updateRewards();
+  });
   const stopNews = store.watch(['clubFeed', 'current'], snapshot => {
     if (!attached()) return;
     news = online(snapshot) ? ready(parseNews(snapshot.data())) : loading;
@@ -325,7 +357,8 @@ function watchRoutine(store, access, attached, show, failure) {
 
   return () => {
     clearTimeout(dayTimer);
-    for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopNews, stopDetails]) stop();
+    for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopManagedRewards,
+      stopNews, stopDetails]) stop();
     reconcileWatches(requestWatches, [], watchRequest);
     reconcileWatches(completionWatches, [], watchCompletion);
   };

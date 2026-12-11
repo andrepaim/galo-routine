@@ -143,6 +143,7 @@ test('published assignments and requests are actionable only after their online 
     stream(...family, 'views', 'taskDetails').push({ items: [{ id: 'task-a', emoji: '📚', startTime: '16:00' }] });
     assert.equal(current().today.tasks[0].startTime, '16:00');
     stream(...family, 'views', 'rewards').push({ items: [{ id: 'choice', name: 'Escolher o filme', starCost: 4 }] });
+    stream(...family, 'rewardCatalog').push([]);
     assert.equal(current().rewards.status, 'loading');
     const request = stream(...family, 'rewardRequests', 'choice');
     request.push(undefined);
@@ -155,6 +156,31 @@ test('published assignments and requests are actionable only after their online 
       { id: 'bad', title: 'Descartar', source: 'Fonte', publishedAt: '2026-12-01', url: 'javascript:alert(1)' }
     ] });
     assert.deepEqual(current().news.items, []);
+  } finally {
+    stop();
+  }
+});
+
+test('the web catalog shows saved requests at their original price after edits and archival', () => {
+  const { stream, screen, stop } = setup();
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    const original = { name: 'Filme em família', emoji: '🎬', description: '', starCost: 4 };
+    const managed = (id, fields) => ({ id, data: () => ({ ...original, revision: 1, archived: false, ...fields }) });
+    stream(...family, 'views', 'rewards').push({ items: [{ id: 'classic', name: 'Sorvete', starCost: 2 }] });
+    const catalog = stream(...family, 'rewardCatalog');
+    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3 }), managed('film'), managed('hidden', { archived: true })]);
+    stream(...family, 'rewardRequests', 'classic').push({ status: 'declined' });
+    const request = stream(...family, 'rewardRequests', 'film');
+    request.push({ status: 'pending', offer: original });
+    stream(...family, 'rewardRequests', 'hidden').push(undefined);
+    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3 }), managed('film', { archived: true, starCost: 8 })]);
+    request.push({ status: 'delivered', offer: original });
+    const rewards = screen.at(-1)[1].rewards;
+    assert.deepEqual(rewards.items.map(({ id, name, starCost, requestStatus }) => [id, name, starCost, requestStatus]), [
+      ['classic', 'Sorvete', 2, 'declined'], ['film', 'Filme em família', 4, 'delivered'],
+    ]);
   } finally {
     stop();
   }

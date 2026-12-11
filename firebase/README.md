@@ -11,7 +11,7 @@ Firebase Authentication handles Google sign-in. Firestore stores the family’s 
 
 Family and task IDs use 1–80 ASCII letters, digits, underscores or hyphens. `childName` has 1–80 characters. `starBalance` is an integer from 0 to 1,000,000. `tasks` holds up to 12 entries with `id`, `name` (1–120 characters), `starValue` (integer from 0 to 1,000), and optional `status` (`pending` or `done`, with `pending` as the default).
 
-Memberships are managed by the operator. A reviewer’s atomic task approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+Memberships are managed by the operator. A reviewer’s atomic task or reward approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
 
 ## Task submission and review
 
@@ -33,6 +33,18 @@ In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. A submission can pass `expectedName` and `expectedStars` from the confirmation prompt so a concurrent edit returns `assignment-changed`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
 Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Account-bound offline replay, private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+
+## Family prizes
+
+In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one request. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
+
+| Document | Who can use it |
+| --- | --- |
+| `F/rewardCatalog/{rewardId}` | Members can read managed prizes. Active reviewers can set `name`, `emoji`, `description`, `starCost` (integer 1–1,000,000), `archived` and `revision` (starts at 1 and increments on updates). |
+| `F/rewardRequests/{rewardId}` | Members can read an individual request and create it when an active prize is affordable. Managed requests capture `offer` with the name, emoji, description and cost. Only an active reviewer can list requests, approve or decline a pending request, or mark an approved request delivered. |
+| `F/rewardLedger/{requestId}` | Members can get an individual debit. Each approval creates one immutable entry and updates the balance in the same commit. |
+| `F/private/rewardApproval` | The rules use this private document to tie a balance decrease to one newly approved reward request in the same commit. |
+| `F/views/rewards` and `F/rewardOffers/{rewardId}` | The trusted publisher’s original catalog and prices remain available to members. Managed entries replace the catalog item with the same ID. Requests already created in Spark.4 use the original published price even after a parent edits or archives the prize. |
 
 ## Verify locally
 

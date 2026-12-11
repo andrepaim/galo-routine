@@ -26,6 +26,38 @@ internal sealed interface SparkAction {
     data object OpenRoutineManager : SparkAction
     data object CloseRoutineManager : SparkAction
     data object LoadRoutineManager : SparkAction
+    data object OpenRewardManager : SparkAction
+    data object CloseRewardManager : SparkAction
+    data object LoadRewardManager : SparkAction
+
+    sealed interface ManageReward : SparkAction {
+        val rewardId: String?
+        val requestId: String
+    }
+
+    sealed interface EditReward : ManageReward {
+        val revision: Int
+    }
+
+    data class SaveReward(
+        override val rewardId: String?,
+        override val revision: Int,
+        val details: SparkRewardDetails,
+        override val requestId: String,
+    ) : EditReward
+
+    data class ArchiveReward(
+        override val rewardId: String,
+        override val revision: Int,
+        override val requestId: String,
+    ) : EditReward
+
+    data class ReviewReward(
+        override val rewardId: String,
+        val rewardRequestId: String,
+        val decision: SparkRewardDecision,
+        override val requestId: String,
+    ) : ManageReward
 
     sealed interface EditRoutine : SparkAction {
         val taskId: String?
@@ -70,14 +102,15 @@ internal sealed interface SparkAction {
         private val requestPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
         fun parse(data: String?): SparkAction? {
-            if (data == null || data.length > 2_048) return null
+            if (data == null || data.length > 4_096) return null
             val envelope = try {
                 JSONObject(data)
             } catch (_: JSONException) {
                 return null
             }
             val type = envelope.opt("type") as? String ?: return null
-            if (type !in setOf("saveRoutineTask", "completeTask") && data.length > 512) return null
+            if (type !in setOf("saveRoutineTask", "completeTask", "saveReward") && data.length > 512) return null
+            if (type != "saveReward" && data.length > 2_048) return null
             return when (type) {
                 "ready" -> Ready.onlyWithType(envelope)
                 "login" -> Login.onlyWithType(envelope)
@@ -89,6 +122,27 @@ internal sealed interface SparkAction {
                 "openRoutineManager" -> OpenRoutineManager.onlyWithType(envelope)
                 "closeRoutineManager" -> CloseRoutineManager.onlyWithType(envelope)
                 "loadRoutineManager" -> LoadRoutineManager.onlyWithType(envelope)
+                "openRewardManager" -> OpenRewardManager.onlyWithType(envelope)
+                "closeRewardManager" -> CloseRewardManager.onlyWithType(envelope)
+                "loadRewardManager" -> LoadRewardManager.onlyWithType(envelope)
+                "saveReward" -> envelope.parseSaveReward()
+                "archiveReward" -> {
+                    if (envelope.length() != 4) return null
+                    ArchiveReward(
+                        envelope.id("rewardId") ?: return null,
+                        envelope.revision() ?: return null,
+                        envelope.uuid("requestId") ?: return null,
+                    )
+                }
+                "reviewReward" -> {
+                    if (envelope.length() != 5) return null
+                    ReviewReward(
+                        envelope.id("rewardId") ?: return null,
+                        envelope.uuid("rewardRequestId") ?: return null,
+                        SparkRewardDecision.entries.firstOrNull { it.action == envelope.opt("decision") } ?: return null,
+                        envelope.uuid("requestId") ?: return null,
+                    )
+                }
                 "saveRoutineTask" -> envelope.parseSaveRoutineTask()
                 "archiveRoutineTask" -> {
                     if (envelope.length() != 4) return null
@@ -140,6 +194,25 @@ internal sealed interface SparkAction {
         private fun JSONObject.uuid(key: String) = (opt(key) as? String)?.takeIf(requestPattern::matches)
 
         private fun JSONObject.revision() = opt("revision").scheduleInteger()?.takeIf { it >= 0 }
+
+        private fun JSONObject.parseSaveReward(): SaveReward? {
+            if (length() != 8 || !has("rewardId")) return null
+            val rewardId = if (isNull("rewardId")) null else id("rewardId") ?: return null
+            val revision = revision() ?: return null
+            if (rewardId == null && revision != 0) return null
+            val requestId = uuid("requestId") ?: return null
+            val details = try {
+                SparkRewardDetails.fromFields(mapOf(
+                    "name" to (opt("name") as? String)?.trim(),
+                    "emoji" to (opt("emoji") as? String)?.trim(),
+                    "description" to (opt("description") as? String)?.trim(),
+                    "starCost" to opt("starCost"),
+                ))
+            } catch (_: IllegalArgumentException) {
+                return null
+            }
+            return SaveReward(rewardId, revision, details, requestId)
+        }
 
         private fun JSONObject.parseSaveRoutineTask(): SaveRoutineTask? {
             if (length() != (if (has("taskId")) 9 else 8)) return null

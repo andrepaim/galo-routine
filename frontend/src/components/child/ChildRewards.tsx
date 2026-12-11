@@ -11,7 +11,7 @@ interface RewardRow {
 }
 
 export function ChildRewards<T extends RewardRow>({
-  rewards, rewardsOnly = false, starBalance, redeeming, isPending, onRedeem, status = 'ready', description,
+  rewards, rewardsOnly = false, starBalance, redeeming, isPending, onRedeem, status = 'ready', description, requestLabel,
 }: {
   rewards: T[];
   rewardsOnly?: boolean;
@@ -21,6 +21,7 @@ export function ChildRewards<T extends RewardRow>({
   onRedeem: (reward: T) => void;
   status?: 'loading' | 'ready' | 'error';
   description?: (reward: T) => string | undefined;
+  requestLabel?: (reward: T) => string | undefined;
 }) {
   const [open, setOpen] = useState(rewardsOnly);
   const [showAll, setShowAll] = useState(rewardsOnly);
@@ -62,13 +63,15 @@ export function ChildRewards<T extends RewardRow>({
                 return <div key={reward.id}>
                   <div className={`bg-card-bg rounded-xl border p-4 transition-colors ${pending ? 'border-star-gold' : 'border-card-border'}`}>
                     <div className="mb-3">
-                      <p className="text-base font-semibold text-text-primary leading-snug">{reward.name}</p>
-                      {details && <p className="mt-1 text-sm text-text-secondary">{details}</p>}
+                      <p className="text-base font-semibold text-text-primary leading-snug break-words">{reward.name}</p>
+                      {details && <p className="mt-1 break-words text-sm text-text-secondary">{details}</p>}
                     </div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-star-gold">⭐ {reward.starCost}</p>
                       {pending ? (
-                        <span className="px-3 py-2 rounded-lg text-sm font-bold text-star-gold bg-star-gold/10">⏳ Pedido!</span>
+                        <span className="px-3 py-2 rounded-lg text-sm font-bold text-star-gold bg-star-gold/10">
+                          {requestLabel?.(reward) || '⏳ Pedido!'}
+                        </span>
                       ) : (
                         <button
                           onClick={() => onRedeem(reward)}

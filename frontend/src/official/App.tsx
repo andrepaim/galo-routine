@@ -7,6 +7,7 @@ import { GaloCelebration } from '../components/galo/GaloCelebration';
 import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import type { GaloNewsItem } from '../lib/types';
 import { pickNextNews } from '../lib/utils/news';
+import { RewardManager } from './RewardManager';
 import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
@@ -34,6 +35,13 @@ const newsTab = childDestinations[2].path;
 const dayFormat = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo',
 });
+
+const rewardStatusLabels = {
+  pending: '⏳ Pedido! Aguardando aprovação',
+  approved: 'Aprovado · Aguardando entrega',
+  declined: 'Pedido recusado',
+  delivered: 'Prêmio entregue',
+};
 
 const primaryActions: Partial<Record<OfficialSnapshot['state'], OfficialAction>> = {
   login: { type: 'login' },
@@ -227,7 +235,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
               <ChildRewards rewards={rewards?.items ?? []} rewardsOnly={tab === rewardsTab}
                 status={rewards?.status ?? 'loading'} starBalance={today.starBalance}
                 redeeming={rewardRequest?.waiting ?? false}
-                isPending={reward => reward.requested === true} description={reward => reward.description}
+                isPending={reward => Boolean(reward.requestStatus || reward.requested)}
+                requestLabel={reward => reward.requestStatus && rewardStatusLabels[reward.requestStatus]} description={reward => reward.description}
                 onRedeem={reward => requestReward(reward.id)} />
             </div>
           </div>
@@ -272,6 +281,9 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
   if (snapshot.state === 'today' && snapshot.today && snapshot.scope) {
     const review = snapshot.review;
     if (review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
+      if (review.canManageRewards && review.rewardManager) {
+        return <RewardManager key={snapshot.scope} manager={review.rewardManager} dispatch={dispatch} />;
+      }
       if (review.canManageRoutine && review.manager) {
         return <RoutineManager key={snapshot.scope} manager={review.manager} dispatch={dispatch} />;
       }

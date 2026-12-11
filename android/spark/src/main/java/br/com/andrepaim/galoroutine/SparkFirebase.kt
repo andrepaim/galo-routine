@@ -11,6 +11,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
@@ -63,10 +64,25 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         return submitSparkTask(firestore, uid, familyId, action)
     }
 
-    suspend fun requestReward(uid: String, familyId: String, rewardId: String, requestId: String): Boolean {
+    suspend fun requestReward(
+        uid: String, familyId: String, action: SparkAction.RequestReward, expected: SparkRewardDetails,
+    ): SparkRewardChange {
         check(this.uid == uid)
-        return requestSparkReward(firestore, uid, familyId, rewardId, requestId)
+        return requestSparkReward(firestore, uid, familyId, action, expected) { this.uid == uid }
     }
+
+    suspend fun readRewardManager(uid: String, familyId: String): SparkRewardManagerData {
+        check(this.uid == uid)
+        return readSparkRewardManager(firestore, uid, familyId)
+    }
+
+    suspend fun editReward(
+        uid: String, familyId: String, action: SparkAction.EditReward, current: SparkRewardOffer?, isUnlocked: () -> Boolean,
+    ): SparkRewardChange = editSparkReward(firestore, uid, familyId, action, current) { this.uid == uid && isUnlocked() }
+
+    suspend fun reviewReward(
+        uid: String, familyId: String, action: SparkAction.ReviewReward, isUnlocked: () -> Boolean,
+    ): SparkRewardChange = reviewSparkReward(firestore, uid, familyId, action) { this.uid == uid && isUnlocked() }
 
     suspend fun readTaskReview(uid: String, familyId: String, day: LocalDate): List<SparkTaskReviewItem> {
         check(this.uid == uid)
@@ -91,9 +107,24 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         initialRevisions: Map<String, Int>,
         onChanged: () -> Unit,
         onFailure: (Throwable) -> Unit,
+    ) = watchRevisions(familyId, "routineTasks", initialRevisions, onChanged, onFailure)
+
+    fun watchRewardCatalog(
+        familyId: String,
+        initialRevisions: Map<String, Int>,
+        onChanged: () -> Unit,
+        onFailure: (Throwable) -> Unit,
+    ) = watchRevisions(familyId, "rewardCatalog", initialRevisions, onChanged, onFailure)
+
+    private fun watchRevisions(
+        familyId: String,
+        collection: String,
+        initialRevisions: Map<String, Int>,
+        onChanged: () -> Unit,
+        onFailure: (Throwable) -> Unit,
     ): ListenerRegistration {
         var revisions = initialRevisions
-        return firestore.collection("families").document(familyId).collection("routineTasks")
+        return firestore.collection("families").document(familyId).collection(collection)
             .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
                 if (error != null) {
                     onFailure(error)
@@ -105,6 +136,37 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
                     }
                 }
             }
+    }
+
+    fun watchRewardRequest(
+        familyId: String, reward: SparkReward, onChanged: () -> Unit, onFailure: (Throwable) -> Unit,
+    ) = watchFamilyField(
+        firestore.collection("families").document(familyId).collection("rewardRequests").document(reward.id),
+        "status", reward.requestStatus?.value, onChanged, onFailure,
+    )
+
+    fun watchStarBalance(
+        familyId: String, balance: Int, onChanged: () -> Unit, onFailure: (Throwable) -> Unit,
+    ) = watchFamilyField(
+        firestore.collection("families").document(familyId).collection("views").document("today"),
+        "starBalance", balance.toLong(), onChanged, onFailure,
+    )
+
+    private fun watchFamilyField(
+        document: DocumentReference, field: String, initial: Any?, onChanged: () -> Unit, onFailure: (Throwable) -> Unit,
+    ): ListenerRegistration {
+        var observed = initial
+        return document.addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null) {
+                onFailure(error)
+            } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                val updated = snapshot.get(field)
+                if (updated != observed) {
+                    observed = updated
+                    onChanged()
+                }
+            }
+        }
     }
 
     fun watchReviewer(uid: String, familyId: String, onAccess: (Boolean) -> Unit): ListenerRegistration {
