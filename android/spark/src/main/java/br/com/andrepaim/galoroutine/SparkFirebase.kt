@@ -18,6 +18,7 @@ import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
+import java.time.LocalDate
 
 internal class SparkFirebase private constructor(app: FirebaseApp, private val webClientId: String) {
     val auth: FirebaseAuth = FirebaseAuth.getInstance(app)
@@ -63,6 +64,31 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     suspend fun requestReward(uid: String, familyId: String, rewardId: String, requestId: String): Boolean {
         check(this.uid == uid)
         return requestSparkReward(firestore, uid, familyId, rewardId, requestId)
+    }
+
+    suspend fun readTaskReview(uid: String, familyId: String, day: LocalDate): List<SparkTaskReviewItem> {
+        check(this.uid == uid)
+        return readSparkTaskReview(firestore, familyId, day)
+    }
+
+    suspend fun reviewTask(
+        uid: String, familyId: String, action: SparkAction.ReviewTask, isUnlocked: () -> Boolean,
+    ): Boolean = reviewSparkTask(firestore, uid, familyId, action) { this.uid == uid && isUnlocked() }
+
+    fun watchReviewer(uid: String, familyId: String, onAccess: (Boolean) -> Unit): ListenerRegistration {
+        var sawServer = false
+        return firestore.collection("families").document(familyId).collection("reviewers").document(uid)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                when {
+                    error != null -> onAccess(false)
+                    snapshot == null -> Unit
+                    snapshot.metadata.isFromCache -> if (sawServer) onAccess(false)
+                    else -> {
+                        sawServer = true
+                        onAccess(!snapshot.metadata.hasPendingWrites() && snapshot.get("active") == true)
+                    }
+                }
+            }
     }
 
     fun watchAccess(

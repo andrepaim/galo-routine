@@ -7,6 +7,7 @@ import { GaloCelebration } from '../components/galo/GaloCelebration';
 import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import type { GaloNewsItem } from '../lib/types';
 import { pickNextNews } from '../lib/utils/news';
+import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
 import type { OfficialAction, OfficialSnapshot, OfficialTask } from './contract';
 
@@ -224,7 +225,12 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
             </div>
           </div>
         )}
-        <footer className="flex gap-4 px-4 pb-3 text-sm text-text-secondary">
+        {snapshot.review?.status === 'locked' && snapshot.review.message &&
+          <p role="alert" className="px-4 pb-2 text-accent-red">{snapshot.review.message}</p>}
+        <footer className="flex flex-wrap gap-x-4 px-4 pb-3 text-sm text-text-secondary">
+          {snapshot.review && <button type="button" className="min-h-11 font-semibold text-star-gold"
+            disabled={snapshot.review.status === 'unlocking'}
+            onClick={() => dispatch({ type: 'openTaskReview' })}>Área dos pais</button>}
           <button type="button" className="min-h-11 underline"
             onClick={() => dispatch({ type: 'retry' })}>Atualizar</button>
           <button id="logout" type="button" className="min-h-11 underline"
@@ -257,6 +263,10 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
 
 export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispatch: Dispatch }) {
   if (snapshot.state === 'today' && snapshot.today && snapshot.scope) {
+    const review = snapshot.review;
+    if (review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
+      return <TaskReview key={snapshot.scope} review={review} childName={snapshot.today.childName} dispatch={dispatch} />;
+    }
     return <FamilyRoutine key={snapshot.scope} snapshot={{ ...snapshot, today: snapshot.today }} dispatch={dispatch} />;
   }
   const state = snapshot.state === 'today' ? 'error' : snapshot.state;

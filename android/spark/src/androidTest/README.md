@@ -1,6 +1,6 @@
 # Spark native Firebase emulator test
 
-The test uses simulated Google identities to exercise native Firebase sign-in, the active household’s Hoje screen, revocation, and switching accounts on the same Android emulator. The opt-in debug APK uses the separate package `br.com.andrepaim.galoroutine.spark.emulatortest`. Its cleartext exception is limited to loopback. [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth) · [Android network security configuration](https://developer.android.com/privacy-and-security/security-config)
+The tests use simulated Google identities to exercise native Firebase sign-in, the active household’s Hoje screen, revocation, and switching accounts on the same Android emulator. The parent review test uses separate child and reviewer identities. The opt-in debug APK uses the separate package `br.com.andrepaim.galoroutine.spark.emulatortest`. Its cleartext exception is limited to loopback. [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth) · [Android network security configuration](https://developer.android.com/privacy-and-security/security-config)
 
 From the repository root, start the two emulators with Node.js 22 and Java 21.
 
@@ -20,4 +20,16 @@ adb install -r -t android/spark/build/outputs/apk/debug/spark-debug.apk
 adb install -r -t android/spark/build/outputs/apk/androidTest/debug/spark-debug-androidTest.apk
 adb shell am instrument -w -e class br.com.andrepaim.galoroutine.SparkFirebaseEmulatorTest \
   br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+The parent review test checks the unavailable-credential message on an emulator without a screen lock. For the full review path, set a throwaway screen-lock PIN on the disposable emulator and supply it as `sparkDevicePin`. The test enters it in the Android system prompt, then checks approval, rejection of a previous day's task, return to the child view, background lock, and reviewer revocation. Pass `sparkScreenshots` to capture the populated review queue in the emulator's app-specific external files directory.
+
+```sh
+adb shell locksettings set-pin 2468
+adb shell am instrument -w \
+  -e class 'br.com.andrepaim.galoroutine.SparkFirebaseEmulatorTest#reviewerUnlocksAndDecidesChildSubmissions' \
+  -e sparkDevicePin 2468 -e sparkScreenshots true \
+  br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner
+adb pull /sdcard/Android/data/br.com.andrepaim.galoroutine.spark.emulatortest/files/android-parent-review.png
+adb shell locksettings clear --old 2468
 ```

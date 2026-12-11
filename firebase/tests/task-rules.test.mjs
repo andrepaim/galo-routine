@@ -8,7 +8,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
 import {
   Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
-  getDocsFromServer, getFirestore, serverTimestamp, setDoc, setLogLevel, updateDoc, writeBatch,
+  getDocsFromServer, getFirestore, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
 const projectId = 'demo-galo-spark';
@@ -154,6 +154,27 @@ test('verified family members can read the day and assignments, with no access t
   await assertFails(updateDoc(doc(child, day), windowAt(0, 1000)));
   await assertFails(updateDoc(doc(child, assignment('bag')), { starValue: 1000 }));
   await assertFails(setDoc(doc(child, `${family}/reviewers/child`), { active: true }));
+});
+
+test('only an active family reviewer can list pending submissions for a chosen day', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const pending = (db, path = day) => getDocsFromServer(query(
+    collection(db, path + '/completions'), where('status', '==', 'pending'),
+  ));
+  await submit(child, 'child', 'bag', randomUUID());
+  await submit(child, 'child', 'read', randomUUID());
+  await review(parent, 'parent', 'bag', 'rejected');
+  const open = await assertSucceeds(pending(parent));
+  assert.deepEqual(open.docs.map(item => item.id), ['read']);
+  await assertFails(getDocsFromServer(collection(parent, day + '/completions')));
+  await assertFails(pending(child));
+  await assertFails(pending(client('other')));
+  await assertFails(pending(environment.unauthenticatedContext().firestore()));
+  await assertFails(pending(parent, otherFamily + '/taskDays/' + dayId));
+  await assertFails(getDocsFromServer(query(collectionGroup(parent, 'completions'), where('status', '==', 'pending'))));
+  await fixtures({ [family + '/reviewers/parent']: { active: false } });
+  await assertFails(pending(parent));
 });
 
 test('pending submission requires a matching receipt, assigned task, caller UID, UUID, and server time', async () => {

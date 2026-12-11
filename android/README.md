@@ -10,7 +10,7 @@ cd android
 
 ## Firebase Spark
 
-O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.2` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.3` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
@@ -36,7 +36,7 @@ adb -s emulator-5554 reverse tcp:8085 tcp:8085
 ANDROID_SERIAL=emulator-5554 ./gradlew -PgaloSparkEmulatorTest=true :spark:connectedDebugAndroidTest
 ```
 
-[Guia da edição piloto anterior](../docs/android/spark-preview.md)
+[Guia da edição Spark](../docs/android/spark-preview.md)
 
 ## Demonstração do design original
 

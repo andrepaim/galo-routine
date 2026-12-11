@@ -1,0 +1,83 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { App } from '../../official/App';
+import type { OfficialAction, OfficialReview, OfficialSnapshot } from '../../official/contract';
+
+// The child's scroll container resets on navigation in a WebView.
+Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: vi.fn(), configurable: true });
+
+const item = { id: 'reading', submissionId: 'receipt', name: 'Leitura de ontem', starValue: 2 };
+const snapshot: OfficialSnapshot = {
+  state: 'today', scope: 'synthetic', today: { childName: 'Vitor', starBalance: 0, tasks: [] },
+};
+function host(review?: OfficialReview) {
+  const dispatch = vi.fn<(action: OfficialAction) => void>();
+  const renderSnapshot = (next?: OfficialReview) => <App snapshot={{ ...snapshot, review: next }} dispatch={dispatch} />;
+  const { rerender } = render(renderSnapshot(review));
+  return { dispatch, update: (next?: OfficialReview) => rerender(renderSnapshot(next)) };
+}
+
+it('requires an entitlement and a successful native unlock before showing review data', () => {
+  const { dispatch, update } = host();
+  expect(screen.queryByText('Área dos pais')).toBeNull();
+  expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Hoje', 'Prêmios', 'Notícias']);
+  update({ status: 'locked' });
+  fireEvent.click(screen.getByText('Área dos pais'));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'openTaskReview' });
+  update({ status: 'unlocking' });
+  expect(screen.queryByText(/Painel dos Pais/)).toBeNull();
+  update({ status: 'ready', day: '2025-01-02', items: [item] });
+  expect(screen.getByText(item.name)).toBeVisible();
+  update();
+  expect(screen.queryByText(item.name)).toBeNull();
+  expect(screen.queryByText('Área dos pais')).toBeNull();
+});
+
+it('hides the old queue while switching days and correlates decision feedback with the pending receipt', () => {
+  const { dispatch, update } = host({ status: 'ready', day: '2025-01-02', items: [item] });
+  fireEvent.change(screen.getByLabelText('Dia da revisão'), { target: { value: '2025-01-01' } });
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'loadTaskReview', day: '2025-01-01' });
+  expect(screen.queryByText(item.name)).toBeNull();
+
+  const ready = { status: 'ready' as const, day: '2025-01-01', items: [item] };
+  update(ready);
+  const approve = screen.getByRole('button', { name: `Aprovar ${item.name}` });
+  fireEvent.click(approve);
+  const command = dispatch.mock.lastCall?.[0];
+  expect(command).toEqual({ type: 'reviewTask', day: ready.day, taskId: item.id,
+    submissionId: item.submissionId, approve: true, requestId: expect.any(String) });
+  if (command?.type !== 'reviewTask') throw new Error('Missing decision');
+
+  update({ ...ready, result: { requestId: 'older', ok: true } });
+  expect(approve).toBeDisabled();
+  update({ ...ready, result: { requestId: command.requestId, ok: false } });
+  expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível registrar a decisão');
+  update(ready);
+  expect(approve).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: `Recusar ${item.name}` }));
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ approve: false, submissionId: item.submissionId }));
+});
+
+it('clears actionable cards immediately during a refresh of the same day', () => {
+  const ready = { status: 'ready' as const, day: '2025-01-02', items: [item] };
+  const { dispatch, update } = host(ready);
+  fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'loadTaskReview', day: ready.day });
+  expect(screen.queryByText(item.name)).toBeNull();
+  update({ status: 'loading', day: ready.day });
+  expect(screen.getByRole('button', { name: 'Atualizar' })).toBeDisabled();
+  update({ status: 'error', day: ready.day, message: 'Sem conexão' });
+  expect(screen.getByRole('alert')).toHaveTextContent('Sem conexão');
+  expect(screen.getByRole('button', { name: 'Atualizar' })).toBeEnabled();
+});
+
+it('hides the queue immediately when Android Back or the lock button is used', () => {
+  const { dispatch, update } = host({ status: 'ready', day: '2025-01-02', items: [item] });
+  fireEvent(window, new Event('galo-official-back', { cancelable: true }));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'closeTaskReview' });
+  expect(screen.queryByText(item.name)).toBeNull();
+  update({ status: 'locked' });
+  update({ status: 'ready', day: '2025-01-02', items: [item] });
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar para o filho' }));
+  expect(screen.queryByText(item.name)).toBeNull();
+});

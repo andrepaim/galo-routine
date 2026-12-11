@@ -5,6 +5,7 @@ import type { TaskCompletion } from '../lib/types';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore, useCompletionStore, useRewardStore } from '../lib/stores';
 import { useCurrentPeriod } from '../lib/hooks/useCurrentPeriod';
+import { ApprovalCard, PendingApprovals } from '../components/parent/PendingApprovals';
 import { DevicePairing } from '../components/galo/DevicePairing';
 import { useTodayTasks } from '../lib/hooks/useTodayTasks';
 
@@ -173,55 +174,18 @@ export default function Parent() {
 
         {/* Pending Approvals */}
         {pendingCompletions.length > 0 && (
-          <div className="mb-6 animate-fade-in-down">
-            <h2 className="text-lg font-bold text-text-primary mb-3">
-              ⏳ Aguardando Aprovação ({pendingCompletions.length})
-            </h2>
-            <div className="flex flex-col gap-3">
-              {pendingCompletions.map((completion) => {
-                const task = todayTasks.find((t) => t.id === completion.taskId);
-                return (
-                  <div
-                    key={completion.id}
-                    className="bg-card-bg border border-star-gold rounded-xl p-4 animate-fade-in-left"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 flex items-center justify-center shrink-0">
-                        <span className="text-2xl">{task?.icon || '📝'}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-base font-semibold text-text-primary truncate">{completion.taskName}</p>
-                        <p className="text-sm text-star-gold">⭐ {completion.taskStarValue} estrelas</p>
-                        {completion.completedAt && (
-                          <p className="text-xs text-text-muted">
-                            {new Date(completion.completedAt as string).toLocaleTimeString('pt-BR', {
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex gap-2 shrink-0">
-                        <button
-                          onClick={() => handleReject(completion.id!)}
-                          className="px-3 py-1.5 rounded-lg text-sm font-bold border border-accent-red text-accent-red active:scale-95 transition-transform"
-                        >
-                          Não
-                        </button>
-                        <button
-                          onClick={() => handleApprove(completion.id!)}
-                          className="px-3 py-1.5 rounded-lg text-sm font-bold bg-star-gold text-galo-black active:scale-95 transition-transform"
-                        >
-                          Sim
-                        </button>
-                      </div>
-                    </div>
-                    <ReviewProof completion={completion} />
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <PendingApprovals count={pendingCompletions.length}>
+            {pendingCompletions.map(completion => (
+              <ApprovalCard key={completion.id} name={completion.taskName} stars={completion.taskStarValue}
+                icon={todayTasks.find(task => task.id === completion.taskId)?.icon}
+                time={completion.completedAt ? new Date(completion.completedAt as string).toLocaleTimeString('pt-BR', {
+                  hour: '2-digit', minute: '2-digit',
+                }) : undefined}
+                onReject={() => handleReject(completion.id!)} onApprove={() => handleApprove(completion.id!)}>
+                <ReviewProof completion={completion} />
+              </ApprovalCard>
+            ))}
+          </PendingApprovals>
         )}
 
         {/* Pending Redemptions */}

@@ -43,6 +43,8 @@ class SparkActivity : AppCompatActivity() {
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val credentialManager by lazy { CredentialManager.create(applicationContext) }
     private lateinit var views: SparkWebView
+    private lateinit var review: SparkReviewSession
+    private var baseSnapshot = JSONObject().put("state", "boot")
     private val pronto by lazy { SparkPronto(this) }
     private var cloud: SparkFirebase? = null
     private var foreground = false
@@ -74,6 +76,9 @@ class SparkActivity : AppCompatActivity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         views = SparkWebView(this, ::handleAction)
+        review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshAfterReview) { id ->
+            family?.today?.tasks?.firstOrNull { it.id == id }?.emoji
+        }
         setContentView(views.root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -90,8 +95,18 @@ class SparkActivity : AppCompatActivity() {
         foreground = true
         online = hasInternet()
         connectivity.registerDefaultNetworkCallback(networkCallback)
-        reconcileSession(force = true)
+        reconcileSession(force = true, keepReviewPrompt = true)
         firebase.auth.addAuthStateListener(authListener)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        review.resume()
+    }
+
+    override fun onPause() {
+        review.pause()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -99,13 +114,14 @@ class SparkActivity : AppCompatActivity() {
             foreground = false
             connectivity.unregisterNetworkCallback(networkCallback)
             cloud?.auth?.removeAuthStateListener(authListener)
-            endRead()
+            endRead(keepReviewPrompt = true)
             if (uid != null) showPublic("checking")
         }
         super.onStop()
     }
 
     override fun onDestroy() {
+        review.unbind()
         scope.cancel()
         views.destroy()
         super.onDestroy()
@@ -119,8 +135,12 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.Retry -> refresh()
             SparkAction.SignOut -> if (uid != null) signOut()
             SparkAction.SwitchAccount -> if (uid != null) signOut(switchAccount = true)
-            is SparkAction.OpenArticle -> openArticle(action.articleId)
-            is SparkAction.Change -> changeFamily(action)
+            SparkAction.OpenTaskReview -> if (online && hasInternet()) review.open()
+            SparkAction.CloseTaskReview -> review.lock()
+            is SparkAction.LoadTaskReview -> review.load(action.day)
+            is SparkAction.ReviewTask -> review.decide(action)
+            is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
+            is SparkAction.Change -> if (!review.isOpen) changeFamily(action)
         }
     }
 
@@ -194,12 +214,12 @@ class SparkActivity : AppCompatActivity() {
     private fun hasInternet(): Boolean = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
         ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
 
-    private fun reconcileSession(force: Boolean = false) {
+    private fun reconcileSession(force: Boolean = false, keepReviewPrompt: Boolean = false) {
         val firebase = cloud ?: return
         if (!foreground || accountBusy) return
         val current = firebase.uid
         if (!force && current == uid) return
-        endRead()
+        endRead(keepReviewPrompt = keepReviewPrompt && current != null && current == uid && online)
         if (current != uid) clearFamilyScope()
         uid = current
         when {
@@ -225,6 +245,7 @@ class SparkActivity : AppCompatActivity() {
                     showPublic("denied")
                 } else {
                     showFamily(view)
+                    review.bind(firebase, uid, view.familyId)
                     accessWatch = firebase.watchAccess(uid, view.familyId, onAccessChanged = {
                         if (isCurrentRead(firebase, uid, request)) refresh()
                     }, onFailure = { error ->
@@ -256,11 +277,18 @@ class SparkActivity : AppCompatActivity() {
     }
 
     private fun showPublic(state: String, detail: Int? = null, canRetry: Boolean? = null) {
-        views.show(JSONObject()
+        baseSnapshot = JSONObject()
             .put("state", state)
             .put("authenticated", uid != null)
             .put("canRetry", canRetry)
-            .put("detail", detail?.let(::getString)))
+            .put("detail", detail?.let(::getString))
+        publishSnapshot()
+    }
+
+    private fun publishSnapshot() {
+        baseSnapshot.remove("review")
+        review.snapshot?.let { baseSnapshot.put("review", it) }
+        views.show(baseSnapshot)
     }
 
     private fun showFamily(view: SparkFirebase.FamilyView, action: SparkAction.Change? = null, result: JSONObject? = null) {
@@ -292,7 +320,29 @@ class SparkActivity : AppCompatActivity() {
             .put("news", JSONObject().put("status", extras.newsStatus)
                 .put("items", JSONArray(extras.news.map { it.toJson() })))
         if (action != null && result != null) snapshot.put(action.resultKey, result)
-        views.show(snapshot)
+        baseSnapshot = snapshot
+        publishSnapshot()
+    }
+
+    private fun refreshAfterReview() {
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        val current = family ?: return
+        val request = generation
+        readJob?.cancel()
+        readJob = scope.launch {
+            try {
+                val updated = withTimeout(15_000) { firebase.readToday(account) }
+                if (!isCurrentRead(firebase, account, request)) return@launch
+                if (updated?.familyId == current.familyId) showFamily(updated) else refresh()
+            } catch (_: TimeoutCancellationException) {
+                if (isCurrentRead(firebase, account, request)) showReadError()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (isCurrentRead(firebase, account, request)) showReadError(error)
+            }
+        }
     }
 
     private fun openArticle(id: String) {
@@ -382,8 +432,9 @@ class SparkActivity : AppCompatActivity() {
     private fun isCurrentRead(firebase: SparkFirebase, uid: String, request: Long) =
         foreground && !accountBusy && generation == request && firebase.uid == uid
 
-    private fun endRead() {
+    private fun endRead(keepReviewPrompt: Boolean = false) {
         generation++
+        review.unbind(keepReviewPrompt)
         readJob?.cancel()
         readJob = null
         accessWatch?.remove()

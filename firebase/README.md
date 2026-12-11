@@ -20,7 +20,7 @@ Each day has its own assignments. In the table, `F` means `families/{familyId}` 
 | Document | Who can use it |
 | --- | --- |
 | `D` and `D/tasks/{taskId}` | Members can get the day and browse its assignments. The operator publishes only synthetic task names and star values to this list. |
-| `D/completions/{taskId}` | A member can submit during the published day and withdraw their own pending request. An explicitly enrolled reviewer can approve or reject a pending request, including after the day closes. A rejected task can be submitted again with a fresh ID during the open window. |
+| `D/completions/{taskId}` | A member can submit during the published day and withdraw their own pending request. An explicitly enrolled reviewer can approve or reject a pending request, including after the day closes. The reviewer can query one day’s submissions with the filter `status == "pending"`. A rejected task can be submitted again with a fresh ID during the open window. |
 | `D/tasks/{taskId}/submissions/{submissionId}` | The submitter can read their own immutable receipt. Withdrawing a request preserves its receipt so a delayed retry cannot recreate it. |
 | `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator controls the grant. |
 | `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the assignment’s published value. |
@@ -28,7 +28,7 @@ Each day has its own assignments. In the table, `F` means `families/{familyId}` 
 
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
-Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. Account-bound offline replay, private proof storage, the shared-device parent unlock and the mobile parent review screen are later work. The backend pilot uses separate Google identities for the child and reviewing adult. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Account-bound offline replay, private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Verify locally
 

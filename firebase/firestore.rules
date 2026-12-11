@@ -262,6 +262,8 @@ service cloud.firestore {
       }
 
       match /completions/{taskId} {
+        allow list: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+          && validDayId(dayId) && resource.data.status == 'pending';
         allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
           && (resource == null || validCompletion(resource.data));
         allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)

@@ -31,7 +31,27 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
         throw AssertionError("Expected '$expected', saw $labels")
     }
 
-    fun click(text: String, selector: String = "button") {
+    fun awaitSelector(selector: String, present: Boolean = true) {
+        val condition = "document.querySelector(${JSONObject.quote(selector)}) !== null"
+        awaitCondition(condition, present, "selector '$selector'")
+    }
+
+    fun awaitEnabledButton(text: String) {
+        val condition = """[...document.querySelectorAll('button:enabled')].some(
+            node => node.innerText.trim() === ${JSONObject.quote(text)} && !node.closest('[inert]'))"""
+        awaitCondition(condition, true, "enabled button '$text'")
+    }
+
+    private fun awaitCondition(condition: String, expected: Boolean, description: String) {
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        do {
+            if (evaluate(condition) == expected.toString()) return
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Expected $description to be ${if (expected) "present" else "absent"}")
+    }
+
+    fun click(text: String, selector: String = "button", times: Int = 1) {
         val quotedText = JSONObject.quote(text)
         val quotedSelector = JSONObject.quote(selector)
         val clicked = evaluate("""
@@ -39,7 +59,7 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
                 const match = [...document.querySelectorAll($quotedSelector)]
                     .find(node => !node.disabled && !node.closest('[inert]') && node.innerText.trim().includes($quotedText));
                 if (!match) return false;
-                match.click();
+                for (let i = 0; i < $times; i++) match.click();
                 return true;
             })()
         """.trimIndent())
