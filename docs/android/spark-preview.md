@@ -21,7 +21,7 @@ cd android
 ./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```
 
-Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).
+Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The public release includes a [native Hoje screenshot with synthetic test data](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.1/hoje-spark.png). Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).
 
 ## Coverage of the server migration
 

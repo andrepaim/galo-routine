@@ -38,18 +38,19 @@ internal class SparkViews(
     private val signOut: () -> Unit,
     private val switchAccount: () -> Unit,
 ) {
-    private val paper = color(R.color.club_paper)
-    private val ink = color(R.color.club_ink)
-    private val panel = color(R.color.club_ink_panel)
-    private val muted = color(R.color.club_ink_muted)
+    private val pronto = SparkPronto(context)
+    private val paper = pronto.color("text")
+    private val ink = pronto.color("background")
+    private val panel = pronto.color("surface")
+    private val muted = pronto.color("muted")
     private val paperMuted = color(R.color.club_paper_muted)
-    private val inkRule = color(R.color.club_ink_rule)
-    private val gold = color(R.color.club_gold)
+    private val inkRule = pronto.color("border")
+    private val gold = pronto.color("gold")
     private val goldPale = color(R.color.club_gold_pale)
     private val goldDark = color(R.color.club_gold_dark)
     private val approved = color(R.color.club_ink_approved)
     private val approvedText = color(R.color.club_ink_approved_text)
-    private val headlineFace = Typeface.create(Typeface.create("sans-serif-condensed", Typeface.NORMAL), 900, false)
+    private val headlineFace = pronto.headlineFace
     private val boldFace = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     private val portuguese = Locale.forLanguageTag("pt-BR")
     private val stripeTexture = (context.getDrawable(R.drawable.matchday_stripes) as BitmapDrawable).bitmap
@@ -102,14 +103,14 @@ internal class SparkViews(
             setPadding(dp(5), dp(5), dp(5), dp(5))
         }, LinearLayout.LayoutParams(dp(36), dp(36)).apply { marginEnd = dp(10) })
         toolbar.addView(column().apply {
-            if (signedIn) addView(label(string(R.string.spark_club_name), 14, paper, boldFace))
-            addView(eyebrow(R.string.spark_staging, gold).apply { textSize = if (signedIn) 10f else 12f })
+            if (signedIn) addView(label(pronto.title, 14, paper, boldFace))
+            addView(eyebrow(string(R.string.spark_staging), gold).apply { textSize = if (signedIn) 10f else 12f })
         }, LinearLayout.LayoutParams(0, -2, 1f))
         if (signedIn) toolbar.addView(action(R.string.spark_sign_out, signOut, panel, paper, inkRule))
     }
 
     private fun login(screen: SparkScreen.SignedOut) {
-        masthead(string(R.string.spark_club_name))
+        masthead(pronto.title)
         val fields = body()
         fields.addView(label(string(R.string.spark_sign_in_prompt), 17, paperMuted))
         screen.message?.let { message ->
@@ -144,30 +145,41 @@ internal class SparkViews(
     }
 
     private fun today(data: SparkToday) {
-        masthead(string(R.string.spark_greeting, data.childName), R.string.spark_today)
+        for (block in pronto.blocks) {
+            when (block.kind) {
+                SparkPronto.Kind.MASTHEAD -> masthead(block.label.format(portuguese, data.childName), pronto.todayTitle)
+                SparkPronto.Kind.BALANCE -> balance(block.label, data.starBalance)
+                SparkPronto.Kind.TASKS -> taskList(block.label, data.tasks)
+            }
+        }
+    }
+
+    private fun balance(title: String, count: Int) {
         val score = column().apply {
             setBackgroundColor(panel)
             setPadding(dp(20), dp(14), dp(20), dp(15))
         }
         page.addView(score, params())
-        score.addView(eyebrow(R.string.spark_star_balance, gold))
+        score.addView(eyebrow(title, gold))
         score.addView(row().apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(icon(R.drawable.club_star, gold), LinearLayout.LayoutParams(dp(24), dp(24)).apply { marginEnd = dp(8) })
-            addView(label(data.starBalance.toString(), 38, paper, headlineFace).apply {
-                contentDescription = stars(data.starBalance)
+            addView(label(count.toString(), pronto.balanceSize, paper, headlineFace).apply {
+                contentDescription = stars(count)
             })
         }, params(top = 2))
+    }
 
+    private fun taskList(title: String, tasks: List<SparkTask>) {
         val content = body()
-        val heading = label(string(R.string.spark_tasks), 25, paper, headlineFace).apply { isAccessibilityHeading = true }
+        val heading = label(title, pronto.sectionSize, paper, headlineFace).apply { isAccessibilityHeading = true }
         content.addView(heading)
-        if (data.tasks.isEmpty()) {
+        if (tasks.isEmpty()) {
             content.addView(label(string(R.string.spark_no_tasks), 16, muted), params(top = 8))
         } else {
-            val done = data.tasks.count { it.done }
-            content.addView(label(string(R.string.spark_progress_description, done, data.tasks.size), 14, muted), params(top = 3))
-            data.tasks.forEach { content.addView(taskRow(it), params(top = 8)) }
+            val done = tasks.count { it.done }
+            content.addView(label(string(R.string.spark_progress_description, done, tasks.size), 14, muted), params(top = 3))
+            tasks.forEach { content.addView(taskRow(it), params(top = 8)) }
         }
         content.addView(action(R.string.spark_refresh, refresh, panel, paper, inkRule), params(top = 16, width = -2))
     }
@@ -188,8 +200,8 @@ internal class SparkViews(
         }, LinearLayout.LayoutParams(0, -2, 1f))
     }
 
-    private fun masthead(title: String, tag: Int? = null) {
-        val titleView = label(title, 42, paper, headlineFace).apply {
+    private fun masthead(title: String, tag: String? = null) {
+        val titleView = label(title, pronto.headlineSize, paper, headlineFace).apply {
             isAccessibilityHeading = true
             setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.BLACK)
         }
@@ -224,7 +236,7 @@ internal class SparkViews(
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private fun eyebrow(value: Int, color: Int) = label(string(value).uppercase(portuguese), 12, color, boldFace).apply {
+    private fun eyebrow(value: String, color: Int) = label(value.uppercase(portuguese), 12, color, boldFace).apply {
         letterSpacing = 0.1f
     }
 

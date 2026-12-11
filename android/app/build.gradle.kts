@@ -43,6 +43,7 @@ android {
 
     sourceSets.named("main") {
         assets.srcDir(prontoAssets)
+        assets.srcDir("../shared/src/main/assets")
         java.srcDir("../shared/src/main/java")
     }
 

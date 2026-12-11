@@ -1,6 +1,5 @@
 <resources>
-    <string name="spark_app_name">Rotina do Atleticano · Spark</string>
-    <string name="spark_club_name">Rotina do Atleticano</string>
+    <string name="spark_app_name">Spark · Rotina do Atleticano</string>
     <string name="spark_staging">Ambiente de teste</string>
     <string name="spark_sign_in">Entrar com Google</string>
     <string name="spark_signing_in">Abrindo o Google…</string>
@@ -22,11 +21,7 @@
     <string name="spark_retry">Tentar novamente</string>
     <string name="spark_unconfigured">Spark sem configuração</string>
     <string name="spark_unconfigured_details">Instale o APK de teste configurado para entrar com Google.</string>
-    <string name="spark_today">Hoje</string>
-    <string name="spark_greeting">Olá, %1$s!</string>
-    <string name="spark_star_balance">Saldo de estrelas</string>
     <string name="spark_progress_description">%1$d de %2$d tarefas feitas</string>
-    <string name="spark_tasks">Tarefas de hoje</string>
     <string name="spark_no_tasks">Nenhuma tarefa para hoje.</string>
     <string name="spark_no_routine">Rotina ainda indisponível</string>
     <string name="spark_no_routine_details">A rotina ainda não foi publicada no ambiente de teste.</string>

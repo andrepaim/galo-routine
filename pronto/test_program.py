@@ -64,6 +64,16 @@ class ProductContract(unittest.TestCase):
         for screen in parent:
             self.assertEqual(self.edges[screen]['lock'], 'today')
 
+    def test_spark_projects_only_the_read_only_today_blocks(self):
+        spark = json.loads((ROOT / 'generated-spark/view.json').read_text())
+        self.assertEqual(set(spark), {'title', 'colors', 'typography', 'today'})
+        self.assertEqual(spark['today']['title'], self.program['screens']['today']['title'])
+        self.assertEqual(spark['colors'], self.program['colors'])
+        blocks = spark['today']['blocks']
+        self.assertEqual([block['kind'] for block in blocks], ['masthead', 'balance', 'tasks'])
+        for block in blocks:
+            self.assertEqual(set(block), {'kind', 'label'})
+
     def test_news_card_can_be_hydrated_and_dismissed_without_network(self):
         cards = {
             'news': ({'{headline}', '{byline}', '{summary}'}, 'today'),

@@ -7,7 +7,7 @@ internal data class SparkToday(val childName: String, val starBalance: Int, val 
         fun parse(data: Map<String, Any>): SparkToday {
             require(data.keys.all { it in setOf("childName", "starBalance", "tasks", "updatedAt") })
             val childName = data["childName"] as? String
-            require(childName != null && childName.isNotBlank() && childName.length <= 80)
+            require(childName != null && childName.codePointCount(0, childName.length) in 1..80)
             val balance = data["starBalance"].starAmount(1_000_000)
             val rows = data["tasks"] as? List<*>
             require(rows != null && rows.size <= 12)
@@ -24,7 +24,7 @@ internal data class SparkTask(val name: String, val stars: Int, val done: Boolea
             val id = data["id"] as? String
             require(id != null && sparkDocumentId.matches(id))
             val name = data["name"] as? String
-            require(name != null && name.isNotBlank() && name.length <= 120)
+            require(name != null && name.codePointCount(0, name.length) in 1..120)
             val status = if (data.containsKey("status")) data["status"] else "pending"
             require(status == "pending" || status == "done")
             return SparkTask(name, data["starValue"].starAmount(1_000), status == "done")

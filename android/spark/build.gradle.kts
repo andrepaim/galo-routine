@@ -6,6 +6,11 @@ plugins {
 }
 
 val sparkApplicationId = "br.com.andrepaim.galoroutine.spark"
+val prontoAssets = rootProject.layout.projectDirectory.dir("../pronto/generated-spark")
+require(prontoAssets.file("view.json").asFile.isFile) {
+    "Generate the Spark Pronto view using the instructions in pronto/README.md."
+}
+val sparkEmulatorTest = providers.gradleProperty("galoSparkEmulatorTest").orNull == "true"
 val configPath = providers.gradleProperty("galoSparkFirebaseConfig")
     .orElse(providers.environmentVariable("GALO_SPARK_FIREBASE_CONFIG"))
     .orNull
@@ -53,8 +58,24 @@ android {
     }
 
     sourceSets.named("main") {
+        assets.srcDir(prontoAssets)
+        assets.srcDir("../shared/src/main/assets")
         java.srcDir("../shared/src/main/java")
         res.srcDir("../app/src/main/res")
+    }
+
+    if (sparkEmulatorTest) {
+        buildTypes.named("debug") {
+            applicationIdSuffix = ".emulatortest"
+            resValue("string", "spark_firebase_project_id", "demo-galo-spark")
+            resValue("string", "spark_firebase_app_id", "1:1234567890:android:0123456789abcdef")
+            resValue("string", "spark_firebase_api_key", "demo-api-key")
+            resValue("string", "spark_google_web_client_id", "demo-client.apps.googleusercontent.com")
+        }
+        sourceSets.named("debug") {
+            manifest.srcFile("src/androidTest/fixtures/AndroidManifest.xml")
+            res.srcDir("src/androidTest/fixtures/res")
+        }
     }
 
     compileOptions {
