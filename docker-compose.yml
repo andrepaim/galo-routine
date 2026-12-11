@@ -1,3 +1,4 @@
+# Deprecated self-hosted PWA and API. See docs/legacy-self-hosting.md.
 services:
   galo-routine:
     build: .

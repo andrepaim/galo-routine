@@ -1,10 +1,12 @@
-# Rotina do Atleticano no Android
+# Rotina do Atleticano no Android · edição legada pareada
+
+Esta edição descontinuada usa o servidor da família. O aplicativo oficial usa Firebase e pode ser instalado ao lado dela. [Aplicativo oficial](../../README.md) · [Operação do servidor legado](../legacy-self-hosting.md)
 
 A criança marca a tarefa, comemora e recebe uma manchete do Galo. As estrelas da tarefa ficam disponíveis quando o responsável aprova. O app guarda a rotina e as notícias já baixadas para uso sem conexão. Na primeira instalação, conecte o telefone para parear e carregar a família.
 
 ## Instalar e vincular
 
-1. Instale o APK assinado publicado nos [releases](https://github.com/andrepaim/galo-routine/releases). Para atualizar, instale a nova versão por cima da anterior.
+1. Instale o APK assinado publicado no [release pareado 1.0.0-rc.1](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-rc.1). Para atualizar, instale a nova versão por cima da anterior.
 2. No site da família com o servidor desta versão, entre com o Google. Na primeira configuração, cadastre o PIN dos pais. Famílias existentes podem precisar entrar novamente com o Google para definir seu PIN.
 3. Na área dos pais, abra **Parear Android** e escolha o tipo do aparelho. Use o perfil da criança para o telefone dela. Use o perfil dos pais para um telefone compartilhado que também precisa abrir a área de aprovação.
 4. No Android, informe o endereço HTTPS desse mesmo servidor e digite o código de pareamento. Ele expira em cinco minutos e funciona uma vez. Gere um código para cada aparelho.

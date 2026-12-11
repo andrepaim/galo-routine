@@ -37,12 +37,15 @@ jobs:
           python3 pronto/test_program.py
       - name: Prepare pinned Omnishell runtime
         run: android/prepare-omnishell
-      - name: Build APK and run unit tests
+      - name: Build and test the default Firebase Android app
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
+          test -f spark/build/outputs/apk/debug/spark-debug.apk
+          test ! -e app/build/outputs/apk/debug/app-debug.apk
+      - name: Check the legacy paired Android release
         working-directory: android
         run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
-      - name: Build and test Spark staging without a live account
-        working-directory: android
-        run: ./gradlew -PgaloSpark=true :spark:assembleDebug :spark:assembleDebugAndroidTest :spark:testDebugUnitTest :spark:lintDebug
 
       - uses: actions/setup-node@v4
         with:

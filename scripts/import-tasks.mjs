@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * scripts/import-tasks.mjs
+ * Deprecated historical Firestore import. The Firebase Spark app uses firebase/ instead.
  * Deletes all existing tasks and imports Vitor's routine from Fun Routine app.
  */
 
