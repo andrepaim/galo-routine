@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.2"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.3"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,7 +20,7 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website use the original web design and share family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.2)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.3)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. A new account needs enrollment before it can open a private household. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
 
@@ -34,6 +34,16 @@ Tap a task and confirm with **Fiz sim!**. Once Firebase receives the submission,
   <a href="screenshots/spark/manchete-spark2.png"><img src="screenshots/spark/manchete-spark2.png" width="235" alt="Clube Atlético Mineiro headline celebrating its second Copa do Brasil Sub-20 title"></a>
 </p>
 
+## Approve a task on your phone
+
+On the adult’s Android phone, sign in with the Google account enrolled as the family reviewer. Scroll to the bottom of **Hoje**, tap **Área dos pais**, and unlock with the phone’s PIN, pattern, or password. Choose a date to see the tasks awaiting review that day.
+
+**Sim** approves the submission and credits the task’s published stars once. **Não** rejects it, leaves the balance unchanged and lets the child try again while the task is open. Tap **Voltar para o filho** to leave the panel. On a second Android phone, tap **Atualizar** in Hoje to see the updated balance. [Reviewer enrollment](firebase/README.md#publish-a-day-and-provision-a-reviewer)
+
+<p align="center">
+  <a href="screenshots/spark/aprovacoes-spark3.png"><img src="screenshots/spark/aprovacoes-spark3.png" width="270" alt="Painel dos Pais shows three pending tasks with star values and Não and Sim buttons"></a>
+</p>
+
 ## Rewards and club news
 
 Use the bottom menu to switch between **Hoje**, **Prêmios** and **Notícias**. A reward request stays pending for the family to review. Requesting one leaves the star balance unchanged. Open **Notícias** to revisit the club news between tasks.
@@ -43,7 +53,7 @@ Use the bottom menu to switch between **Hoje**, **Prêmios** and **Notícias**. 
   <a href="screenshots/spark/noticias-spark2.png"><img src="screenshots/spark/noticias-spark2.png" width="250" alt="Notícias tab with the club crest, a dated article and a button to read it at the publisher"></a>
 </p>
 
-All seven screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.2/official-design.html)
+The screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.3/official-design.html)
 
 ## Build from source
 

@@ -1,5 +1,10 @@
 package br.com.andrepaim.galoroutine
 
+import android.app.KeyguardManager
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -34,13 +39,7 @@ import org.junit.runner.RunWith
 class SparkFirebaseEmulatorTest {
     @Test
     fun familyUsesRoutineAndLosesAccessAfterRevocation() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        assumeTrue(context.getString(R.string.spark_firebase_project_id) == PROJECT_ID)
-        val cloud = checkNotNull(SparkFirebase.create(context))
-        val auth = cloud.auth
-        auth.useEmulator(HOST, AUTH_PORT)
-        val firestore = FirebaseFirestore.getInstance(FirebaseApp.getInstance("galo-spark"))
-        firestore.useEmulator(HOST, FIRESTORE_PORT)
+        val (auth, firestore) = emulator()
 
         val first = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
         val second = DemoAccount("Rafael Alves", "Guardar os lápis", "Passeio de bicicleta")
@@ -84,7 +83,7 @@ class SparkFirebaseEmulatorTest {
                 page.awaitText("Completar tarefa?")
                 page.capture("android-confirm.png")
                 page.back()
-                assertEquals("true", page.evaluate("document.querySelector('[aria-modal=true]') === null"))
+                page.awaitSelector("[aria-modal=true]", present = false)
                 page.click(first.task)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
@@ -123,6 +122,191 @@ class SparkFirebaseEmulatorTest {
         }
     }
 
+    @Test
+    fun reviewerUnlocksAndDecidesChildSubmissions() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
+        val reviewer = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val todayTasks = listOf(
+            DemoTask("ler", child.task, "📚", "17:00", 2),
+            DemoTask("mochila", "Arrumar a mochila", "🎒", "18:30", 3),
+            DemoTask("cachorro", "Andar com o cachorro", "🐕", "19:00", 4),
+        )
+        val olderTask = DemoTask("uniforme", "Guardar o uniforme", "👕", "18:00", 5)
+        val olderDay = child.today.minusDays(1)
+        val olderPath = child.dayPath(olderDay)
+        val list = firestore.collection("${child.dayPath}/completions")
+        val pending = list.whereEqualTo("status", "pending")
+        val todayApproval = list.document(todayTasks.first().id)
+        val olderRejection = firestore.document("$olderPath/completions/${olderTask.id}")
+        val balance = firestore.document(child.todayPath)
+        val ledger = firestore.document("${child.familyPath}/taskLedger/${child.today}_${todayTasks.first().id}")
+        val olderLedger = firestore.document("${child.familyPath}/taskLedger/${olderDay}_${olderTask.id}")
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val reviewerUid = signIn(auth, reviewer)
+            assertFalse("The child and reviewer must have distinct Firebase UIDs", childUid == reviewerUid)
+            publish(child, childUid, todayTasks)
+            publishPastSubmission(olderPath, olderTask, childUid)
+            publishMembership(reviewerUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, reviewerUid, active = true)
+            auth.signOut()
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText("Entrar com Google")
+                assertEquals(childUid, signIn(auth, child))
+                assertFalse(REVIEW_ENTRY in page.awaitText(child.task))
+                assertPermissionDenied(pending.get(Source.SERVER))
+
+                for (task in todayTasks) {
+                    page.click(task.name)
+                    page.awaitText("Completar tarefa?")
+                    page.click("Fiz sim!")
+                    page.awaitText("Arrasou!")
+                    page.awaitSelector("[aria-label='Notícias do Galo'][aria-modal=true]")
+                    page.back()
+                    page.awaitSelector("[aria-modal=true]", present = false)
+                    val submitted = await(list.document(task.id).get(Source.SERVER))
+                    assertEquals("pending", submitted.getString("status"))
+                    assertEquals(childUid, submitted.getString("submittedBy"))
+                }
+                assertEquals(20L, await(balance.get(Source.SERVER)).getLong("starBalance"))
+
+                page.click("Sair", "#logout")
+                page.awaitText("Entrar com Google")
+                assertEquals(reviewerUid, signIn(auth, reviewer))
+                assertLocked(page)
+                val instrumentation = InstrumentationRegistry.getInstrumentation()
+                val secure = instrumentation.targetContext.getSystemService(KeyguardManager::class.java).isDeviceSecure
+                val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+                if (!secure) {
+                    check(pin == null) { "Set the screen-lock PIN on the disposable Android emulator first." }
+                    page.click(REVIEW_ENTRY)
+                    page.awaitText("Configure um PIN, padrão ou senha no Android")
+                    assertLocked(page)
+                    assertEquals("pending", await(todayApproval.get(Source.SERVER)).getString("status"))
+                    return@use
+                }
+                require(pin != null && pin.matches(Regex("[0-9]{4,12}"))) {
+                    "Pass the disposable Android emulator's test PIN as the sparkDevicePin argument."
+                }
+
+                page.click(REVIEW_ENTRY)
+                awaitCredentialPrompt()
+                runShell("input keyevent KEYCODE_BACK")
+                assertLocked(page)
+                unlock(page, pin)
+                page.awaitSelector(decisionButton("Aprovar", child.task))
+                page.awaitSelector(decisionButton("Recusar", todayTasks.last().name))
+                assertEquals(3, await(pending.get(Source.SERVER)).size())
+                todayTasks.forEach { page.awaitText(it.emoji) }
+                page.capture("android-parent-review.png")
+
+                page.click("", decisionButton("Aprovar", child.task), times = 2)
+                page.awaitText("Tarefa aprovada.")
+                page.awaitSelector(decisionButton("Aprovar", child.task), present = false)
+                val approved = await(todayApproval.get(Source.SERVER))
+                assertEquals("approved", approved.getString("status"))
+                assertEquals(reviewerUid, approved.getString("reviewedBy"))
+                val credit = await(ledger.get(Source.SERVER))
+                assertEquals(approved.getString("submissionId"), credit.getString("submissionId"))
+                assertEquals(reviewerUid, credit.getString("reviewedBy"))
+                assertEquals(2L, credit.getLong("stars"))
+                assertEquals(22L, await(balance.get(Source.SERVER)).getLong("starBalance"))
+
+                page.awaitEnabledButton("Ontem")
+                page.click("Ontem")
+                page.awaitSelector(decisionButton("Recusar", olderTask.name))
+                page.click("", decisionButton("Recusar", olderTask.name))
+                page.awaitText("Tarefa recusada.")
+                page.awaitSelector(decisionButton("Recusar", olderTask.name), present = false)
+                val rejected = await(olderRejection.get(Source.SERVER))
+                assertEquals("rejected", rejected.getString("status"))
+                assertEquals(reviewerUid, rejected.getString("reviewedBy"))
+                assertFalse(await(olderLedger.get(Source.SERVER)).exists())
+                assertEquals(22L, await(balance.get(Source.SERVER)).getLong("starBalance"))
+
+                page.click("Voltar para o filho")
+                assertLocked(page)
+                page.awaitSelector("[aria-label='Saldo de estrelas: 22']")
+                unlock(page, pin)
+                page.awaitSelector(decisionButton("Aprovar", todayTasks.last().name))
+                page.awaitSelector(decisionButton("Aprovar", child.task), present = false)
+                assertEquals(credit.data, await(ledger.get(Source.SERVER)).data)
+                assertEquals(22L, await(balance.get(Source.SERVER)).getLong("starBalance"))
+
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                assertLocked(page)
+                unlock(page, pin)
+                page.awaitSelector(decisionButton("Aprovar", todayTasks.last().name))
+                publishReviewer(child.familyPath, reviewerUid, active = false)
+                assertFalse(REVIEW_ENTRY in page.awaitText("Oi, Vitor!"))
+                page.awaitSelector(decisionButton("Aprovar", todayTasks.last().name), present = false)
+                assertPermissionDenied(pending.get(Source.SERVER))
+                assertEquals(22L, await(balance.get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    private fun assertLocked(page: SparkPage) {
+        assertFalse("Painel dos Pais" in page.awaitText(REVIEW_ENTRY))
+        page.awaitEnabledButton(REVIEW_ENTRY)
+        page.awaitSelector("button[aria-label^='Aprovar ']", present = false)
+    }
+
+    private fun unlock(page: SparkPage, pin: String) {
+        page.click(REVIEW_ENTRY)
+        awaitCredentialPrompt()
+        val keys = pin.map { "KEYCODE_$it" } + "KEYCODE_ENTER"
+        runShell("input keyevent ${keys.joinToString(" ")}")
+        page.awaitText("Painel dos Pais")
+    }
+
+    private fun awaitCredentialPrompt() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            val root = automation.rootInActiveWindow
+            val owner = root?.packageName?.toString()
+            val titleVisible = owner in setOf("com.android.systemui", "com.android.settings") &&
+                containsText(root, "Desbloquear área do responsável")
+            if (titleVisible) return
+            SystemClock.sleep(100)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Android's device credential prompt did not open")
+    }
+
+    private fun containsText(node: AccessibilityNodeInfo?, text: String): Boolean {
+        if (node == null) return false
+        if (node.text?.toString() == text || node.contentDescription?.toString() == text) return true
+        return (0 until node.childCount).any { containsText(node.getChild(it), text) }
+    }
+
+    private fun runShell(command: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
+    }
+
+    private fun decisionButton(action: String, name: String) = "button[aria-label=${JSONObject.quote("$action $name")}]"
+
+    private fun emulator(): Pair<FirebaseAuth, FirebaseFirestore> {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        assumeTrue(context.getString(R.string.spark_firebase_project_id) == PROJECT_ID)
+        val cloud = checkNotNull(SparkFirebase.create(context))
+        val firestore = FirebaseFirestore.getInstance(FirebaseApp.getInstance("galo-spark"))
+        if (!emulatorConfigured) {
+            cloud.auth.useEmulator(HOST, AUTH_PORT)
+            firestore.useEmulator(HOST, FIRESTORE_PORT)
+            emulatorConfigured = true
+        }
+        return cloud.auth to firestore
+    }
+
     private fun signIn(auth: FirebaseAuth, account: DemoAccount): String {
         val result = await(auth.signInWithCredential(GoogleAuthProvider.getCredential(account.token, null)))
         val user = checkNotNull(result.user)
@@ -131,8 +315,10 @@ class SparkFirebaseEmulatorTest {
         return user.uid
     }
 
-    private fun publish(account: DemoAccount, uid: String) {
-        val tasks = listOf(
+    private fun publish(
+        account: DemoAccount,
+        uid: String,
+        tasks: List<DemoTask> = listOf(
             DemoTask("cafe", "Tomar café da manhã", "☕", "08:00", 1, true),
             DemoTask("dentes-manha", "Escovar os dentes", "🪥", "09:00", 1, true),
             DemoTask("brincar", "Hora de brincar", "🏃", "10:00", 4),
@@ -141,7 +327,8 @@ class SparkFirebaseEmulatorTest {
             DemoTask("banho", "Hora do banho", "🚿", "19:00", 1),
             DemoTask("task", account.task, "📖", "19:30", 2),
             DemoTask("jantar", "Hora do jantar", "🍽️", "20:00", 1),
-        )
+        ),
+    ) {
         writeFixture(account.todayPath, JSONObject().put("childName", string(account.child))
             .put("starBalance", integer(20)).put("tasks", rows(tasks.map { task ->
                 JSONObject().put("id", string(task.id)).put("name", string(task.name)).put("starValue", integer(task.stars))
@@ -195,6 +382,24 @@ class SparkFirebaseEmulatorTest {
             .put("active", field("booleanValue", active)))
     }
 
+    private fun publishReviewer(familyPath: String, uid: String, active: Boolean) {
+        writeFixture("$familyPath/reviewers/$uid", JSONObject().put("active", field("booleanValue", active)))
+    }
+
+    private fun publishPastSubmission(dayPath: String, task: DemoTask, childUid: String) {
+        val yesterday = Instant.now().minusSeconds(86_400)
+        writeFixture(dayPath, JSONObject().put("opensAt", field("timestampValue", yesterday.minusSeconds(3600).toString()))
+            .put("closesAt", field("timestampValue", yesterday.plusSeconds(3600).toString())))
+        writeFixture("$dayPath/tasks/${task.id}", JSONObject().put("name", string(task.name))
+            .put("starValue", integer(task.stars)))
+        val submissionId = UUID.randomUUID().toString()
+        writeFixture("$dayPath/completions/${task.id}", JSONObject().put("status", string("pending"))
+            .put("submittedBy", string(childUid)).put("submissionId", string(submissionId))
+            .put("submittedAt", field("timestampValue", yesterday.toString())))
+        writeFixture("$dayPath/tasks/${task.id}/submissions/$submissionId", JSONObject()
+            .put("submittedBy", string(childUid)).put("createdAt", field("timestampValue", yesterday.toString())))
+    }
+
     private fun writeFixture(path: String, fields: JSONObject) {
         val endpoint = "http://$HOST:$FIRESTORE_PORT/v1/projects/$PROJECT_ID/databases/(default)/documents/$path"
         val request = URL(endpoint).openConnection() as HttpURLConnection
@@ -215,9 +420,12 @@ class SparkFirebaseEmulatorTest {
 
     private fun field(type: String, value: Any) = JSONObject().put(type, value)
 
-    private fun assertPermissionDenied(firestore: FirebaseFirestore, path: String) {
+    private fun assertPermissionDenied(firestore: FirebaseFirestore, path: String) =
+        assertPermissionDenied(firestore.document(path).get(Source.SERVER))
+
+    private fun assertPermissionDenied(operation: Task<*>) {
         val result = assertThrows(ExecutionException::class.java) {
-            await(firestore.document(path).get(Source.SERVER))
+            await(operation)
         }
         assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, (result.cause as? FirebaseFirestoreException)?.code)
     }
@@ -241,9 +449,12 @@ class SparkFirebaseEmulatorTest {
         val familyId = "android-$subject"
         val familyPath = "families/$familyId"
         val todayPath = "$familyPath/views/today"
-        val dayPath = "$familyPath/taskDays/${LocalDate.now(ZoneId.of("America/Sao_Paulo"))}"
+        val today = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
+        val dayPath = dayPath(today)
         val token = JSONObject().put("sub", subject).put("email", "$subject@example.test")
             .put("email_verified", true).toString()
+
+        fun dayPath(day: LocalDate) = "$familyPath/taskDays/$day"
     }
 
     private companion object {
@@ -251,6 +462,8 @@ class SparkFirebaseEmulatorTest {
         const val HOST = "127.0.0.1"
         const val AUTH_PORT = 9099
         const val FIRESTORE_PORT = 8085
+        const val REVIEW_ENTRY = "Área dos pais"
         const val HEADLINE = "É BICAMPEÃO! Galo conquista a Copa do Brasil Sub-20"
+        private var emulatorConfigured = false
     }
 }

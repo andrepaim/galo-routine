@@ -37,6 +37,24 @@ interface CommandResult {
   message?: string;
 }
 
+export interface ReviewItem {
+  id: string;
+  submissionId: string;
+  name: string;
+  starValue: number;
+  emoji?: string;
+  submittedAt?: string;
+}
+
+export interface OfficialReview {
+  status: 'locked' | 'unlocking' | 'loading' | 'ready' | 'error';
+  day?: string;
+  items?: ReviewItem[];
+  busy?: boolean;
+  message?: string;
+  result?: CommandResult;
+}
+
 export interface OfficialSnapshot {
   state: OfficialState;
   detail?: string;
@@ -49,10 +67,13 @@ export interface OfficialSnapshot {
   news?: Collection<GaloNewsItem>;
   completion?: CommandResult & { celebrate?: boolean };
   redemption?: CommandResult;
+  review?: OfficialReview;
 }
 
 export type OfficialAction =
-  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' }
+  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview' }
   | { type: 'completeTask'; taskId: string; day: string; requestId: string }
   | { type: 'requestReward'; rewardId: string; requestId: string }
+  | { type: 'loadTaskReview'; day: string }
+  | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }
   | { type: 'openArticle'; articleId: string };

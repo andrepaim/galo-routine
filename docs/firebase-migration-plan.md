@@ -10,7 +10,7 @@ The pilot uses a dedicated Spark project, Google sign-in, static Hosting and Fir
 
 ## Implemented task backend
 
-The first part of M2 publishes a synthetic São Paulo task day, accepts online submission and undo, and supports approval or rejection by a separately provisioned Google reviewer. Firestore applies an approved assignment’s star credit exactly once. The two-account emulator rehearsal exercises the child and parent sessions, duplicate approval and revocation. The Spark.2 Android app and website present the original child screens, submit published tasks, show sourced headlines, and accept reward requests. Durable offline replay, shared-device parent controls, private proofs and reward fulfillment remain open. The original-design APK is a separate local demo. [Backend contract and operator commands](../firebase/README.md)
+The first part of M2 publishes a synthetic São Paulo task day, accepts online submission and undo, and supports approval or rejection by a separately provisioned Google reviewer. Firestore applies an approved assignment’s star credit exactly once. The two-account emulator rehearsal exercises the child and parent sessions, duplicate approval and revocation. The Spark.2 Android app and website present the original child screens, submit published tasks, show sourced headlines, and accept reward requests. Spark.3 adds task review on the adult’s Android phone with a local device-credential check. Durable offline replay, server-issued unlocks for shared accounts, private proofs and reward fulfillment remain open. The original-design APK is a separate local demo. [Backend contract and operator commands](../firebase/README.md)
 
 ## Design references
 

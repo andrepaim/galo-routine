@@ -7,7 +7,7 @@ import { validateDemoTarget } from './demo-target.mjs';
 
 // Review is an explicit grant to the synthetic household owner. A child's
 // separate Google identity can submit and undo requests in that household.
-export async function setDemoAccess(app, { owner, uid, role, action }) {
+export async function setDemoAccess(app, { owner, uid, role, action }, db = getFirestore(app)) {
   validateDemoTarget(app.options.projectId, owner);
   validateDemoTarget(app.options.projectId, uid);
   if (!['child', 'reviewer'].includes(role) || !['grant', 'revoke'].includes(action)) {
@@ -22,7 +22,6 @@ export async function setDemoAccess(app, { owner, uid, role, action }) {
     if (owner !== uid) await requireDemoTester(app, uid);
   }
 
-  const db = getFirestore(app);
   const familyId = demoFamilyId(owner);
   const family = db.doc('families/' + familyId);
   const membership = db.doc('memberships/' + uid);
