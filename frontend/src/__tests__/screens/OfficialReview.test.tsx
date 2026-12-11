@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../official/App';
 import type { OfficialAction, OfficialReview, OfficialSnapshot } from '../../official/contract';
@@ -56,6 +56,22 @@ it('hides the old queue while switching days and correlates decision feedback wi
   expect(approve).toBeEnabled();
   fireEvent.click(screen.getByRole('button', { name: `Recusar ${item.name}` }));
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ approve: false, submissionId: item.submissionId }));
+});
+
+it('sends a single decision for two taps before the next render and releases the day controls on acknowledgement', () => {
+  const ready = { status: 'ready' as const, day: '2025-01-02', items: [item] };
+  const { dispatch, update } = host(ready);
+  const approve = screen.getByRole('button', { name: `Aprovar ${item.name}` });
+  act(() => {
+    approve.click();
+    approve.click();
+  });
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  const command = dispatch.mock.calls[0][0];
+  if (command.type !== 'reviewTask') throw new Error('Missing decision');
+  update({ ...ready, items: [], result: { requestId: command.requestId, ok: true } });
+  expect(screen.getByRole('button', { name: 'Ontem' })).toBeEnabled();
+  expect(screen.getByText('Tarefa aprovada.')).toBeVisible();
 });
 
 it('clears actionable cards immediately during a refresh of the same day', () => {

@@ -6,6 +6,7 @@ test.describe('Manage screen', () => {
     await goAsParent(page);
     await page.getByText(/⚙️.*Gerenciar|Gerenciar/i).first().click();
     await expect(page).toHaveURL('/parent/manage');
+    await expect(page.getByRole('heading', { name: 'Gerenciar', exact: true })).toBeVisible();
   });
 
   test.describe('Stats summary', () => {

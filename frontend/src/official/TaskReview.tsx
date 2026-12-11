@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { ApprovalCard, PendingApprovals } from '../components/parent/PendingApprovals';
 import { familyDate } from '../lib/utils/time';
 import type { OfficialAction, OfficialReview, ReviewItem } from './contract';
@@ -22,6 +22,7 @@ export function TaskReview({ review, childName, dispatch }: {
   const yesterday = previousDate.toISOString().slice(0, 10);
   const [selectedDay, setSelectedDay] = useState(review.day || today);
   const [refreshingSnapshot, setRefreshingSnapshot] = useState<OfficialReview>();
+  const pendingRequestId = useRef<string>(undefined);
   const [request, setRequest] = useState<{ id: string; approve: boolean }>();
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>();
   const [closing, setClosing] = useState(false);
@@ -45,6 +46,10 @@ export function TaskReview({ review, childName, dispatch }: {
   }, [dispatch]);
 
   useLayoutEffect(() => {
+    if (review.result?.requestId === pendingRequestId.current) pendingRequestId.current = undefined;
+  }, [review.result?.requestId]);
+
+  useLayoutEffect(() => {
     const back = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
       event.preventDefault();
@@ -59,7 +64,7 @@ export function TaskReview({ review, childName, dispatch }: {
   }, [lock]);
 
   function load(day: string) {
-    if (!day || day > today || busy) return;
+    if (!day || day > today || busy || pendingRequestId.current) return;
     setRefreshingSnapshot(review);
     setSelectedDay(day);
     setFeedback(undefined);
@@ -67,8 +72,9 @@ export function TaskReview({ review, childName, dispatch }: {
   }
 
   function decide(item: ReviewItem, approve: boolean) {
-    if (busy || loading || review.status !== 'ready') return;
+    if (pendingRequestId.current || busy || loading || review.status !== 'ready') return;
     const requestId = crypto.randomUUID();
+    pendingRequestId.current = requestId;
     setFeedback(undefined);
     setRequest({ id: requestId, approve });
     dispatch({ type: 'reviewTask', day: selectedDay, taskId: item.id, submissionId: item.submissionId, approve, requestId });

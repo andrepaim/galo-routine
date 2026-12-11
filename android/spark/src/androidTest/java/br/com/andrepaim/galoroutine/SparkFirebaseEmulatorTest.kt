@@ -83,7 +83,7 @@ class SparkFirebaseEmulatorTest {
                 page.awaitText("Completar tarefa?")
                 page.capture("android-confirm.png")
                 page.back()
-                assertEquals("true", page.evaluate("document.querySelector('[aria-modal=true]') === null"))
+                page.awaitSelector("[aria-modal=true]", present = false)
                 page.click(first.task)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
@@ -201,9 +201,11 @@ class SparkFirebaseEmulatorTest {
                 page.awaitSelector(decisionButton("Aprovar", child.task))
                 page.awaitSelector(decisionButton("Recusar", todayTasks.last().name))
                 assertEquals(3, await(pending.get(Source.SERVER)).size())
+                todayTasks.forEach { page.awaitText(it.emoji) }
                 page.capture("android-parent-review.png")
 
                 page.click("", decisionButton("Aprovar", child.task), times = 2)
+                page.awaitText("Tarefa aprovada.")
                 page.awaitSelector(decisionButton("Aprovar", child.task), present = false)
                 val approved = await(todayApproval.get(Source.SERVER))
                 assertEquals("approved", approved.getString("status"))
@@ -218,6 +220,7 @@ class SparkFirebaseEmulatorTest {
                 page.click("Ontem")
                 page.awaitSelector(decisionButton("Recusar", olderTask.name))
                 page.click("", decisionButton("Recusar", olderTask.name))
+                page.awaitText("Tarefa recusada.")
                 page.awaitSelector(decisionButton("Recusar", olderTask.name), present = false)
                 val rejected = await(olderRejection.get(Source.SERVER))
                 assertEquals("rejected", rejected.getString("status"))
