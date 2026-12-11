@@ -1,6 +1,6 @@
-# Galo Routine Spark M1
+# Galo Routine on Firebase Spark
 
-The dedicated Spark project runs Google sign-in with Firebase Authentication, serves the web build from `spark-web/dist`, and stores one read-only Hoje snapshot per enrolled demo household.
+Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje snapshot, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The published Android and web clients currently display the Hoje snapshot. The task commands are ready for client integration.
 
 ## Access contract
 
@@ -11,7 +11,24 @@ The dedicated Spark project runs Google sign-in with Firebase Authentication, se
 
 Family and task IDs use 1–80 ASCII letters, digits, underscores or hyphens. `childName` has 1–80 characters. `starBalance` is an integer from 0 to 1,000,000. `tasks` holds up to 12 entries with `id`, `name` (1–120 characters), `starValue` (integer from 0 to 1,000), and optional `status` (`pending` or `done`, with `pending` as the default).
 
-All client writes, collection queries and other document paths are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+Memberships are managed by the operator. A reviewer’s atomic task approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+
+## Task submission and review
+
+Each day has its own assignments. In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM-DD}` in the pilot’s São Paulo time zone.
+
+| Document | Who can use it |
+| --- | --- |
+| `D` and `D/tasks/{taskId}` | Members can get the day and browse its assignments. The operator publishes only synthetic task names and star values to this list. |
+| `D/completions/{taskId}` | A member can submit during the published day and withdraw their own pending request. An explicitly enrolled reviewer can approve or reject a pending request, including after the day closes. A rejected task can be submitted again with a fresh ID during the open window. |
+| `D/tasks/{taskId}/submissions/{submissionId}` | The submitter can read their own immutable receipt. Withdrawing a request preserves its receipt so a delayed retry cannot recreate it. |
+| `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator controls the grant. |
+| `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the assignment’s published value. |
+| `F/private/taskApproval` | The rules use this private document to tie a balance increase to exactly one newly approved task in the same commit. |
+
+The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
+
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. Account-bound offline replay, private proof storage, the shared-device parent unlock and the mobile review screen are later work. The backend pilot uses separate Google identities for the child and reviewing adult. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Verify locally
 
@@ -31,7 +48,7 @@ Enable the Google provider and create the default Firestore database and Hosting
 ```sh
 npm --prefix firebase ci
 npm --prefix spark-web ci
-npm --prefix spark-web run build
+npm --prefix frontend ci
 firebase/node_modules/.bin/firebase deploy --only firestore:rules,hosting --project "${GALO_SPARK_PROJECT_ID:?Set the dedicated Spark project ID}"
 ```
 
@@ -42,3 +59,20 @@ npm --prefix firebase run enroll-demo -- --project "$GALO_SPARK_PROJECT_ID" --ui
 ```
 
 The CLI requires an enabled Firebase Auth user with a verified email and a linked Google identity. It creates a dedicated synthetic household and membership in one transaction. Repeating enrollment leaves that household as it is, and a UID with an existing different or inactive membership remains unchanged. To revoke a tester, set `active` to `false` on their membership in the dedicated project.
+
+### Publish a day and provision a reviewer
+
+Publish from the already enrolled synthetic owner's M1 routine. The publisher skips completed tasks and refuses unknown fields, changed fixture text and conflicting existing assignments. Choose the actual São Paulo calendar date. Repeating the same publication preserves the original assignment documents.
+
+```sh
+npm --prefix firebase run publish-task-day -- --project "$GALO_SPARK_PROJECT_ID" --uid "$GALO_SPARK_OWNER_UID" --date "$GALO_SPARK_DAY"
+```
+
+For the two-account pilot, the child and owner each sign in with their own verified Google account. Confirm the UIDs in Firebase Authentication. These grants are explicit. Creating a demo household alone grants no review privileges.
+
+```sh
+npm --prefix firebase run demo-access -- --project "$GALO_SPARK_PROJECT_ID" --owner "$GALO_SPARK_OWNER_UID" --uid "$GALO_SPARK_CHILD_UID" --role child --action grant
+npm --prefix firebase run demo-access -- --project "$GALO_SPARK_PROJECT_ID" --owner "$GALO_SPARK_OWNER_UID" --uid "$GALO_SPARK_OWNER_UID" --role reviewer --action grant
+```
+
+Use `--action revoke` with the same role and UID to remove access. The child account must be distinct from the owner. An existing membership in a different family is preserved. The owner’s reviewer entitlement applies to their Google account, so use it only on the adult’s own signed-in device for this pilot. These commands manage the dedicated `galo-routine-spark` project and isolated `demo-*` emulator projects.

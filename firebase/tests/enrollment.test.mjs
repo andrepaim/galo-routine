@@ -10,6 +10,9 @@ import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
 import { connectFirestoreEmulator, doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import { createSubmissionId, reviewTaskSubmission, submitTask } from '../task-commands.mjs';
+import { publishTaskDay } from '../publish-task-day.mjs';
+import { setDemoAccess } from '../demo-access.mjs';
 
 const projectId = 'demo-galo-spark';
 const enrollScript = fileURLToPath(new URL('../enroll-demo.mjs', import.meta.url));
@@ -102,4 +105,56 @@ test('enrollment leaves a pre-existing membership and household untouched', asyn
   await assert.rejects(enroll(uid), { stderr: /already has a membership/ });
   assert.deepEqual((await membership.get()).data(), savedMembership);
   assert.deepEqual((await existingFamily.get()).data(), { private: 'Keep existing data' });
+});
+
+test('two Google sessions can submit, review once and revoke access in an enrolled demo family', async () => {
+  const parent = await signInWithGoogle();
+  const child = await signInWithGoogle();
+  await enroll(parent.uid);
+  const dayId = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+  await publishTaskDay(adminApp, parent.uid, dayId);
+  const familyId = (await database.doc('memberships/' + parent.uid).get()).get('familyId');
+  const permission = { code: 'permission-denied' };
+  const key = { familyId, dayId, taskId: 'leitura', submissionId: createSubmissionId() };
+  const submit = () => submitTask({ ...key, db: child.firestore, uid: child.uid });
+  const approve = client => reviewTaskSubmission({
+    ...key, db: client.firestore, uid: client.uid, decision: 'approved',
+  });
+  const access = (client, role, action) => setDemoAccess(adminApp, {
+    owner: parent.uid, uid: client.uid, role, action,
+  });
+  await assert.rejects(submit(), permission);
+  await assert.rejects(access(child, 'reviewer', 'grant'), /distinct Google account/);
+  await access(child, 'child', 'grant');
+  await access(child, 'child', 'grant');
+  await submit();
+  await assert.rejects(approve(child), permission);
+  await assert.rejects(approve(parent), permission);
+  await access(parent, 'reviewer', 'grant');
+  assert.equal((await approve(parent)).replayed, false);
+  assert.equal((await approve(parent)).replayed, true);
+  const today = client => getDocFromServer(doc(client.firestore, 'families', familyId, 'views', 'today'));
+  assert.equal((await today(child)).get('starBalance'), 21);
+  assert.equal((await today(parent)).get('starBalance'), 21);
+  await access(parent, 'reviewer', 'revoke');
+  await assert.rejects(approve(parent), permission);
+  await access(child, 'child', 'revoke');
+  await assert.rejects(today(child), permission);
+  await assert.rejects(submit(), permission);
+});
+
+test('access setup preserves a Google account already enrolled in another family', async () => {
+  const owner = await signInWithGoogle();
+  const other = await signInWithGoogle();
+  await Promise.all([enroll(owner.uid), enroll(other.uid)]);
+  const ref = database.doc('memberships/' + other.uid);
+  const before = await ref.get();
+  for (const action of ['grant', 'revoke']) {
+    await assert.rejects(setDemoAccess(adminApp, {
+      owner: owner.uid, uid: other.uid, role: 'child', action,
+    }), /different or unrecognized membership/);
+    assert.ok((await ref.get()).updateTime.isEqual(before.updateTime));
+  }
 });

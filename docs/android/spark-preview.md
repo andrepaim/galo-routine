@@ -7,7 +7,9 @@ Open the [Spark website](https://galo-routine-spark.web.app) or install the [sig
 3. Look for **Galo Mirim**, 18 available stars, and the demonstration tasks. The website and APK read the same private Firestore document.
 4. Switch to a different Google account. It should give an access message without revealing the child's name, balance or tasks. Signing out should immediately hide the routine.
 
-The pilot is read-only. Task submission, the goal and headline, proof review, rewards and family administration are available in the existing family edition. The Spark preview verifies membership online. A missing connection offers a retry, and the staging routine is never a copy of personal family records.
+The published Spark APK and website currently provide read-only screens. The Firebase backend now supports online task submission, undo and review with atomic star credits. [Backend command contract](../../firebase/README.md)
+
+Task submission, the goal and headline, proof review, rewards and family administration are available in the existing family edition. The Spark preview verifies membership online. A missing connection offers a retry, and the staging routine is never a copy of personal family records.
 
 ## Release configuration
 
@@ -29,8 +31,8 @@ Use the existing `scripts/sign-android-release.sh` with the staging module's uns
 |---|---|---|
 | Google login, device pairing, family membership | Built-in Google login in the new web and Android clients. One authenticated account has an explicitly provisioned membership. | Existing family owner verified on upgrade, child profile and adult unlock distinct. |
 | Family settings, tasks, today's completion state and balance | Only an admin-published, child-safe projection is visible. | Account-bound outbox, recurrence, time zones and parent updates agree across devices. |
-| Completion, undo, review, proof | Kept in the current family edition. | One accepted submission after reconnect, authorized parent-only proof and exact approval credit. |
-| Periods, catalog, rewards, redemptions, ledger | Kept in the current family edition. | Simultaneous approvals, refund, last item in stock, period rollover and reconciliation. |
+| Completion, undo, review, proof | Firestore supports online submit, undo, reject and approve for published plain tasks. Account-scoped mobile commands, parent unlock and proof handling remain open. | One accepted submission after reconnect, authorized parent-only proof and exact approval credit. |
+| Periods, catalog, rewards, redemptions, ledger | Approved task stars have an immutable Firestore credit. The other ledger operations and rewards still run in the deprecated family edition. | Simultaneous approvals, refund, last item in stock, period rollover and reconciliation. |
 | Shared club news, fixture fetch, read history and suggestion jobs | Kept in the current family edition. | Goal opens a sourced article, previously read stories are labeled, and failed upstream refresh preserves news. |
 | Web-only Canguru, importer and backup tooling | Remain part of legacy operations pending a rehearsed cutover. | Historical data, restore and access control match. Android continues to omit Canguru. |
 
