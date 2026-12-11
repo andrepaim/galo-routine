@@ -1,0 +1,13 @@
+Rotina do Atleticano · Spark
+
+The shared Android source and Pronto presentation are available under the GNU
+General Public License, version 3. The corresponding source and build scripts
+are available from the source tag associated with this APK at
+https://github.com/andrepaim/galo-routine/releases.
+
+The Pronto toolchain generates the bundled presentation. Tool versions and
+regeneration instructions are in pronto/README.md in the matching source tag.
+https://github.com/bonisoft3/pronto
+
+The Sign in with Google button uses Google's provided brand icon and a subset of
+Google Sans Medium. The font license accompanies this notice.

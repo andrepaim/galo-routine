@@ -1,0 +1,35 @@
+{
+    "title": "Rotina do Atleticano",
+    "colors": {
+        "background": "#101110",
+        "surface": "#20211F",
+        "gold": "#E7B849",
+        "text": "#F4F0E5",
+        "muted": "#BEBBB0",
+        "border": "#454640"
+    },
+    "typography": {
+        "family": "sans-serif-condensed",
+        "weight": 900,
+        "masthead": 42,
+        "balance": 38,
+        "section": 25
+    },
+    "today": {
+        "title": "Hoje",
+        "blocks": [
+            {
+                "kind": "masthead",
+                "label": "Olá, %1$s!"
+            },
+            {
+                "kind": "balance",
+                "label": "Saldo de estrelas"
+            },
+            {
+                "kind": "tasks",
+                "label": "Tarefas de hoje"
+            }
+        ]
+    }
+}

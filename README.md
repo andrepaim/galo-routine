@@ -6,6 +6,10 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ---
 
+## Firebase Spark preview
+
+The [Spark preview](https://galo-routine-spark.web.app) opens a private, read-only family routine after Google sign-in. The Android staging app installs alongside the self-hosted edition. The first milestone uses a demonstration routine for enrolled testers, Firebase Authentication, Firestore and static Hosting. [Test and release guide](docs/android/spark-preview.md) · [Migration plan](docs/firebase-migration-plan.md)
+
 ## Android
 
 The Android app pairs with a self-hosted family server. A black-and-white Galo shirt pattern frames the greeting on **Hoje**. Completing a task sends the ball into the net. The result shows the task name, stars awaiting approval and the day's progress, then opens a real Galo headline. The child can open the original story or tap **Rever meu gol** to replay the shot.

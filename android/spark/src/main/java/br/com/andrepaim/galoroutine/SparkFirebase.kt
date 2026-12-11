@@ -1,0 +1,101 @@
+package br.com.andrepaim.galoroutine
+
+import android.app.Activity
+import android.content.Context
+import androidx.credentials.CredentialManager
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
+import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.MemoryCacheSettings
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.tasks.await
+
+internal class SparkFirebase private constructor(app: FirebaseApp, private val webClientId: String) {
+    val auth: FirebaseAuth = FirebaseAuth.getInstance(app)
+    private val firestore = FirebaseFirestore.getInstance(app).apply {
+        firestoreSettings = FirebaseFirestoreSettings.Builder()
+            .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+            .build()
+    }
+
+    val uid: String?
+        get() = auth.currentUser?.takeIf { user ->
+            user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
+        }?.uid
+
+    suspend fun signIn(activity: Activity, manager: CredentialManager) {
+        val google = GetSignInWithGoogleOption.Builder(webClientId).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(google).build()
+        val credential = manager.getCredential(activity, request).credential
+        check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL)
+        val token = GoogleIdTokenCredential.createFrom(credential.data).idToken
+        auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+        check(uid != null)
+    }
+
+    suspend fun readToday(uid: String): FamilyView? {
+        check(this.uid == uid)
+        val member = membership(uid).get(Source.SERVER).await()
+        val familyId = sparkFamilyId(member.data) ?: return null
+        check(this.uid == uid)
+        val snapshot = firestore.collection("families").document(familyId)
+            .collection("views").document("today").get(Source.SERVER).await()
+        return FamilyView(familyId, snapshot.data?.let(SparkToday::parse))
+    }
+
+    fun watchAccess(
+        uid: String,
+        familyId: String,
+        onAccessChanged: () -> Unit,
+        onFailure: (Throwable) -> Unit,
+    ): ListenerRegistration {
+        var sawServer = false
+        return membership(uid).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            when {
+                error != null -> onFailure(error)
+                snapshot == null -> Unit
+                snapshot.metadata.isFromCache -> if (sawServer) onAccessChanged()
+                else -> {
+                    sawServer = true
+                    if (sparkFamilyId(snapshot.data) != familyId) onAccessChanged()
+                }
+            }
+        }
+    }
+
+    private fun membership(uid: String) = firestore.collection("memberships").document(uid)
+
+    data class FamilyView(val familyId: String, val today: SparkToday?)
+
+    companion object {
+        private var instance: SparkFirebase? = null
+
+        @Synchronized
+        fun create(context: Context): SparkFirebase? {
+            instance?.let { return it }
+            val project = context.getString(R.string.spark_firebase_project_id)
+            val appId = context.getString(R.string.spark_firebase_app_id)
+            val apiKey = context.getString(R.string.spark_firebase_api_key)
+            val webClientId = context.getString(R.string.spark_google_web_client_id)
+            if (listOf(project, appId, apiKey, webClientId).any(String::isBlank)) return null
+
+            val name = "galo-spark"
+            val app = FirebaseApp.getApps(context).firstOrNull { it.name == name }
+                ?: FirebaseApp.initializeApp(
+                    context,
+                    FirebaseOptions.Builder().setProjectId(project).setApplicationId(appId).setApiKey(apiKey).build(),
+                    name,
+                )
+            return SparkFirebase(app, webClientId).also { instance = it }
+        }
+    }
+}

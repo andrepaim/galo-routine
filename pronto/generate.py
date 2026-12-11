@@ -98,7 +98,11 @@ def compile_assets():
         cards[name] = card
     if set(cards) != set(app['surface']['screens']):
         raise SystemExit('An Omnishell screen is missing from the native projection.')
-    return {'galo.json': product, 'cards.json': (json.dumps(cards, ensure_ascii=False, separators=(',', ':')) + '\n').encode()}
+    return {
+        'generated/galo.json': product,
+        'generated/cards.json': (json.dumps(cards, ensure_ascii=False, separators=(',', ':')) + '\n').encode(),
+        'generated-spark/view.json': run(cue, 'export', '-e', 'sparkAndroid'),
+    }
 
 
 def main():
@@ -107,11 +111,12 @@ def main():
     args = parser.parse_args()
     assets = compile_assets()
     for name, data in assets.items():
-        target = ROOT / 'generated' / name
+        target = ROOT / name
         if args.check:
             if not target.is_file() or target.read_bytes() != data:
                 raise SystemExit(f'Stale generated artifact: {target}')
         else:
+            target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
     print(f'{"Verified" if args.check else "Generated"} {", ".join(assets)}')
 

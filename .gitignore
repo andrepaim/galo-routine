@@ -16,3 +16,9 @@ frontend/test-results/
 *.db-shm
 *.db-wal
 backups/
+
+# Firebase CLI local state
+firebase-debug*.log
+firestore-debug*.log
+ui-debug*.log
+.firebase/
