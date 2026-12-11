@@ -64,11 +64,11 @@ class ProductContract(unittest.TestCase):
         for screen in parent:
             self.assertEqual(self.edges[screen]['lock'], 'today')
 
-    def test_spark_projects_only_the_read_only_today_blocks(self):
+    def test_spark_exposes_canonical_today_labels(self):
         spark = json.loads((ROOT / 'generated-spark/view.json').read_text())
-        self.assertEqual(set(spark), {'title', 'colors', 'typography', 'today'})
+        self.assertEqual(set(spark), {'title', 'today'})
         self.assertEqual(spark['today']['title'], self.program['screens']['today']['title'])
-        self.assertEqual(spark['colors'], self.program['colors'])
+        self.assertEqual(spark['today']['blocks'][0]['label'], 'Oi, %1$s!')
         blocks = spark['today']['blocks']
         self.assertEqual([block['kind'] for block in blocks], ['masthead', 'balance', 'tasks'])
         for block in blocks:

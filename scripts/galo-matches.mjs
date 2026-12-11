@@ -99,7 +99,7 @@ export function parseNews(xml, defaultSource, now = new Date()) {
   return items;
 }
 
-async function fetchGaloNews() {
+export async function fetchGaloNews() {
   for (const [name, url] of [
     ['Google News', 'https://news.google.com/rss/search?q=Atl%C3%A9tico+Mineiro&hl=pt-BR&gl=BR&ceid=BR:pt-BR'],
     ['Atlético Mineiro', 'https://atletico.com.br/feed/'],

@@ -10,15 +10,20 @@ export function GaloCelebration({ taskName, stars, onDone }: Props) {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
+    let fadeTimer: ReturnType<typeof setTimeout>;
     const t = setTimeout(() => {
       setVisible(false);
-      setTimeout(onDone, 300); // wait for fade out
+      fadeTimer = setTimeout(onDone, 300); // wait for fade out
     }, 1500);
-    return () => clearTimeout(t);
+    return () => {
+      clearTimeout(t);
+      clearTimeout(fadeTimer);
+    };
   }, [onDone]);
 
   return (
     <div
+      role="status"
       className={`fixed inset-0 bg-black/90 flex flex-col items-center justify-center z-50 transition-opacity duration-300 ${
         visible ? 'opacity-100' : 'opacity-0'
       }`}
@@ -27,6 +32,7 @@ export function GaloCelebration({ taskName, stars, onDone }: Props) {
       {[...Array(8)].map((_, i) => (
         <div
           key={i}
+          aria-hidden="true"
           className="absolute text-2xl animate-bounce pointer-events-none"
           style={{
             left: `${10 + (i * 11) % 80}%`,

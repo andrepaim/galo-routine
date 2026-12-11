@@ -1,10 +1,5 @@
 package br.com.andrepaim.galoroutine
 
-import android.os.SystemClock
-import android.view.View
-import android.view.ViewGroup
-import android.widget.Button
-import android.widget.TextView
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,6 +13,9 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
@@ -35,7 +33,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
     @Test
-    fun enrolledGoogleAccountLosesAccessAndSwitchesToAnotherHousehold() {
+    fun familyUsesRoutineAndLosesAccessAfterRevocation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         assumeTrue(context.getString(R.string.spark_firebase_project_id) == PROJECT_ID)
         val cloud = checkNotNull(SparkFirebase.create(context))
@@ -44,8 +42,8 @@ class SparkFirebaseEmulatorTest {
         val firestore = FirebaseFirestore.getInstance(FirebaseApp.getInstance("galo-spark"))
         firestore.useEmulator(HOST, FIRESTORE_PORT)
 
-        val first = DemoAccount("Galo Alfa", "Ler um capítulo")
-        val second = DemoAccount("Galo Beta", "Guardar os lápis")
+        val first = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
+        val second = DemoAccount("Rafael Alves", "Guardar os lápis", "Passeio de bicicleta")
         try {
             auth.signOut()
             val ownerUid = signIn(auth, first)
@@ -53,37 +51,72 @@ class SparkFirebaseEmulatorTest {
             auth.signOut()
             publish(first, ownerUid)
             publish(second, secondUid)
+            publishHeadline()
 
             ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
-                val signedOut = context.getString(R.string.spark_sign_in)
-                val signOut = context.getString(R.string.spark_sign_out)
-                val noAccess = context.getString(R.string.spark_no_access)
-                val switchAccount = context.getString(R.string.spark_switch_account)
-                awaitLabels(scenario, signedOut)
+                val page = SparkPage(scenario)
+                page.awaitText("Entrar com Google")
+                assertEquals("\"https://appassets.androidplatform.net\"", page.evaluate("location.origin"))
+                page.capture("android-login.png")
                 assertEquals(ownerUid, signIn(auth, first))
-                val firstLabels = awaitLabels(scenario, first.task)
-                assertTrue("Olá, ${first.child}!" in firstLabels)
+                val firstLabels = page.awaitText(first.task)
+                assertTrue("Oi, Vitor!" in firstLabels)
                 assertAbsent(firstLabels, second)
                 assertPermissionDenied(firestore, second.todayPath)
+                page.capture("android-today.png")
+
+                page.click("Prêmios", "nav a")
+                page.awaitText(first.reward)
+                page.capture("android-rewards.png")
+                page.click("Resgatar")
+                page.awaitText("Pedido!")
+                val reward = await(firestore.document("${first.familyPath}/rewardRequests/videogame").get(Source.SERVER))
+                assertEquals("pending", reward.getString("status"))
+                assertEquals(ownerUid, reward.getString("requestedBy"))
+
+                page.click("Notícias", "nav a")
+                page.awaitText(HEADLINE)
+                page.capture("android-news.png")
+                page.back()
+                page.awaitText(first.task)
+
+                page.click(first.task)
+                page.awaitText("Completar tarefa?")
+                page.capture("android-confirm.png")
+                page.back()
+                assertEquals("true", page.evaluate("document.querySelector('[aria-modal=true]') === null"))
+                page.click(first.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                page.awaitText("Arrasou!")
+                page.capture("android-stars.png")
+                page.awaitText(HEADLINE)
+                page.capture("android-headline.png")
+                val submitted = await(firestore.document("${first.dayPath}/completions/task").get(Source.SERVER))
+                assertEquals("pending", submitted.getString("status"))
+                assertEquals(ownerUid, submitted.getString("submittedBy"))
+                assertEquals(20L, await(firestore.document(first.todayPath).get(Source.SERVER)).getLong("starBalance"))
 
                 publishMembership(ownerUid, first.familyId, active = false)
-                val revokedLabels = awaitLabels(scenario, noAccess)
-                assertTrue(switchAccount in revokedLabels)
+                val revokedLabels = page.awaitText("Conta sem acesso")
+                assertTrue("Usar outra conta" in revokedLabels)
                 assertAbsent(revokedLabels, first, second)
+                assertFalse(HEADLINE in revokedLabels)
+                assertEquals("true", page.evaluate("document.querySelector('nav, [aria-modal=true]') === null"))
                 assertPermissionDenied(firestore, first.todayPath)
 
-                scenario.onActivity { activity ->
-                    viewTree(activity.window.decorView).filterIsInstance<Button>()
-                        .single { it.text.toString() == signOut }.performClick()
-                }
-                assertAbsent(awaitLabels(scenario, signedOut), first, second)
-                assertNull(auth.currentUser)
+                auth.signOut()
+                assertAbsent(page.awaitText("Entrar com Google"), first, second)
 
                 assertEquals(secondUid, signIn(auth, second))
-                val secondLabels = awaitLabels(scenario, second.task)
-                assertTrue("Olá, ${second.child}!" in secondLabels)
+                val secondLabels = page.awaitText(second.task)
+                assertTrue("Oi, Rafael!" in secondLabels)
                 assertAbsent(secondLabels, first)
                 assertPermissionDenied(firestore, first.todayPath)
+
+                page.click("Sair", "#logout")
+                assertAbsent(page.awaitText("Entrar com Google"), first, second)
+                assertNull(auth.currentUser)
             }
         } finally {
             auth.signOut()
@@ -99,17 +132,62 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun publish(account: DemoAccount, uid: String) {
-        val task = JSONObject().put("fields", JSONObject()
-            .put("id", field("stringValue", "task"))
-            .put("name", field("stringValue", account.task))
-            .put("starValue", field("integerValue", "3")))
-        val fields = JSONObject()
-            .put("childName", field("stringValue", account.child))
-            .put("starBalance", field("integerValue", "9"))
-            .put("tasks", field("arrayValue", field("values", JSONArray().put(field("mapValue", task)))))
-        writeFixture(account.todayPath, fields)
+        val tasks = listOf(
+            DemoTask("cafe", "Tomar café da manhã", "☕", "08:00", 1, true),
+            DemoTask("dentes-manha", "Escovar os dentes", "🪥", "09:00", 1, true),
+            DemoTask("brincar", "Hora de brincar", "🏃", "10:00", 4),
+            DemoTask("cachorro", "Andar com o cachorro", "🐕", "10:15", 2),
+            DemoTask("almoco", "Hora do almoço", "🍽️", "12:30", 1, true),
+            DemoTask("banho", "Hora do banho", "🚿", "19:00", 1),
+            DemoTask("task", account.task, "📖", "19:30", 2),
+            DemoTask("jantar", "Hora do jantar", "🍽️", "20:00", 1),
+        )
+        writeFixture(account.todayPath, JSONObject().put("childName", string(account.child))
+            .put("starBalance", integer(20)).put("tasks", rows(tasks.map { task ->
+                JSONObject().put("id", string(task.id)).put("name", string(task.name)).put("starValue", integer(task.stars))
+                    .put("status", string(if (task.done) "done" else "pending"))
+            })))
+        writeFixture("${account.familyPath}/views/taskDetails", JSONObject().put("items", rows(tasks.map { task ->
+            JSONObject().put("id", string(task.id)).put("emoji", string(task.emoji)).put("startTime", string(task.startTime))
+        })))
+        val rewards = listOf(DemoReward("videogame", account.reward, "🎮", 10), DemoReward("filme", "Filme à noite", "🎬", 15),
+            DemoReward("sorvete", "Sorvete", "🍦", 8))
+        writeFixture("${account.familyPath}/views/rewards", JSONObject().put("items", rows(
+            rewards.map { reward ->
+                JSONObject().put("id", string(reward.id)).put("name", string(reward.name)).put("emoji", string(reward.emoji))
+                    .put("starCost", integer(reward.cost))
+            },
+        )))
+        for (reward in rewards) {
+            writeFixture("${account.familyPath}/rewardOffers/${reward.id}", JSONObject().put("starCost", integer(reward.cost)))
+        }
+        val now = Instant.now()
+        writeFixture(account.dayPath, JSONObject().put("opensAt", field("timestampValue", now.minusSeconds(3600).toString()))
+            .put("closesAt", field("timestampValue", now.plusSeconds(3600).toString())))
+        for (task in tasks) {
+            writeFixture("${account.dayPath}/tasks/${task.id}", JSONObject()
+                .put("name", string(task.name)).put("starValue", integer(task.stars)))
+        }
         publishMembership(uid, account.familyId, active = true)
     }
+
+    private fun publishHeadline() {
+        val article = JSONObject().put("id", string("copa-do-brasil-sub-20-2026")).put("title", string(HEADLINE))
+            .put("source", string("Clube Atlético Mineiro"))
+            .put("publishedAt", string("2026-12-05T02:27:00Z"))
+            .put("summary", string("O Atlético empatou no fim e derrotou o Palmeiras por 5 a 3 nos pênaltis. O Galo terminou o torneio invicto."))
+            .put("url", string("https://atletico.com.br/e-bicampeao-galo-conquista-a-copa-do-brasil-sub-20/"))
+        writeFixture("clubFeed/current", JSONObject().put("items", rows(listOf(article))))
+    }
+
+    private fun rows(data: List<JSONObject>): JSONObject {
+        val values = data.map { field("mapValue", field("fields", it)) }
+        return field("arrayValue", field("values", JSONArray(values)))
+    }
+
+    private fun string(text: String) = field("stringValue", text)
+
+    private fun integer(number: Int) = field("integerValue", number.toString())
 
     private fun publishMembership(uid: String, family: String, active: Boolean) {
         writeFixture("memberships/$uid", JSONObject()
@@ -144,39 +222,26 @@ class SparkFirebaseEmulatorTest {
         assertEquals(FirebaseFirestoreException.Code.PERMISSION_DENIED, (result.cause as? FirebaseFirestoreException)?.code)
     }
 
-    private fun awaitLabels(scenario: ActivityScenario<SparkActivity>, expected: String): List<String> {
-        val deadline = SystemClock.elapsedRealtime() + 20_000
-        var labels: List<String>
-        do {
-            labels = emptyList()
-            scenario.onActivity { activity ->
-                labels = viewTree(activity.window.decorView).filterIsInstance<TextView>().map { it.text.toString() }.toList()
-            }
-            if (expected in labels) return labels
-            SystemClock.sleep(100)
-        } while (SystemClock.elapsedRealtime() < deadline)
-        throw AssertionError("Expected '$expected', saw $labels")
-    }
-
-    private fun assertAbsent(labels: List<String>, vararg accounts: DemoAccount) {
+    private fun assertAbsent(labels: String, vararg accounts: DemoAccount) {
         for (account in accounts) {
-            assertFalse("Account data remained on screen", labels.any { account.child in it || account.task in it })
-        }
-    }
-
-    private fun viewTree(view: View): Sequence<View> = sequence {
-        yield(view)
-        if (view is ViewGroup) {
-            for (index in 0 until view.childCount) yieldAll(viewTree(view.getChildAt(index)))
+            assertFalse("Account data remained on screen", account.child.substringBefore(' ') in labels ||
+                account.task in labels || account.reward in labels)
         }
     }
 
     private fun <T> await(task: Task<T>): T = Tasks.await(task, 15, TimeUnit.SECONDS)
 
-    private class DemoAccount(val child: String, val task: String) {
+    private data class DemoTask(val id: String, val name: String, val emoji: String, val startTime: String,
+        val stars: Int, val done: Boolean = false)
+
+    private data class DemoReward(val id: String, val name: String, val emoji: String, val cost: Int)
+
+    private class DemoAccount(val child: String, val task: String, val reward: String) {
         private val subject = UUID.randomUUID().toString()
         val familyId = "android-$subject"
-        val todayPath = "families/$familyId/views/today"
+        val familyPath = "families/$familyId"
+        val todayPath = "$familyPath/views/today"
+        val dayPath = "$familyPath/taskDays/${LocalDate.now(ZoneId.of("America/Sao_Paulo"))}"
         val token = JSONObject().put("sub", subject).put("email", "$subject@example.test")
             .put("email_verified", true).toString()
     }
@@ -186,5 +251,6 @@ class SparkFirebaseEmulatorTest {
         const val HOST = "127.0.0.1"
         const val AUTH_PORT = 9099
         const val FIRESTORE_PORT = 8085
+        const val HEADLINE = "É BICAMPEÃO! Galo conquista a Copa do Brasil Sub-20"
     }
 }

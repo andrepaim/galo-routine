@@ -10,6 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-original
+dist-official
 test-results-original/
 dist-ssr
 *.local

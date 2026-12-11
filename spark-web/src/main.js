@@ -1,8 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
-import { watchFamily } from './family.js';
-import { render } from './view.js';
-import './style.css';
+import { mountOfficial } from '../../frontend/src/official/mount';
+import { currentDay, watchFamily } from './family.js';
 
 const emulator = import.meta.env.DEV && import.meta.env.MODE === 'emulator' &&
   ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
@@ -16,6 +15,10 @@ async function config() {
   return options;
 }
 
+let handle = action => { if (action.type === 'retry') location.reload(); };
+const render = mountOfficial(document.getElementById('root'), action => handle(action));
+render({ state: 'boot' });
+
 async function start() {
   const app = initializeApp(await config());
   const auth = getAuth(app);
@@ -25,56 +28,70 @@ async function start() {
   google.setCustomParameters({ prompt: 'select_account' });
   let stop;
   let store;
-  let version = 0;
+  let session = 0;
   let leaving = false;
+  let screen;
+  let day;
+  let taskResult;
+  let rewardResult;
+  let taskInFlight;
+  let rewardInFlight;
+  const taskPatches = new Map();
+  const rewardPatches = new Set();
+
+  function clearCommands() {
+    taskResult = rewardResult = taskInFlight = rewardInFlight = undefined;
+    taskPatches.clear();
+    rewardPatches.clear();
+  }
 
   function clearSession() {
-    version++;
+    session++;
     stop?.();
     stop = undefined;
     if (store) {
-      void store.close();
+      void store.close().catch(() => {});
       store = undefined;
     }
+    clearCommands();
   }
 
-  function show(state, data) {
-    const actions = {};
-    switch (state) {
-      case 'login':
-      case 'loginError':
-      case 'popupBlocked':
-        actions.primary = 'Entrar com Google';
-        actions.run = login;
-        break;
-      case 'denied':
-        actions.primary = 'Usar outra conta';
-        actions.run = logout;
-        break;
-      case 'logoutError':
-        actions.primary = 'Sair';
-        actions.run = logout;
-        break;
-      case 'error':
-      case 'connecting':
-      case 'offline':
-        actions.primary = 'Tentar novamente';
-        actions.run = refresh;
-        break;
+  function show(state, family) {
+    if (screen?.family?.scope !== family?.scope) clearCommands();
+    screen = { state, family };
+    const authenticated = Boolean(auth.currentUser && !leaving);
+    if (state !== 'today') {
+      render({ state, authenticated });
+      return;
     }
-    if (auth.currentUser && !leaving && state !== 'denied') actions.logout = logout;
-    render(state, data, actions);
+
+    const { scope, today, rewards, news } = family;
+    const tasks = today.tasks.map(({ completionId, ...task }) => {
+      const request = taskPatches.get(task.id);
+      if (!request) return task;
+      if (completionId !== request.priorCompletionId || task.day !== request.day) {
+        taskPatches.delete(task.id);
+        return task;
+      }
+      return { ...task, status: 'submitted' };
+    });
+    const items = rewards.items.map(reward => {
+      if (reward.requested) rewardPatches.delete(reward.id);
+      return rewardPatches.has(reward.id) ? { ...reward, requested: true } : reward;
+    });
+    render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news,
+      completion: taskResult, redemption: rewardResult });
   }
 
   async function login() {
     if (auth.currentUser) return refresh();
     if (!navigator.onLine) return show('offline');
-    const request = version;
+    const request = session;
     show('choosing');
     try {
       await signInWithPopup(auth, google);
     } catch (error) {
-      if (request !== version || auth.currentUser) return;
+      if (request !== session || auth.currentUser) return;
       if (error.code === 'auth/popup-closed-by-user' || error.code === 'auth/cancelled-popup-request') show('login');
       else show(error.code === 'auth/popup-blocked' ? 'popupBlocked' : 'loginError');
     }
@@ -100,8 +117,9 @@ async function start() {
     if (!navigator.onLine) return show('offline');
     if (!uid) return show('login');
     show('checking');
-    const request = version;
-    const current = () => request === version && auth.currentUser?.uid === uid;
+    day = currentDay();
+    const request = session;
+    const current = () => request === session && auth.currentUser?.uid === uid;
     try {
       const { openStore } = await import('./store.js');
       if (!current()) return;
@@ -112,14 +130,100 @@ async function start() {
     }
   }
 
+  function sameFamily(scope) {
+    return screen?.state === 'today' && screen.family.scope === scope && navigator.onLine && !leaving;
+  }
+
+  async function complete(action) {
+    if (!store || taskInFlight || screen?.state !== 'today') return;
+    const { scope, familyId, today } = screen.family;
+    const requestId = action.requestId;
+    const task = today.tasks.find(task => task.id === action.taskId && task.day === action.day);
+    if (!task || action.day !== currentDay() || ['done', 'submitted'].includes(task.status) || taskPatches.has(task.id)) {
+      taskResult = { requestId, ok: false, message: 'Esta tarefa não está mais disponível para envio.' };
+      show('today', screen.family);
+      return;
+    }
+    const uid = auth.currentUser?.uid;
+    taskInFlight = requestId;
+    taskResult = undefined;
+    show('today', screen.family);
+    try {
+      const result = await store.submit({ uid, familyId, taskId: task.id, dayId: action.day, submissionId: requestId });
+      if (!sameFamily(scope)) return;
+      if (!result.replayed) taskPatches.set(task.id, { day: action.day, priorCompletionId: task.completionId });
+      taskResult = { requestId, ok: true, celebrate: !result.replayed };
+    } catch (error) {
+      if (!sameFamily(scope)) return;
+      taskResult = {
+        requestId, ok: false,
+        message: error.code === 'submission-conflict' ? 'Esta tarefa já foi enviada.' : undefined
+      };
+    } finally {
+      if (sameFamily(scope)) {
+        taskInFlight = undefined;
+        show('today', screen.family);
+      }
+    }
+  }
+
+  async function requestReward(action) {
+    if (!store || rewardInFlight || screen?.state !== 'today') return;
+    const { scope, familyId, today, rewards } = screen.family;
+    const requestId = action.requestId;
+    const reward = rewards.items.find(item => item.id === action.rewardId);
+    if (!reward || reward.requested || rewardPatches.has(reward.id) || today.starBalance < reward.starCost) {
+      rewardResult = { requestId, ok: false, message: 'Confira seu saldo e a disponibilidade do prêmio.' };
+      show('today', screen.family);
+      return;
+    }
+    const uid = auth.currentUser?.uid;
+    rewardInFlight = requestId;
+    rewardResult = undefined;
+    show('today', screen.family);
+    try {
+      await store.requestReward({ uid, familyId, rewardId: reward.id, requestId });
+      if (!sameFamily(scope)) return;
+      rewardPatches.add(reward.id);
+      rewardResult = { requestId, ok: true };
+    } catch {
+      if (!sameFamily(scope)) return;
+      rewardResult = { requestId, ok: false };
+    } finally {
+      if (sameFamily(scope)) {
+        rewardInFlight = undefined;
+        show('today', screen.family);
+      }
+    }
+  }
+
+  handle = action => {
+    switch (action.type) {
+      case 'login': return login();
+      case 'retry': return refresh();
+      case 'signOut':
+      case 'switchAccount': return logout();
+      case 'completeTask': return complete(action);
+      case 'requestReward': return requestReward(action);
+      case 'openArticle': {
+        const article = screen?.family?.news.items.find(item => item.id === action.articleId);
+        if (article) window.open(article.url, '_blank', 'noopener,noreferrer');
+        break;
+      }
+    }
+  };
+
   onAuthStateChanged(auth, refresh);
   window.addEventListener('offline', refresh);
   window.addEventListener('online', refresh);
   window.addEventListener('pagehide', () => {
     clearSession();
-    render('checking', undefined, {});
+    show('checking');
   });
   window.addEventListener('pageshow', event => { if (event.persisted) refresh(); });
+  const refreshDay = () => { if (auth.currentUser && day !== currentDay()) refresh(); };
+  document.addEventListener('visibilitychange', refreshDay);
+  window.setInterval(refreshDay, 15_000);
 }
 
-start().catch(() => render('setupError', undefined, { primary: 'Recarregar', run: () => location.reload() }));
+start().catch(() => render({ state: 'setupError' }));

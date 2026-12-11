@@ -49,7 +49,20 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         check(this.uid == uid)
         val snapshot = firestore.collection("families").document(familyId)
             .collection("views").document("today").get(Source.SERVER).await()
-        return FamilyView(familyId, snapshot.data?.let(SparkToday::parse))
+        val base = snapshot.data?.let(SparkToday::parse) ?: return FamilyView(familyId, null)
+        val result = readSparkRoutine(firestore, familyId, base)
+        check(this.uid == uid)
+        return result
+    }
+
+    suspend fun completeTask(uid: String, familyId: String, day: String, taskId: String, requestId: String): Boolean {
+        check(this.uid == uid)
+        return submitSparkTask(firestore, uid, familyId, day, taskId, requestId)
+    }
+
+    suspend fun requestReward(uid: String, familyId: String, rewardId: String, requestId: String): Boolean {
+        check(this.uid == uid)
+        return requestSparkReward(firestore, uid, familyId, rewardId, requestId)
     }
 
     fun watchAccess(
@@ -74,7 +87,7 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
 
     private fun membership(uid: String) = firestore.collection("memberships").document(uid)
 
-    data class FamilyView(val familyId: String, val today: SparkToday?)
+    data class FamilyView(val familyId: String, val today: SparkToday?, val extras: SparkExtras = SparkExtras())
 
     companion object {
         private var instance: SparkFirebase? = null

@@ -18,7 +18,7 @@ class SparkTodayTest {
     @Test
     fun parsesFirestoreIntegerValuesAndDefaultsMissingStatusToPending() {
         val data = SparkToday.parse(view(listOf(task, task + ("status" to "done"))))
-        assertEquals(SparkToday("Bia", 9, listOf(SparkTask("Ler", 2, false), SparkTask("Ler", 2, true))), data)
+        assertEquals(SparkToday("Bia", 9, listOf(SparkTask("Ler", 2, false, "ler"), SparkTask("Ler", 2, true, "ler"))), data)
     }
 
     @Test

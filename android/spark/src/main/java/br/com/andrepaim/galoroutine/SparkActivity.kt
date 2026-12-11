@@ -1,12 +1,16 @@
 package br.com.andrepaim.galoroutine
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.credentials.ClearCredentialStateRequest
@@ -29,12 +33,17 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.util.UUID
 
 class SparkActivity : AppCompatActivity() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private val credentialManager by lazy { CredentialManager.create(applicationContext) }
-    private lateinit var views: SparkViews
+    private lateinit var views: SparkWebView
+    private val pronto by lazy { SparkPronto(this) }
     private var cloud: SparkFirebase? = null
     private var foreground = false
     private var online = false
@@ -44,6 +53,10 @@ class SparkActivity : AppCompatActivity() {
     private var generation = 0L
     private var readJob: Job? = null
     private var accessWatch: ListenerRegistration? = null
+    private var changeJob: Job? = null
+    private var family: SparkFirebase.FamilyView? = null
+    private var priorFamilyId: String? = null
+    private var familyScope: String? = null
 
     private val authListener = FirebaseAuth.AuthStateListener { reconcileSession() }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
@@ -60,15 +73,15 @@ class SparkActivity : AppCompatActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        views = SparkViews(this, ::signIn, ::refresh, { signOut() }, { signOut(switchAccount = true) })
-        views.root.setOnApplyWindowInsetsListener { view, insets ->
-            val safe = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
-            view.setPadding(safe.left, safe.top, safe.right, safe.bottom)
-            insets
-        }
+        views = SparkWebView(this, ::handleAction)
         setContentView(views.root)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                views.back { if (!isFinishing && !isDestroyed) finish() }
+            }
+        })
         cloud = SparkFirebase.create(applicationContext)
-        if (cloud == null) views.show(SparkScreen.Unconfigured)
+        if (cloud == null) showPublic("setupError", R.string.spark_unconfigured_details, canRetry = false)
     }
 
     override fun onStart() {
@@ -87,14 +100,28 @@ class SparkActivity : AppCompatActivity() {
             connectivity.unregisterNetworkCallback(networkCallback)
             cloud?.auth?.removeAuthStateListener(authListener)
             endRead()
-            if (uid != null) views.show(SparkScreen.Checking)
+            if (uid != null) showPublic("checking")
         }
         super.onStop()
     }
 
     override fun onDestroy() {
         scope.cancel()
+        views.destroy()
         super.onDestroy()
+    }
+
+    private fun handleAction(action: SparkAction) {
+        if (!foreground || accountBusy) return
+        when (action) {
+            SparkAction.Ready -> Unit
+            SparkAction.Login -> signIn()
+            SparkAction.Retry -> refresh()
+            SparkAction.SignOut -> if (uid != null) signOut()
+            SparkAction.SwitchAccount -> if (uid != null) signOut(switchAccount = true)
+            is SparkAction.OpenArticle -> openArticle(action.articleId)
+            is SparkAction.Change -> changeFamily(action)
+        }
     }
 
     private fun signIn() {
@@ -102,11 +129,11 @@ class SparkActivity : AppCompatActivity() {
         if (accountBusy || firebase.uid != null) return
         signInMessage = null
         if (!hasInternet()) {
-            views.show(SparkScreen.SignedOut(R.string.spark_sign_in_offline))
+            showPublic("loginError", R.string.spark_sign_in_offline)
             return
         }
         accountBusy = true
-        views.show(SparkScreen.SigningIn)
+        showPublic("choosing")
         scope.launch {
             try {
                 firebase.signIn(this@SparkActivity, credentialManager)
@@ -134,7 +161,8 @@ class SparkActivity : AppCompatActivity() {
         signInMessage = message
         endRead()
         uid = null
-        views.show(SparkScreen.SignedOut(message, canSignIn = false))
+        clearFamilyScope()
+        showPublic("loggingOut")
         firebase.auth.signOut()
         scope.launch {
             try {
@@ -172,28 +200,31 @@ class SparkActivity : AppCompatActivity() {
         val current = firebase.uid
         if (!force && current == uid) return
         endRead()
+        if (current != uid) clearFamilyScope()
         uid = current
         when {
             current == null -> {
                 if (online && signInMessage == R.string.spark_sign_in_offline) signInMessage = null
-                views.show(SparkScreen.SignedOut(signInMessage ?: R.string.spark_sign_in_offline.takeUnless { online }))
+                val message = signInMessage ?: R.string.spark_sign_in_offline.takeUnless { online }
+                showPublic(if (message == null) "login" else "loginError", message)
             }
-            !online -> views.show(SparkScreen.Offline)
+            !online -> showPublic("offline")
             else -> readToday(firebase, current)
         }
     }
 
     private fun readToday(firebase: SparkFirebase, uid: String) {
-        views.show(SparkScreen.Checking)
+        showPublic("checking")
         val request = generation
         readJob = scope.launch {
             try {
                 val view = withTimeout(15_000) { firebase.readToday(uid) }
                 if (!isCurrentRead(firebase, uid, request)) return@launch
                 if (view == null) {
-                    views.show(SparkScreen.NoAccess)
+                    clearFamilyScope()
+                    showPublic("denied")
                 } else {
-                    views.show(view.today?.let { SparkScreen.Today(it) } ?: SparkScreen.NoRoutine)
+                    showFamily(view)
                     accessWatch = firebase.watchAccess(uid, view.familyId, onAccessChanged = {
                         if (isCurrentRead(firebase, uid, request)) refresh()
                     }, onFailure = { error ->
@@ -215,10 +246,137 @@ class SparkActivity : AppCompatActivity() {
         val code = (error as? FirebaseFirestoreException)?.code
         when {
             code == Code.UNAUTHENTICATED -> signOut(message = R.string.spark_session_expired)
-            !hasInternet() -> views.show(SparkScreen.Offline)
-            code == Code.PERMISSION_DENIED -> views.show(SparkScreen.NoAccess)
-            else -> views.show(SparkScreen.ReadError)
+            !hasInternet() -> showPublic("offline")
+            code == Code.PERMISSION_DENIED -> {
+                clearFamilyScope()
+                showPublic("denied")
+            }
+            else -> showPublic("error")
         }
+    }
+
+    private fun showPublic(state: String, detail: Int? = null, canRetry: Boolean? = null) {
+        views.show(JSONObject()
+            .put("state", state)
+            .put("authenticated", uid != null)
+            .put("canRetry", canRetry)
+            .put("detail", detail?.let(::getString)))
+    }
+
+    private fun showFamily(view: SparkFirebase.FamilyView, action: SparkAction.Change? = null, result: JSONObject? = null) {
+        val today = view.today
+        family = view.takeIf { today != null }
+        if (today == null) {
+            clearFamilyScope()
+            showPublic("unpublished")
+            return
+        }
+        if (priorFamilyId != view.familyId) {
+            priorFamilyId = view.familyId
+            familyScope = UUID.randomUUID().toString()
+        }
+        val tasks = today.tasks.map { task ->
+            JSONObject().put("id", task.id).put("name", task.name).put("starValue", task.stars)
+                .put("status", task.status).put("day", task.day).put("emoji", task.emoji).put("startTime", task.startTime)
+        }
+        val extras = view.extras
+        val snapshot = JSONObject()
+            .put("state", "today")
+            .put("authenticated", true)
+            .put("scope", familyScope)
+            .put("today", JSONObject().put("childName", today.childName).put("starBalance", today.starBalance)
+                .put("tasks", JSONArray(tasks)))
+            .put("labels", pronto.labels(today.childName))
+            .put("rewards", JSONObject().put("status", extras.rewardsStatus)
+                .put("items", JSONArray(extras.rewards.map { it.toJson() })))
+            .put("news", JSONObject().put("status", extras.newsStatus)
+                .put("items", JSONArray(extras.news.map { it.toJson() })))
+        if (action != null && result != null) snapshot.put(action.resultKey, result)
+        views.show(snapshot)
+    }
+
+    private fun openArticle(id: String) {
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        if (!isCurrentRead(firebase, account, generation) || !hasInternet()) return
+        val article = family?.extras?.news?.firstOrNull { it.id == id } ?: return
+        val url = runCatching { URI(article.url) }.getOrNull() ?: return
+        if (url.scheme != "https" || url.host.isNullOrEmpty() || url.userInfo != null || url.port !in setOf(-1, 443)) return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url.toASCIIString())).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.spark_no_browser, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun changeFamily(action: SparkAction.Change) {
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        val view = family ?: return
+        val request = generation
+        if (!isCurrentRead(firebase, account, request)) return
+        if (changeJob?.isActive == true) {
+            showFamily(view, action, changeResult(action, message = R.string.spark_change_busy))
+            return
+        }
+        val isAvailable = when (action) {
+            is SparkAction.CompleteTask -> view.today?.tasks?.any { it.id == action.taskId && it.day == action.day } == true
+            is SparkAction.RequestReward -> view.extras.rewards.any { it.id == action.rewardId }
+        }
+        if (!isAvailable) {
+            showFamily(view, action, changeResult(action, message = R.string.spark_change_unavailable))
+            return
+        }
+        if (!hasInternet()) {
+            refresh()
+            return
+        }
+        changeJob = scope.launch {
+            val result = try {
+                val fresh = withTimeout(15_000) {
+                    when (action) {
+                        is SparkAction.CompleteTask -> firebase.completeTask(account, view.familyId, action.day, action.taskId, action.requestId)
+                        is SparkAction.RequestReward -> firebase.requestReward(account, view.familyId, action.rewardId, action.requestId)
+                    }
+                }
+                changeResult(action, ok = true, fresh = fresh)
+            } catch (_: TimeoutCancellationException) {
+                changeResult(action, message = R.string.spark_change_error)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if ((error as? FirebaseFirestoreException)?.code == Code.UNAUTHENTICATED) {
+                    if (isCurrentRead(firebase, account, request)) showReadError(error)
+                    return@launch
+                }
+                changeResult(action, message = R.string.spark_change_error)
+            }
+            try {
+                val updated = withTimeout(15_000) { firebase.readToday(account) }
+                if (!isCurrentRead(firebase, account, request)) return@launch
+                if (updated == null || updated.familyId != view.familyId) {
+                    refresh()
+                } else {
+                    showFamily(updated, action, result)
+                    if (result.optBoolean("fresh")) views.confirmAction()
+                }
+            } catch (_: TimeoutCancellationException) {
+                if (isCurrentRead(firebase, account, request)) showReadError()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (isCurrentRead(firebase, account, request)) showReadError(error)
+            }
+        }
+    }
+
+    private fun changeResult(action: SparkAction.Change, ok: Boolean = false, fresh: Boolean = false, message: Int? = null) =
+        JSONObject().put("requestId", action.requestId).put("ok", ok).put("fresh", fresh)
+            .put("celebrate", fresh && action is SparkAction.CompleteTask).put("message", message?.let(::getString))
+
+    private fun clearFamilyScope() {
+        priorFamilyId = null
+        familyScope = null
     }
 
     private fun isCurrentRead(firebase: SparkFirebase, uid: String, request: Long) =
@@ -230,5 +388,8 @@ class SparkActivity : AppCompatActivity() {
         readJob = null
         accessWatch?.remove()
         accessWatch = null
+        changeJob?.cancel()
+        changeJob = null
+        family = null
     }
 }

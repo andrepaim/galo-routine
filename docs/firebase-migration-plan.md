@@ -2,7 +2,7 @@
 
 **Proposed outcome.** Install the signed Android app, unplug USB, sign in with Google, and see the same family on the S22 and the website. An adult can hand the phone to a child, the child can finish a task offline and celebrate with a real Galo headline, and the adult can review the submission on a second device. The household can do all of this with the development computer shut down.
 
-**Scope.** Migrate the Android and web backends, identity, database, private photos, live updates, football feed, scheduled work, administrative imports, backup and restore. Keep the Pronto-defined Android flows and native football design. The existing web Canguru feature and its historical records are part of server parity. Android continues to omit Canguru. Android and Firebase are the official implementation. The paired app and self-hosted service are deprecated and retained for existing installations and migration.
+**Scope.** Migrate the Android and web backends, identity, database, private photos, live updates, football feed, scheduled work, administrative imports, backup and restore. Use Pronto for Android presentation labels and use the existing web design on Android and the website. The existing web Canguru feature and its historical records are part of server parity. Android continues to omit Canguru. Android and Firebase are the official implementation. The paired app and self-hosted service are deprecated and retained for existing installations and migration.
 
 ## Approved first release on Spark
 
@@ -10,7 +10,7 @@ The pilot uses a dedicated Spark project, Google sign-in, static Hosting and Fir
 
 ## Implemented task backend
 
-The first part of M2 publishes a synthetic São Paulo task day, accepts online submission and undo, and supports approval or rejection by a separately provisioned Google reviewer. Firestore applies an approved assignment’s star credit exactly once. The two-account emulator rehearsal exercises the child and parent sessions, duplicate approval and revocation. The signed Spark Android app and the website still present the M1 read-only UI. Mobile command screens, durable offline replay, private proofs and the live club feed remain open. The original-design APK is a separate local demo. [Backend contract and operator commands](../firebase/README.md)
+The first part of M2 publishes a synthetic São Paulo task day, accepts online submission and undo, and supports approval or rejection by a separately provisioned Google reviewer. Firestore applies an approved assignment’s star credit exactly once. The two-account emulator rehearsal exercises the child and parent sessions, duplicate approval and revocation. The Spark.2 Android app and website present the original child screens, submit published tasks, show sourced headlines, and accept reward requests. Durable offline replay, shared-device parent controls, private proofs and reward fulfillment remain open. The original-design APK is a separate local demo. [Backend contract and operator commands](../firebase/README.md)
 
 ## Design references
 

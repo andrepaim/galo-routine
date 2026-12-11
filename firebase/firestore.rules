@@ -205,6 +205,34 @@ service cloud.firestore {
         && creditsApproval(familyId);
     }
 
+    // These three projections are written only by the trusted publisher.
+    match /clubFeed/current {
+      allow get: if verifiedGoogle()
+        && activeMember(get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId)
+        && (resource == null || (resource.data.keys().hasOnly(['updatedAt', 'items'])
+          && resource.data.items is list && resource.data.items.size() <= 30));
+    }
+
+    match /families/{familyId}/views/{viewId} {
+      allow get: if viewId in ['rewards', 'taskDetails'] && verifiedGoogle() && activeMember(familyId)
+        && (resource == null || (resource.data.keys().hasOnly(['items']) && resource.data.items is list
+          && resource.data.items.size() <= 24));
+    }
+
+    match /families/{familyId}/rewardRequests/{rewardId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
+        && (resource == null || resource.data.keys().hasOnly(['status', 'requestedBy', 'requestId', 'requestedAt']));
+      allow create: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
+        && request.resource.data.keys().hasOnly(['status', 'requestedBy', 'requestId', 'requestedAt'])
+        && validSubmissionId(request.resource.data.requestId)
+        && request.resource.data.status == 'pending' && request.resource.data.requestedAt == request.time
+        && request.resource.data.requestedBy == request.auth.uid
+        && get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost is int
+        && get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost > 0
+        && get(/databases/$(database)/documents/families/$(familyId)/views/today).data.starBalance
+          >= get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost;
+    }
+
     match /families/{familyId}/reviewers/{uid} {
       allow get: if verifiedGoogle() && activeMember(familyId) && request.auth.uid == uid
         && (resource == null || validReviewer(resource.data));

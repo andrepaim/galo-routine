@@ -3,9 +3,12 @@ import type { GaloNewsItem } from '../../lib/types';
 import { GaloBadge } from './GaloBadge';
 
 interface Props {
-  news: GaloNewsItem;
+  news?: GaloNewsItem;
   onClose: () => void;
   embedded?: boolean;
+  onOpenArticle?: (news: GaloNewsItem) => void;
+  statusMessage?: string;
+  onRetry?: () => void;
 }
 
 function relativeDate(iso: string): string {
@@ -32,19 +35,26 @@ function openArticle(url: string) {
   }
 }
 
-export function GaloNewsCard({ news, onClose, embedded = false }: Props) {
+export function GaloNewsCard({ news, onClose, embedded = false, onOpenArticle, statusMessage, onRetry }: Props) {
   // Don't show summary if it's identical (or near-identical) to the title
   const showSummary =
-    news.summary &&
+    news?.summary &&
     news.summary.trim().toLowerCase() !== news.title.trim().toLowerCase() &&
     news.summary.length > 20;
+  const onRead = news ? () => {
+    if (onOpenArticle) onOpenArticle(news);
+    else openArticle(news.url);
+  } : onRetry;
 
   return (
     <div className={embedded
       ? 'flex justify-center p-4 py-8 animate-fade-in'
       : 'fixed inset-0 bg-black/90 flex items-end justify-center z-50 p-4 pb-8 animate-fade-in'}>
       <div
-        className="w-full max-w-sm rounded-2xl overflow-hidden shadow-2xl animate-fade-in-up"
+        role={embedded ? undefined : 'dialog'}
+        aria-modal={embedded ? undefined : true}
+        aria-label={embedded ? undefined : 'Notícias do Galo'}
+        className={`w-full max-w-sm rounded-2xl shadow-2xl animate-fade-in-up ${embedded ? 'overflow-hidden' : 'max-h-full overflow-y-auto'}`}
         style={{ border: '1px solid rgba(255,215,0,0.25)' }}
       >
         {/* Header */}
@@ -66,20 +76,22 @@ export function GaloNewsCard({ news, onClose, embedded = false }: Props) {
         {/* Body */}
         <div className="bg-[#111] px-5 pt-5 pb-5">
           {/* Source + date pill */}
-          <div className="flex items-center gap-2 mb-3">
+          {news && <div className="flex items-center gap-2 mb-3">
             <span className="text-[10px] font-bold uppercase tracking-wider text-star-gold bg-star-gold/10 px-2 py-0.5 rounded-full">
               {news.source}
             </span>
-            <time dateTime={news.publishedAt} className="text-[11px] text-gray-500">{newsDate(news.publishedAt)}</time>
-          </div>
+            <time dateTime={news.publishedAt} className="text-[11px] text-gray-500">{onOpenArticle
+              ? new Date(news.publishedAt).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })
+              : newsDate(news.publishedAt)}</time>
+          </div>}
 
           {/* Title */}
           <p className="text-[17px] font-extrabold text-white leading-snug line-clamp-4">
-            {news.title}
+            {news?.title ?? statusMessage}
           </p>
 
           {/* Summary — only when different from title */}
-          {showSummary && (
+          {news && showSummary && (
             <p className="text-sm text-gray-400 leading-relaxed mt-2.5 line-clamp-3">
               {news.summary}
             </p>
@@ -90,8 +102,8 @@ export function GaloNewsCard({ news, onClose, embedded = false }: Props) {
 
           {/* Action buttons */}
           <div className="flex flex-col gap-2">
-            <button
-              onClick={() => openArticle(news.url)}
+            {onRead && <button
+              onClick={onRead}
               className="w-full py-3.5 rounded-xl font-extrabold text-sm active:scale-95 transition-all"
               style={{
                 background: 'linear-gradient(135deg, #FFD700 0%, #FFA500 100%)',
@@ -99,8 +111,8 @@ export function GaloNewsCard({ news, onClose, embedded = false }: Props) {
                 boxShadow: '0 4px 20px rgba(255,215,0,0.3)',
               }}
             >
-              Ler artigo completo →
-            </button>
+              {news ? 'Ler artigo completo →' : 'Tentar novamente'}
+            </button>}
             <button
               onClick={onClose}
               className="w-full py-3 rounded-xl bg-white/5 border border-white/10 text-gray-400 font-bold text-sm active:scale-95 transition-all hover:bg-white/10"
