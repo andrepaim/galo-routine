@@ -62,7 +62,7 @@ class SparkFirebaseEmulatorTest {
                 awaitLabels(scenario, signedOut)
                 assertEquals(ownerUid, signIn(auth, first))
                 val firstLabels = awaitLabels(scenario, first.task)
-                assertTrue(context.getString(R.string.spark_greeting, first.child) in firstLabels)
+                assertTrue("Olá, ${first.child}!" in firstLabels)
                 assertAbsent(firstLabels, second)
                 assertPermissionDenied(firestore, second.todayPath)
 
@@ -81,7 +81,7 @@ class SparkFirebaseEmulatorTest {
 
                 assertEquals(secondUid, signIn(auth, second))
                 val secondLabels = awaitLabels(scenario, second.task)
-                assertTrue(context.getString(R.string.spark_greeting, second.child) in secondLabels)
+                assertTrue("Olá, ${second.child}!" in secondLabels)
                 assertAbsent(secondLabels, first)
                 assertPermissionDenied(firestore, first.todayPath)
             }
