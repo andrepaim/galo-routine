@@ -6,6 +6,10 @@ A self-hosted routine and reward app for kids, themed around Atlético Mineiro (
 
 ---
 
+## Original web design on Android
+
+Try the [interactive original-design edition](https://galo-routine-spark.web.app/original/) to compare the original bouncing stars and emoji tasks with the current Android navigation. The [signed APK and testing guide](docs/android/original-design.md) use a fictional family for this comparison.
+
 ## Firebase Spark preview
 
 The [Spark preview](https://galo-routine-spark.web.app) opens a private, read-only family routine after Google sign-in. The Android staging app installs alongside the self-hosted edition. The first milestone uses a demonstration routine for enrolled testers, Firebase Authentication, Firestore and static Hosting. [Test and release guide](docs/android/spark-preview.md) · [Migration plan](docs/firebase-migration-plan.md)

@@ -93,3 +93,17 @@ jobs:
         run: cd frontend && npx playwright install --with-deps chromium
       - name: Run E2E tests
         run: cd frontend && npx playwright test
+      - name: Check out the web reference used for the design comparison
+        uses: actions/checkout@v4
+        with:
+          ref: f71cc4269d7747c8f7ff38e067a3df4997c098c3
+          path: .original-web-reference
+          sparse-checkout: frontend
+      - name: Verify original design and Android navigation
+        working-directory: frontend
+        env:
+          ORIGINAL_WEB_ROOT: ${{ github.workspace }}/.original-web-reference/frontend
+        run: |
+          ln -s "$PWD/node_modules" "$ORIGINAL_WEB_ROOT/node_modules"
+          npm run build:original
+          npx --no-install playwright test --config playwright.original.config.ts

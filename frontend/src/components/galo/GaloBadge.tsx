@@ -38,7 +38,7 @@ export function GaloBadge({ size = 40, glow = false, invert = false, className =
 
       {/* Shield */}
       <img
-        src="/atletico-badge.svg"
+        src={`${import.meta.env.BASE_URL}atletico-badge.svg`}
         alt="Atlético Mineiro"
         draggable={false}
         style={{

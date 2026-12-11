@@ -43,3 +43,13 @@ jobs:
       - name: Build and test Spark staging without a live account
         working-directory: android
         run: ./gradlew -PgaloSpark=true :spark:assembleDebug :spark:assembleDebugAndroidTest :spark:testDebugUnitTest :spark:lintDebug
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm --prefix frontend ci
+      - name: Assemble and lint the original design preview
+        working-directory: android
+        run: ./gradlew -PgaloOriginal=true :original:assembleRelease :original:lintDebug

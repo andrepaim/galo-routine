@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { subscribePendingCompletions } from '../lib/api/db';
+import { getCompletionProofUrl } from '../lib/api/client';
 import type { TaskCompletion } from '../lib/types';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore, useCompletionStore, useRewardStore } from '../lib/stores';
@@ -11,6 +12,7 @@ function ReviewProof({ completion }: { completion: TaskCompletion }) {
   const [showPhoto, setShowPhoto] = useState(false);
   const [photoError, setPhotoError] = useState(false);
   if (!completion.proofNote && !completion.hasProofPhoto) return null;
+  const photoUrl = showPhoto && completion.id ? getCompletionProofUrl(completion.id) : undefined;
   return (
     <div className="mt-3 border-t border-card-border pt-3 text-sm">
       {completion.proofNote && (
@@ -26,10 +28,10 @@ function ReviewProof({ completion }: { completion: TaskCompletion }) {
             onClick={() => { setShowPhoto(!showPhoto); setPhotoError(false); }}>
             {showPhoto ? 'Ocultar foto' : 'Ver foto do comprovante'}
           </button>
-          {showPhoto && (photoError
+          {showPhoto && (photoError || !photoUrl
             ? <p role="alert" className="text-accent-red">Não foi possível abrir a foto.</p>
             : <img
-                src={`/api/v1/completions/${encodeURIComponent(completion.id)}/proof`}
+                src={photoUrl}
                 alt={`Comprovante de ${completion.taskName}`}
                 onError={() => setPhotoError(true)}
                 className="w-full max-h-96 object-contain rounded-lg" />)}
@@ -67,6 +69,12 @@ export default function Parent() {
   const completedCount = todayTasks.filter((t) => t.completion?.status === 'approved').length;
   const totalTasks = todayTasks.length;
   const starBalance = family?.starBalance || 0;
+
+  const returnToChild = () => {
+    void setRole('child')
+      .then(() => navigate('/child', { replace: true }))
+      .catch(() => setActionError('Não foi possível bloquear a área dos pais. Tente novamente.'));
+  };
 
   const handleApprove = async (completionId: string) => {
     if (!familyId) return;
@@ -113,9 +121,7 @@ export default function Parent() {
           </div>
           <div className="flex gap-2">
             <button
-              onClick={() => { void setRole('child')
-                .then(() => navigate('/child', { replace: true }))
-                .catch(() => setActionError('Não foi possível bloquear a área dos pais. Tente novamente.')); }}
+              onClick={returnToChild}
               className="border border-star-gold text-star-gold px-3 py-1.5 rounded-lg text-sm font-semibold hover:bg-star-gold/10 transition-colors active:scale-95"
             >
               👶 Filho
@@ -127,7 +133,11 @@ export default function Parent() {
               ⚙️ Gerenciar
             </button>
             <button
-              onClick={() => { if (confirm('Sair da conta?')) logout(); }}
+              onClick={() => {
+                if (!confirm('Sair da conta?')) return;
+                if (import.meta.env.MODE === 'original') returnToChild();
+                else void logout();
+              }}
               className="bg-card-bg border border-card-border px-3 py-2 rounded-xl text-text-secondary text-sm hover:border-red-500 hover:text-red-400 transition-colors active:scale-95"
               title="Sair"
             >
@@ -158,7 +168,7 @@ export default function Parent() {
           </div>
         </div>
 
-        <DevicePairing />
+        {import.meta.env.MODE !== 'original' && <DevicePairing />}
         {actionError && <p role="alert" className="mb-4 text-accent-red">{actionError}</p>}
 
         {/* Pending Approvals */}

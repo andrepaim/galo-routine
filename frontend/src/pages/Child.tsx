@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -17,7 +17,14 @@ import { makePhotoProof, MAX_PROOF_NOTE_LENGTH } from '../lib/utils/completionPr
 import { ApiError } from '../lib/api/client';
 import { GaloBadge } from '../components/galo/GaloBadge';
 
-export default function Child() {
+const originalPreview = import.meta.env.MODE === 'original';
+
+interface ChildProps {
+  rewardsOnly?: boolean;
+  onOverlayChange?: (open: boolean) => void;
+}
+
+export default function Child({ rewardsOnly = false, onOverlayChange }: ChildProps) {
   const navigate = useNavigate();
   const childName = useAuthStore((s) => s.childName);
   const familyId = useAuthStore((s) => s.familyId);
@@ -40,12 +47,18 @@ export default function Child() {
   const [proofPhoto, setProofPhoto] = useState<File | null>(null);
   const [proofError, setProofError] = useState('');
   const [tasksOpen, setTasksOpen] = useState(true);
-  const [rewardsOpen, setRewardsOpen] = useState(false);
-  const [rewardsShowAll, setRewardsShowAll] = useState(false);
+  const [rewardsOpen, setRewardsOpen] = useState(rewardsOnly);
+  const [rewardsShowAll, setRewardsShowAll] = useState(rewardsOnly);
   const [celebrationTask, setCelebrationTask] = useState<{ name: string; stars: number } | null>(null);
   const [canguruBonus, setCanguruBonus] = useState(false);
   const [newsItem, setNewsItem] = useState<GaloNewsItem | null>(null);
   const { schedule } = useGaloSchedule();
+  const hasOverlay = Boolean(confirmTask || celebrationTask || newsItem);
+
+  useEffect(() => {
+    onOverlayChange?.(hasOverlay);
+    return () => onOverlayChange?.(false);
+  }, [hasOverlay, onOverlayChange]);
 
   const REWARDS_PREVIEW = 3;
   const formatStars = (n: number) =>
@@ -111,22 +124,27 @@ export default function Child() {
 
   const handleCelebrationDone = () => {
     setCelebrationTask(null);
-    setCanguruBonus(true);
+    if (originalPreview) void showGaloNews();
+    else setCanguruBonus(true);
   };
 
   const handleCanguruBonusDone = async () => {
     setCanguruBonus(false);
+    await showGaloNews();
+  };
+
+  const showGaloNews = async () => {
     if (!familyId || !schedule?.news?.length) return;
     try {
       const shownIds = await getGaloNewsState(familyId);
-      const next = pickNextNews(schedule.news, shownIds);
+      const next = pickNextNews(schedule.news, shownIds, originalPreview);
       if (next) setNewsItem(next);
     } catch (err) {
       console.error('[GaloNews] failed to fetch news state:', err);
     }
   };
 
-  const handleCloseNews = async () => {
+  const handleCloseNews = useCallback(async () => {
     if (newsItem && familyId) {
       try {
         await addShownNewsId(familyId, newsItem.id);
@@ -135,7 +153,30 @@ export default function Child() {
       }
     }
     setNewsItem(null);
-  };
+  }, [familyId, newsItem]);
+
+  const cancelCompleteTask = useCallback(() => {
+    setConfirmTask(null);
+    setProofPhoto(null);
+    setProofNote('');
+  }, []);
+
+  useEffect(() => {
+    if (!originalPreview || !hasOverlay) return;
+    const dismissOverlay = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
+      event.preventDefault();
+      if (taskBusy || celebrationTask) return;
+      if (confirmTask) cancelCompleteTask();
+      else if (newsItem) void handleCloseNews();
+    };
+    window.addEventListener('galo-original-back', dismissOverlay);
+    window.addEventListener('keydown', dismissOverlay);
+    return () => {
+      window.removeEventListener('galo-original-back', dismissOverlay);
+      window.removeEventListener('keydown', dismissOverlay);
+    };
+  }, [cancelCompleteTask, celebrationTask, confirmTask, handleCloseNews, hasOverlay, newsItem, taskBusy]);
 
   const handleRedeemReward = async (reward: Reward) => {
     if (!familyId || starBalance < reward.starCost || redeeming) return;
@@ -187,7 +228,7 @@ export default function Child() {
 
   return (
     <div className="min-h-screen bg-galo-black safe-top">
-      <div className="p-4 pb-12 overflow-y-auto">
+      <div className="p-4 pb-12 overflow-y-auto" inert={originalPreview && hasOverlay}>
         {/* Header */}
         <div className="mb-6 animate-fade-in">
           <div className="flex items-center justify-between mb-1">
@@ -214,7 +255,7 @@ export default function Child() {
         {actionError && <p role="alert" className="mb-4 text-accent-red">{actionError}</p>}
 
         {/* Tasks Section */}
-        <div className="mb-6 animate-fade-in-down">
+        {!rewardsOnly && <div className="mb-6 animate-fade-in-down">
           <button
             className="w-full flex justify-between items-center px-4 pt-4 pb-3 bg-card-bg border border-card-border rounded-xl mb-3 active:scale-[0.99] transition-transform overflow-hidden"
             onClick={() => setTasksOpen((o) => !o)}
@@ -291,10 +332,10 @@ export default function Child() {
               )}
             </div>
           )}
-        </div>
+        </div>}
 
         {/* Canguru Section */}
-        {(() => {
+        {!originalPreview && (() => {
           const examDate = new Date('2026-03-19T12:00:00');
           const daysLeft = Math.ceil((examDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
           if (daysLeft <= 0 || daysLeft > 30) return null;
@@ -445,7 +486,7 @@ export default function Child() {
             <div className="flex gap-3 w-full">
               <button
                 disabled={taskBusy}
-                onClick={() => { setConfirmTask(null); setProofPhoto(null); setProofNote(''); }}
+                onClick={cancelCompleteTask}
                 className="flex-1 py-3 rounded-xl bg-[#333] text-[#999] font-bold hover:bg-[#444] active:scale-95 transition-all"
               >
                 Não
@@ -472,7 +513,7 @@ export default function Child() {
       )}
 
       {/* Canguru bonus challenge */}
-      {canguruBonus && (
+      {!originalPreview && canguruBonus && (
         <CanguruBonusModal onDone={handleCanguruBonusDone} />
       )}
 
