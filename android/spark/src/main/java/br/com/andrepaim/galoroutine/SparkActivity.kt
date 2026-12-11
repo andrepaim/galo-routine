@@ -1,7 +1,10 @@
 package br.com.andrepaim.galoroutine
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -12,6 +15,7 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -30,12 +34,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
+import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 class SparkActivity : AppCompatActivity() {
@@ -55,12 +62,20 @@ class SparkActivity : AppCompatActivity() {
     private var generation = 0L
     private var readJob: Job? = null
     private var accessWatch: ListenerRegistration? = null
+    private var routineWatch: ListenerRegistration? = null
+    private var dayRollover: Job? = null
     private var changeJob: Job? = null
     private var family: SparkFirebase.FamilyView? = null
     private var priorFamilyId: String? = null
     private var familyScope: String? = null
 
     private val authListener = FirebaseAuth.AuthStateListener { reconcileSession() }
+    private val clockChanges = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val date = family?.date ?: return
+            if (date == sparkDay()) scheduleRollover() else refreshVisibleFamily()
+        }
+    }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) = networkChanged()
         override fun onLost(network: Network) = networkChanged()
@@ -76,9 +91,7 @@ class SparkActivity : AppCompatActivity() {
         }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         views = SparkWebView(this, ::handleAction)
-        review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshAfterReview) { id ->
-            family?.today?.tasks?.firstOrNull { it.id == id }?.emoji
-        }
+        review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshVisibleFamily)
         setContentView(views.root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -95,6 +108,8 @@ class SparkActivity : AppCompatActivity() {
         foreground = true
         online = hasInternet()
         connectivity.registerDefaultNetworkCallback(networkCallback)
+        val clockFilter = IntentFilter(Intent.ACTION_TIME_CHANGED)
+        ContextCompat.registerReceiver(this, clockChanges, clockFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
         reconcileSession(force = true, keepReviewPrompt = true)
         firebase.auth.addAuthStateListener(authListener)
     }
@@ -113,6 +128,7 @@ class SparkActivity : AppCompatActivity() {
         if (foreground) {
             foreground = false
             connectivity.unregisterNetworkCallback(networkCallback)
+            unregisterReceiver(clockChanges)
             cloud?.auth?.removeAuthStateListener(authListener)
             endRead(keepReviewPrompt = true)
             if (uid != null) showPublic("checking")
@@ -139,6 +155,10 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.CloseTaskReview -> review.lock()
             is SparkAction.LoadTaskReview -> review.load(action.day)
             is SparkAction.ReviewTask -> review.decide(action)
+            SparkAction.OpenRoutineManager -> if (online && hasInternet()) review.openManager()
+            SparkAction.CloseRoutineManager -> review.closeManager()
+            SparkAction.LoadRoutineManager -> if (online && hasInternet()) review.reloadManager()
+            is SparkAction.EditRoutine -> if (online && hasInternet()) review.editRoutine(action)
             is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
             is SparkAction.Change -> if (!review.isOpen) changeFamily(action)
         }
@@ -251,6 +271,13 @@ class SparkActivity : AppCompatActivity() {
                     }, onFailure = { error ->
                         if (isCurrentRead(firebase, uid, request)) showReadError(error)
                     })
+                    if (view.today != null) {
+                        routineWatch = firebase.watchRoutineTemplates(view.familyId, view.templateRevisions, onChanged = {
+                            if (isCurrentRead(firebase, uid, request)) refreshVisibleFamily()
+                        }, onFailure = { error ->
+                            if (isCurrentRead(firebase, uid, request)) showReadError(error)
+                        })
+                    }
                 }
             } catch (_: TimeoutCancellationException) {
                 if (isCurrentRead(firebase, uid, request)) showReadError()
@@ -322,9 +349,20 @@ class SparkActivity : AppCompatActivity() {
         if (action != null && result != null) snapshot.put(action.resultKey, result)
         baseSnapshot = snapshot
         publishSnapshot()
+        scheduleRollover()
     }
 
-    private fun refreshAfterReview() {
+    private fun scheduleRollover() {
+        dayRollover?.cancel()
+        val date = family?.date ?: return
+        dayRollover = scope.launch {
+            val now = Instant.now()
+            if (date == sparkDay(now)) delay(Duration.between(now, sparkNextDay(now)).toMillis().coerceAtLeast(1))
+            if (date == sparkDay()) scheduleRollover() else refreshVisibleFamily()
+        }
+    }
+
+    private fun refreshVisibleFamily() {
         val firebase = cloud ?: return
         val account = uid ?: return
         val current = family ?: return
@@ -383,13 +421,18 @@ class SparkActivity : AppCompatActivity() {
         }
         changeJob = scope.launch {
             val result = try {
-                val fresh = withTimeout(15_000) {
+                withTimeout(15_000) {
                     when (action) {
-                        is SparkAction.CompleteTask -> firebase.completeTask(account, view.familyId, action.day, action.taskId, action.requestId)
-                        is SparkAction.RequestReward -> firebase.requestReward(account, view.familyId, action.rewardId, action.requestId)
+                        is SparkAction.CompleteTask -> when (firebase.completeTask(account, view.familyId, action)) {
+                            SparkSubmission.FRESH -> changeResult(action, ok = true, fresh = true)
+                            SparkSubmission.ACKNOWLEDGED -> changeResult(action, ok = true)
+                            SparkSubmission.CHANGED -> changeResult(action, message = R.string.spark_task_changed)
+                        }
+                        is SparkAction.RequestReward -> changeResult(action, ok = true, fresh =
+                            firebase.requestReward(account, view.familyId, action.rewardId, action.requestId),
+                        )
                     }
                 }
-                changeResult(action, ok = true, fresh = fresh)
             } catch (_: TimeoutCancellationException) {
                 changeResult(action, message = R.string.spark_change_error)
             } catch (cancelled: CancellationException) {
@@ -439,6 +482,10 @@ class SparkActivity : AppCompatActivity() {
         readJob = null
         accessWatch?.remove()
         accessWatch = null
+        routineWatch?.remove()
+        routineWatch = null
+        dayRollover?.cancel()
+        dayRollover = null
         changeJob?.cancel()
         changeJob = null
         family = null

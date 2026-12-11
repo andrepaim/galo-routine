@@ -19,14 +19,12 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
-import java.time.ZoneId
 
 internal class SparkReviewSession(
     private val activity: Activity,
     private val scope: CoroutineScope,
     private val publish: () -> Unit,
-    private val onReviewed: () -> Unit,
-    private val taskEmoji: (String) -> String?,
+    private val onFamilyChanged: () -> Unit,
 ) {
     private data class Account(val firebase: SparkFirebase, val uid: String, val familyId: String)
 
@@ -53,6 +51,10 @@ internal class SparkReviewSession(
     private var writingRequest: String? = null
     private var day: LocalDate? = null
     private var items = emptyList<SparkTaskReviewItem>()
+    private var manager: JSONObject? = null
+    private var managerItems = emptyList<SparkRoutineTask>()
+    private var managerWork: Job? = null
+    private var managerWriting: String? = null
 
     var snapshot: JSONObject? = null
         private set
@@ -138,7 +140,7 @@ internal class SparkReviewSession(
     fun load(date: LocalDate) {
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
-        if (writingRequest != null || date > LocalDate.now(SAO_PAULO)) return
+        if (manager != null || writingRequest != null || date > sparkDay()) return
         work?.cancel()
         day = date
         items = emptyList()
@@ -150,7 +152,7 @@ internal class SparkReviewSession(
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
         val date = day ?: return
-        if (writingRequest == action.requestId) return
+        if (manager != null || writingRequest == action.requestId) return
         if (work?.isActive == true || date != action.day ||
             items.none { it.id == action.taskId && it.submissionId == action.submissionId }) {
             snapshot?.put("result", result(action, R.string.spark_review_stale))
@@ -166,7 +168,7 @@ internal class SparkReviewSession(
                 }
                 if (currentUnlock(target) !== permit) return@launch
                 if (reviewed) {
-                    onReviewed()
+                    onFamilyChanged()
                     result(action, null)
                 } else result(action, R.string.spark_review_stale)
             } catch (_: TimeoutCancellationException) {
@@ -184,6 +186,115 @@ internal class SparkReviewSession(
             read(target, permit, date, outcome)
         }
     }
+
+    fun openManager() {
+        if (manager == null && writingRequest == null) loadManager()
+    }
+
+    fun closeManager() {
+        if (manager == null || managerWriting != null) return
+        resetManager()
+        publishManager()
+    }
+
+    fun reloadManager() {
+        if (manager != null && managerWriting == null) loadManager()
+    }
+
+    private fun loadManager() {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        managerWork?.cancel()
+        managerItems = emptyList()
+        showManager("loading")
+        managerWork = scope.launch { readManager(target, permit) }
+    }
+
+    fun editRoutine(action: SparkAction.EditRoutine) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (manager?.optString("state") != "ready" || managerWork?.isActive == true) return
+        val current = managerItems.firstOrNull { it.id == action.taskId }
+        if (action.taskId != null && (current?.revision != action.revision || current.archived)) {
+            showManager("ready", result = routineResult(action, R.string.spark_routine_stale))
+            return
+        }
+        managerWriting = action.requestId
+        showManager("ready")
+        managerWork = scope.launch {
+            val outcome = try {
+                val saved = withTimeout(SERVER_TIMEOUT) {
+                    target.firebase.editRoutineTask(target.uid, target.familyId, action, current, permit::isValid)
+                }
+                if (currentUnlock(target) !== permit) return@launch
+                if (saved) onFamilyChanged()
+                routineResult(action, if (saved) null else R.string.spark_routine_stale)
+            } catch (_: TimeoutCancellationException) {
+                routineResult(action, R.string.spark_routine_write_error)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (currentUnlock(target) !== permit) return@launch
+                if (accessLost(error)) {
+                    setAccess(false)
+                    return@launch
+                }
+                routineResult(action, R.string.spark_routine_write_error)
+            }
+            readManager(target, permit, outcome)
+        }
+    }
+
+    private suspend fun readManager(target: Account, permit: Unlock, result: JSONObject? = null) {
+        try {
+            val tasks = withTimeout(SERVER_TIMEOUT) { target.firebase.readRoutineManager(target.uid, target.familyId) }
+            if (currentUnlock(target) !== permit) return
+            managerItems = tasks
+            managerWriting = null
+            showManager("ready", result = result)
+        } catch (_: TimeoutCancellationException) {
+            if (currentUnlock(target) === permit) managerReadFailed(result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (currentUnlock(target) !== permit) return
+            if (accessLost(error)) setAccess(false) else managerReadFailed(result)
+        }
+    }
+
+    private fun managerReadFailed(result: JSONObject?) {
+        managerItems = emptyList()
+        managerWriting = null
+        showManager("error", R.string.spark_routine_read_error, result)
+    }
+
+    private fun showManager(state: String, message: Int? = null, result: JSONObject? = null) {
+        manager = JSONObject().put("state", state)
+            .put("items", JSONArray(managerItems.map(SparkRoutineTask::toJson)))
+            .put("busy", managerWriting != null).put("message", message?.let(activity::getString))
+            .put("result", result)
+        publishManager()
+    }
+
+    private fun publishManager() {
+        snapshot?.put("manager", manager)
+        publish()
+    }
+
+    private fun resetManager() {
+        managerWork?.cancel()
+        managerWork = null
+        managerWriting = null
+        managerItems = emptyList()
+        manager = null
+    }
+
+    private fun routineResult(action: SparkAction.EditRoutine, message: Int?) = JSONObject()
+        .put("requestId", action.requestId)
+        .put("ok", message == null)
+        .put("message", activity.getString(message ?: if (action is SparkAction.SaveRoutineTask) {
+            R.string.spark_routine_saved
+        } else R.string.spark_routine_archived))
 
     private fun setAccess(active: Boolean) {
         if (active) {
@@ -214,7 +325,7 @@ internal class SparkReviewSession(
             delay((expiresAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L))
             if (unlock === permit) lock(R.string.spark_review_expired)
         }
-        load(LocalDate.now(SAO_PAULO))
+        load(sparkDay())
     }
 
     private fun currentUnlock(target: Account): Unlock? {
@@ -263,6 +374,7 @@ internal class SparkReviewSession(
         writingRequest = null
         day = null
         items = emptyList()
+        resetManager()
         if (!keepPrompt) {
             val pending = request
             request = null
@@ -273,7 +385,9 @@ internal class SparkReviewSession(
     private fun show(status: String, message: Int? = null, result: JSONObject? = null) {
         snapshot = if (!hasGrant) null else JSONObject().put("status", status)
             .put("day", day?.toString())
-            .put("items", if (status == "ready") JSONArray(items.map { it.toJson(taskEmoji(it.id)) }) else null)
+            .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
+            .put("canManageRoutine", unlock != null)
+            .put("manager", manager)
             .put("busy", writingRequest != null)
             .put("message", message?.let(activity::getString))
             .put("result", result)
@@ -291,6 +405,5 @@ internal class SparkReviewSession(
     companion object {
         private const val UNLOCK_DURATION = 15 * 60 * 1_000L
         private const val SERVER_TIMEOUT = 15_000L
-        private val SAO_PAULO = ZoneId.of("America/Sao_Paulo")
     }
 }

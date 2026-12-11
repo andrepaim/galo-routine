@@ -24,7 +24,7 @@ export function taskDayWindow(date) {
   };
 }
 
-function fixtureAssignments(view) {
+export function demoAssignments(view) {
   const { childName, starBalance, tasks, updatedAt, ...extraFields } = view ?? {};
   if (childName !== today.childName || !Number.isInteger(starBalance) || starBalance < 0 || starBalance > 1_000_000
     || !Array.isArray(tasks) || tasks.length !== today.tasks.length || Object.keys(extraFields).length > 0
@@ -64,7 +64,7 @@ export async function publishTaskDay(app, uid, date, firestore = getFirestore(ap
       || !isDeepStrictEqual(savedFamily.data(), { kind: demoKind, ownerUid: uid })) {
       throw new Error('The UID needs an active membership in its own enrolled synthetic Spark family.');
     }
-    const assignments = fixtureAssignments(savedView.data());
+    const assignments = demoAssignments(savedView.data());
     const savedTasks = await transaction.get(tasks.limit(assignments.size + 1));
 
     if (savedDay.exists || !savedTasks.empty) {

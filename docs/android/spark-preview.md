@@ -1,6 +1,6 @@
 # Galo Stars on Android and Firebase Spark
 
-Install the [signed Galo Stars APK](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.3) over the previous Spark pilot or open the [companion website](https://galo-routine-spark.web.app). Both use the original web design and the same family data. The original comparison APK and the deprecated paired app have distinct Android packages.
+Install the [signed Galo Stars APK](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.4) over the previous Spark pilot or open the [companion website](https://galo-routine-spark.web.app). Both use the original web design and the same family data. The original comparison APK and the deprecated paired app have distinct Android packages.
 
 1. On Wi-Fi or mobile data, choose **Entrar com Google** and select the enrolled Google account.
 2. On **Hoje**, choose a task published for the current day. Confirm with **Fiz sim!**. A successful first submission shows the original eight-star **Arrasou!** celebration followed by a sourced Galo headline. The task awaits review before the balance increases.
@@ -8,6 +8,8 @@ Install the [signed Galo Stars APK](https://github.com/andrepaim/galo-routine/re
 4. Sign out and choose an unenrolled account to verify access isolation. The signed-in routine needs a connection. The cloud pilot uses operator-enrolled test households.
 
 On the adult’s Android phone, the **Área dos pais** action appears for an explicitly enrolled reviewer. Unlock using the device’s screen-lock credential, choose the São Paulo date, and approve or reject each pending submission. An approval credits the published assignment once. A rejection has no effect on the balance. Leaving the parent view or backgrounding the app locks it. The session also expires after 15 minutes.
+
+In **Gerenciar tarefas** create a weekly task, choose its emoji, star value and optional time, and select the days it appears. Edit an active task or archive it from its details. Both clients work out the day’s routine from the family’s saved schedule, including days with no published assignments. A pending submission keeps the stars it had when the child sent it.
 
 This pilot uses an adult-controlled device credential and an adult Google account with a reviewer grant. Server-issued unlocks for shared accounts, private photo proofs, an offline outbox, reward fulfillment and importing legacy household history remain in migration. [Firestore command contract](../../firebase/README.md) · [Canonical design reference](official-design.md)
 

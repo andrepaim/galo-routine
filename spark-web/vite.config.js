@@ -9,7 +9,7 @@ export default defineConfig({
   build: { license: { fileName: 'licenses/third-party.md' } },
   server: {
     fs: {
-      allow: [source('./'), source('../frontend'), source('../firebase/task-commands.mjs')]
+      allow: [source('./'), source('../frontend'), source('../firebase/task-commands.mjs'), source('../firebase/routine-schedule.mjs')]
     }
   }
 });

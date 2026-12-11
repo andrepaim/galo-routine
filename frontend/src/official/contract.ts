@@ -46,7 +46,31 @@ export interface ReviewItem {
   submittedAt?: string;
 }
 
+export interface RoutineTaskFields {
+  name: string;
+  emoji: string;
+  starValue: number;
+  weekdays: number[]; // ISO weekday, Monday = 1.
+  startTime: string;
+}
+
+export interface RoutineTask extends RoutineTaskFields {
+  id: string;
+  revision: number;
+  archived: boolean;
+}
+
+export interface RoutineManagerState {
+  state: 'loading' | 'ready' | 'error';
+  items: RoutineTask[];
+  busy?: boolean;
+  message?: string;
+  result?: CommandResult;
+}
+
 export interface OfficialReview {
+  canManageRoutine?: boolean;
+  manager?: RoutineManagerState;
   status: 'locked' | 'unlocking' | 'loading' | 'ready' | 'error';
   day?: string;
   items?: ReviewItem[];
@@ -71,9 +95,12 @@ export interface OfficialSnapshot {
 }
 
 export type OfficialAction =
-  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview' }
-  | { type: 'completeTask'; taskId: string; day: string; requestId: string }
+  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
+      | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager' }
+  | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string; expectedStars?: number }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }
+  | ({ type: 'saveRoutineTask'; taskId: string | null; revision: number; requestId: string } & RoutineTaskFields)
+  | { type: 'archiveRoutineTask'; taskId: string; revision: number; requestId: string }
   | { type: 'openArticle'; articleId: string };

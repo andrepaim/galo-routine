@@ -19,8 +19,9 @@ internal data class SparkTaskReviewItem(
     val name: String,
     val stars: Long,
     val submittedAt: String,
+    val emoji: String?,
 ) {
-    fun toJson(emoji: String?): JSONObject = JSONObject().put("id", id).put("submissionId", submissionId)
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("submissionId", submissionId)
         .put("name", name).put("starValue", stars).put("submittedAt", submittedAt).put("emoji", emoji)
 }
 
@@ -29,16 +30,20 @@ internal suspend fun readSparkTaskReview(
 ): List<SparkTaskReviewItem> = coroutineScope {
     val family = db.collection("families").document(familyId)
     val day = family.collection("taskDays").document(date.toString())
+    val details = async { family.collection("views").document("taskDetails").rows().associateBy { it.itemId() } }
     val pending = day.collection("completions").whereEqualTo("status", "pending").get(Source.SERVER).await()
     pending.documents.map { completion ->
         async {
-            val assignment = day.collection("tasks").document(completion.id).get(Source.SERVER).await()
+            val snapshot = day.collection("scheduledSnapshots").document(completion.id).get(Source.SERVER).await()
+            val assignment = if (snapshot.exists()) snapshot else
+                day.collection("tasks").document(completion.id).get(Source.SERVER).await()
             val name = checkNotNull(assignment.getString("name"))
             val stars = checkNotNull(assignment.getLong("starValue"))
             check(stars in 0..1_000)
             SparkTaskReviewItem(
                 completion.id, checkNotNull(completion.getString("submissionId")), name, stars,
                 checkNotNull(completion.getTimestamp("submittedAt")).toDate().toInstant().toString(),
+                if (snapshot.exists()) snapshot.getString("emoji") else details.await()[completion.id]?.get("emoji") as? String,
             )
         }
     }.awaitAll()
@@ -71,9 +76,11 @@ internal suspend fun reviewSparkTask(
         val serverTime = FieldValue.serverTimestamp()
         if (action.approve) {
             val assignment = day.collection("tasks").document(action.taskId)
+            val snapshot = day.collection("scheduledSnapshots").document(action.taskId)
             val ledger = family.collection("taskLedger").document("${dayId}_${action.taskId}")
             val today = family.collection("views").document("today")
-            val stars = checkNotNull(tx.get(assignment).getLong("starValue"))
+            val frozen = tx.get(snapshot)
+            val stars = checkNotNull((if (frozen.exists()) frozen else tx.get(assignment)).getLong("starValue"))
             check(stars in 0..1_000 && !tx.get(ledger).exists())
             val balance = checkNotNull(tx.get(today).getLong("starBalance"))
             check(balance in 0..(1_000_000 - stars))

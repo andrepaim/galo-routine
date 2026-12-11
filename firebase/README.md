@@ -1,6 +1,6 @@
 # Galo Routine on Firebase Spark
 
-Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje snapshot, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The official Android and web clients render the original task list, submit published assignments, open a sourced club headline and accept reward requests.
+Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje view, recurring routine tasks, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The official Android and web clients show the child’s tasks, submit them for review, open sourced club headlines and accept reward requests.
 
 ## Access contract
 
@@ -15,18 +15,22 @@ Memberships are managed by the operator. A reviewer’s atomic task approval may
 
 ## Task submission and review
 
-Each day has its own assignments. In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM-DD}` in the pilot’s São Paulo time zone.
+Clients derive today’s recurring tasks from the family’s routine and the weekday in `America/Sao_Paulo`. Firestore rules verify the date and weekday at submission using the server’s request time and São Paulo’s current year-round UTC−03 offset. Update the rules if that offset changes. The optional task start time is displayed in the routine. Recurring tasks require no scheduled job or Firebase Functions.
+
+In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM-DD}` in São Paulo time.
 
 | Document | Who can use it |
 | --- | --- |
-| `D` and `D/tasks/{taskId}` | Members can get the day and browse its assignments. The operator publishes only synthetic task names and star values to this list. |
-| `D/completions/{taskId}` | A member can submit during the published day and withdraw their own pending request. An explicitly enrolled reviewer can approve or reject a pending request, including after the day closes. The reviewer can query one day’s submissions with the filter `status == "pending"`. A rejected task can be submitted again with a fresh ID during the open window. |
+| `F/routineTasks/{taskId}` | Members can read recurring tasks. Only an active family reviewer can create, edit or archive them. Fields are `name`, `emoji`, `startTime` (`HH:mm` or empty), `starValue` (integer 0–1,000), `weekdays` (one or more unique ISO weekdays, Monday = 1), `archived`, and `revision` (starts at 1 and increments on updates). |
+| `D` and `D/tasks/{taskId}` | Members can get the day and browse legacy assignments. The operator’s published day and submission window remain in use for tasks without a recurring definition and legacy resubmissions. |
+| `D/scheduledSnapshots/{taskId}` | The first submission of a recurring task captures its `name`, `emoji`, `startTime`, `starValue` and `revision` atomically with its completion and receipt. Members can read the snapshot. It stays immutable through edits, archival and withdrawal. |
+| `D/completions/{taskId}` | A member can submit an active recurring task due today or an available legacy assignment, and can withdraw their own pending request. An active reviewer can approve or reject pending requests after the day closes, and can query a day with `status == "pending"`. A rejected task can be resubmitted with a fresh ID while the assignment is eligible. |
 | `D/tasks/{taskId}/submissions/{submissionId}` | The submitter can read their own immutable receipt. Withdrawing a request preserves its receipt so a delayed retry cannot recreate it. |
 | `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator controls the grant. |
-| `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the assignment’s published value. |
+| `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the captured value or, for a legacy completion, the original published assignment’s value. |
 | `F/private/taskApproval` | The rules use this private document to tie a balance increase to exactly one newly approved task in the same commit. |
 
-The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
+The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. A submission can pass `expectedName` and `expectedStars` from the confirmation prompt so a concurrent edit returns `assignment-changed`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
 Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Account-bound offline replay, private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
@@ -87,4 +91,14 @@ The trusted operator can populate the enrolled synthetic household’s task icon
 node firebase/publish-routine-content.mjs --project "$GALO_SPARK_PROJECT_ID" --uid "$GALO_SPARK_OWNER_UID"
 ```
 
-A verified member can read the global `clubFeed/current` projection and their own family’s `views/taskDetails`, `views/rewards` and individual `rewardRequests` documents. A reward request requires a published offer and sufficient stars. The client reads task availability and approval status for the current published São Paulo day.
+A verified member can read the global `clubFeed/current` projection and their own family’s `views/taskDetails`, `views/rewards` and individual `rewardRequests` documents. A reward request requires a published offer and sufficient stars. The client reads task availability and approval status for today in São Paulo.
+
+### Carry forward a synthetic pilot routine
+
+For an enrolled pilot owner who used the dated demo publisher, initialize their existing pending daily tasks once. This copies their star values and published display times into editable weekday schedules. Running the command again preserves saved edits and archived tasks.
+
+```sh
+node firebase/initialize-routine-templates.mjs --project "$GALO_SPARK_PROJECT_ID" --uid "$GALO_SPARK_OWNER_UID"
+```
+
+The initializer checks the linked Google identity, active membership, owner and known demo routine. It leaves dated assignments, submissions, balances and historical credits intact.

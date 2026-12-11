@@ -10,6 +10,7 @@ import { getFirestore, Timestamp } from 'firebase-admin/firestore';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
 import { demoFamilyId, enrollDemo } from '../enroll-demo.mjs';
+import { initializeRoutineTemplates } from '../initialize-routine-templates.mjs';
 import { taskDayWindow } from '../publish-task-day.mjs';
 
 const projectId = 'demo-galo-spark';
@@ -186,4 +187,24 @@ test('publication leaves partial or changed historical task days untouched', asy
   await tasks.doc('another-task').create({ name: 'An existing task', starValue: 1 });
   await assert.rejects(publish(uid, date), { stderr: /existing data that differs/ });
   assert.equal((await tasks.doc('another-task').get()).exists, true);
+});
+
+test('pilot routine initialization carries pending tasks forward and preserves parent edits and archives', async () => {
+  const owner = await tester();
+  await enrollDemo(app, owner.uid);
+  const templates = owner.family.collection('routineTasks');
+  const details = owner.family.collection('views').doc('taskDetails');
+  await details.set({ items: [{ id: 'leitura', emoji: '📖', startTime: '17:00' }] });
+  assert.equal(await initializeRoutineTemplates(app, owner.uid), 2);
+  const reading = templates.doc('leitura');
+  assert.deepEqual((await reading.get()).data(), {
+    ...expectedTasks.leitura, emoji: '📖', startTime: '17:00',
+    weekdays: [1, 2, 3, 4, 5, 6, 7], archived: false, revision: 1,
+  });
+  await reading.update({ archived: true, revision: 2 });
+  assert.equal(await initializeRoutineTemplates(app, owner.uid), 0);
+  assert.equal((await reading.get()).get('archived'), true);
+  assert.equal((await templates.doc('mochila').get()).exists, false);
+  await owner.membership.update({ active: false });
+  await assert.rejects(initializeRoutineTemplates(app, owner.uid), /enrolled synthetic household owner/);
 });

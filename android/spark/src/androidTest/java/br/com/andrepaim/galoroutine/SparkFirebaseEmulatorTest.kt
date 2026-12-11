@@ -24,6 +24,7 @@ import java.time.ZoneId
 import java.util.UUID
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -253,6 +254,128 @@ class SparkFirebaseEmulatorTest {
         }
     }
 
+    @Test
+    fun parentSchedulesEditsAndArchivesWithoutPublishingADay() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Ler um livro", "Passeio")
+        val parent = DemoAccount("Responsável", "Uma tarefa", "Um prêmio")
+        val name = "Preparar a mochila para o treino"
+        val tomorrow = child.today.plusDays(1).dayOfWeek.value
+        val today = child.today.dayOfWeek.value
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            publish(child, childUid, listOf(DemoTask("livro", child.task, "📚", "17:00", 2)), publishDay = false)
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            publishHeadline()
+            auth.signOut()
+            val templates = db.collection("${child.familyPath}/routineTasks")
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun enterEditor() {
+                    unlock(page, checkNotNull(pin))
+                    page.awaitSelector("#manage-routine")
+                    page.click("", "#manage-routine")
+                    page.awaitSelector("#routine-create")
+                }
+                fun clickTask(id: String) {
+                    val selector = "[data-task-id=${JSONObject.quote(id)}]"
+                    page.awaitSelector(selector)
+                    page.click("", selector)
+                    page.awaitSelector("#routine-name")
+                }
+                fun switchAccount(account: DemoAccount) {
+                    page.click("Sair", "#logout")
+                    page.awaitText("Entrar com Google")
+                    signIn(auth, account)
+                    page.awaitText(child.task)
+                }
+                page.awaitText("Entrar com Google")
+                signIn(auth, parent)
+                enterEditor()
+                page.click("", "#routine-create")
+                page.awaitSelector("#routine-name")
+                page.fill("routine-name", name)
+                page.fill("routine-emoji", "🎒")
+                page.fill("routine-time", "07:15")
+                page.fill("routine-stars", "4")
+                for (weekday in 1..7) {
+                    if (weekday != tomorrow) page.click("", "#routine-day-$weekday[aria-pressed=true]")
+                }
+                page.capture("android-routine-form.png")
+                page.click("", "#routine-save")
+                page.awaitSelector("[data-task-id]")
+                page.awaitText(name)
+                val stored = await(templates.whereEqualTo("name", name).get(Source.SERVER)).documents.single()
+                val id = stored.id
+                assertEquals(listOf(tomorrow.toLong()), stored.get("weekdays"))
+                assertEquals("07:15", stored.getString("startTime"))
+                assertEquals(1L, stored.getLong("revision"))
+                page.click("", "#routine-lock")
+                assertLocked(page)
+                switchAccount(child)
+                assertFalse(name in page.awaitText(child.task))
+                val familyView = SparkToday.parse(checkNotNull(await(db.document(child.todayPath).get(Source.SERVER)).data))
+                val nextMorning = child.today.plusDays(1).atTime(7, 15).atZone(ZoneId.of("America/Sao_Paulo")).toInstant()
+                val nextTask = runBlocking { readSparkRoutine(db, child.familyId, familyView, now = nextMorning) }
+                    .today!!.tasks.single { it.id == id }
+                assertEquals(name, nextTask.name)
+                assertEquals("07:15", nextTask.startTime)
+                assertEquals(4, nextTask.stars)
+                assertEquals(child.today.plusDays(1).toString(), nextTask.day)
+                assertFalse(await(db.document(child.dayPath(child.today.plusDays(1))).get(Source.SERVER)).exists())
+                page.awaitSelector("#manage-routine", false)
+                switchAccount(parent)
+                enterEditor()
+                clickTask(id)
+                page.click("", "#routine-day-$today[aria-pressed=false]")
+                page.click("", "#routine-save")
+                page.awaitText(name)
+                page.awaitSelector("[data-task-id=${JSONObject.quote(id)}]")
+                page.capture("android-routine-manager.png")
+                page.click("", "#routine-lock")
+                assertLocked(page)
+                switchAccount(child)
+                page.awaitText(name)
+                page.awaitText("07:15")
+                assertFalse(await(db.document(child.dayPath).get(Source.SERVER)).exists())
+                page.click(name)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                page.awaitText("Arrasou!")
+                page.awaitText(HEADLINE)
+                page.back()
+                page.awaitSelector("[aria-modal=true]", false)
+                val snapshot = db.document("${child.dayPath}/scheduledSnapshots/$id")
+                assertEquals(4L, await(snapshot.get(Source.SERVER)).getLong("starValue"))
+                switchAccount(parent)
+                enterEditor()
+                clickTask(id)
+                page.fill("routine-stars", "9")
+                page.click("", "#routine-save")
+                page.awaitSelector("[data-task-id=${JSONObject.quote(id)}]")
+                clickTask(id)
+                page.click("", "#routine-archive")
+                page.click("", "#routine-confirm-archive")
+                page.awaitSelector("#routine-create")
+                assertTrue(await(templates.document(id).get(Source.SERVER)).getBoolean("archived") == true)
+                page.click("", "#routine-lock")
+                assertLocked(page)
+                unlock(page, checkNotNull(pin))
+                page.awaitSelector(decisionButton("Aprovar", name))
+                page.click("", decisionButton("Aprovar", name))
+                page.awaitText("Tarefa aprovada.")
+                val credit = await(db.document("${child.familyPath}/taskLedger/${child.today}_$id").get(Source.SERVER))
+                assertEquals(4L, credit.getLong("stars"))
+                assertEquals(24L, await(db.document(child.todayPath).get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally { auth.signOut() }
+    }
+
     private fun assertLocked(page: SparkPage) {
         assertFalse("Painel dos Pais" in page.awaitText(REVIEW_ENTRY))
         page.awaitEnabledButton(REVIEW_ENTRY)
@@ -260,6 +383,7 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun unlock(page: SparkPage, pin: String) {
+        page.awaitEnabledButton(REVIEW_ENTRY)
         page.click(REVIEW_ENTRY)
         awaitCredentialPrompt()
         val keys = pin.map { "KEYCODE_$it" } + "KEYCODE_ENTER"
@@ -328,6 +452,7 @@ class SparkFirebaseEmulatorTest {
             DemoTask("task", account.task, "📖", "19:30", 2),
             DemoTask("jantar", "Hora do jantar", "🍽️", "20:00", 1),
         ),
+        publishDay: Boolean = true,
     ) {
         writeFixture(account.todayPath, JSONObject().put("childName", string(account.child))
             .put("starBalance", integer(20)).put("tasks", rows(tasks.map { task ->
@@ -348,6 +473,8 @@ class SparkFirebaseEmulatorTest {
         for (reward in rewards) {
             writeFixture("${account.familyPath}/rewardOffers/${reward.id}", JSONObject().put("starCost", integer(reward.cost)))
         }
+        publishMembership(uid, account.familyId, active = true)
+        if (!publishDay) return
         val now = Instant.now()
         writeFixture(account.dayPath, JSONObject().put("opensAt", field("timestampValue", now.minusSeconds(3600).toString()))
             .put("closesAt", field("timestampValue", now.plusSeconds(3600).toString())))
@@ -355,7 +482,6 @@ class SparkFirebaseEmulatorTest {
             writeFixture("${account.dayPath}/tasks/${task.id}", JSONObject()
                 .put("name", string(task.name)).put("starValue", integer(task.stars)))
         }
-        publishMembership(uid, account.familyId, active = true)
     }
 
     private fun publishHeadline() {

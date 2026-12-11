@@ -11,6 +11,7 @@
     <string name="spark_change_busy">Aguarde o envio anterior e tente novamente.</string>
     <string name="spark_change_unavailable">Este item não está disponível. Atualize a rotina e tente novamente.</string>
     <string name="spark_change_error">Não foi possível enviar o pedido. Tente novamente.</string>
+    <string name="spark_task_changed">Esta tarefa mudou. Confira os dados e tente novamente.</string>
     <string name="spark_review_unlock_title">Desbloquear área do responsável</string>
     <string name="spark_review_unlock_description">Use o PIN, padrão ou senha deste aparelho.</string>
     <string name="spark_review_no_device_credential">Configure um PIN, padrão ou senha no Android para abrir a área do responsável.</string>
@@ -21,4 +22,9 @@
     <string name="spark_review_stale">Este envio mudou ou já foi revisado.</string>
     <string name="spark_review_approved">Tarefa aprovada.</string>
     <string name="spark_review_rejected">Tarefa recusada.</string>
+    <string name="spark_routine_read_error">Não foi possível carregar as tarefas da rotina. Tente novamente.</string>
+    <string name="spark_routine_write_error">Não foi possível salvar a alteração. Tente novamente.</string>
+    <string name="spark_routine_stale">Esta tarefa foi alterada. Abra a versão atual e tente novamente.</string>
+    <string name="spark_routine_saved">Tarefa salva.</string>
+    <string name="spark_routine_archived">Tarefa arquivada.</string>
 </resources>

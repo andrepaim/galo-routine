@@ -1,11 +1,10 @@
+import { isRoutineTaskDue, parseRoutineTask, routineDayId, scheduledFields } from '../../firebase/routine-schedule.mjs';
+
 const documentId = /^[A-Za-z0-9_-]{1,80}$/;
-const dateFormat = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit'
-});
 const loading = { status: 'loading', items: [] };
 const failed = { status: 'error', items: [] };
 
-export const currentDay = () => dateFormat.format(new Date());
+export const currentDay = routineDayId;
 const validId = value => typeof value === 'string' && documentId.test(value);
 const string = (value, max) => typeof value === 'string' && value.trim().length > 0 && [...value].length <= max;
 const stars = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -116,8 +115,10 @@ function watchRoutine(store, access, attached, show, failure) {
   const base = ['families', access.id];
   const dayId = currentDay();
   const dayPath = [...base, 'taskDays', dayId];
-  const assignmentWatches = new Map();
+  const completionWatches = new Map();
   const assignments = new Map();
+  const templates = new Map();
+  const snapshots = new Map();
   const completions = new Map();
   const requestWatches = new Map();
   const requests = new Map();
@@ -125,20 +126,40 @@ function watchRoutine(store, access, attached, show, failure) {
   let catalog = loading;
   let news = loading;
   let details = new Map();
+  let templatesReady = false;
+  let snapshotsReady = false;
   let day;
   let dayTimer;
 
   function publish() {
     if (!attached() || !routine) return;
     const now = Date.now();
-    const accepting = day && now >= day.opensAt && now < day.closesAt && dayId === currentDay();
-    const tasks = new Map(routine.tasks.map(task => [task.id, task]));
-    for (const [id, assignment] of assignments) {
-      const current = tasks.get(id);
+    const isToday = dayId === currentDay();
+    const legacyOpen = day && now >= day.opensAt && now < day.closesAt;
+    const baseline = new Map(routine.tasks.map(task => [task.id, task]));
+    const ids = new Set([...baseline.keys(), ...assignments.keys(), ...templates.keys(), ...snapshots.keys()]);
+    const tasks = [];
+    for (const id of ids) {
+      const legacy = assignments.get(id);
+      const oldView = baseline.get(id);
       const completion = completions.get(id);
-      const status = completion?.status ?? current?.status;
-      const canSubmit = accepting && completions.has(id) && status !== 'done' && status !== 'submitted';
-      tasks.set(id, { ...assignment, status, day: canSubmit ? dayId : undefined, completionId: completion?.id });
+      const hasTemplate = templates.has(id);
+      const template = templates.get(id);
+      const frozen = snapshots.get(id);
+      const due = isRoutineTaskDue(template, dayId);
+      if (hasTemplate && !due && !completion?.status) continue;
+
+      const scheduled = frozen ?? (due && !completion?.status ? template : undefined);
+      const assignment = scheduled ?? legacy ?? oldView;
+      if (!assignment) continue;
+      const { name, starValue, emoji, startTime } = assignment;
+      const status = completion?.status ?? (scheduled ? undefined : oldView?.status);
+      const legacyRetry = completion?.status === 'rejected' && !frozen;
+      const legacyAvailable = !!legacy && legacyOpen;
+      const opens = hasTemplate ? due && snapshotsReady && (!legacyRetry || legacyAvailable) : legacyAvailable;
+      const canSubmit = templatesReady && isToday && opens && completions.has(id) && !['done', 'submitted'].includes(status);
+      tasks.push({ id, name, starValue, status, day: canSubmit ? dayId : undefined, completionId: completion?.id,
+        ...(scheduled ? { emoji, startTime } : details.get(id)) });
     }
     const rewards = catalog.status !== 'ready' ? catalog
       : catalog.items.some(item => requests.get(item.id) === 'error') ? failed
@@ -146,11 +167,14 @@ function watchRoutine(store, access, attached, show, failure) {
       : ready(catalog.items.map(item => ({ ...item, requested: requests.get(item.id) === 'pending' })));
     show('today', {
       scope: access.scope, familyId: access.id, rewards, news,
-      today: {
-        ...routine,
-        tasks: [...tasks.values()].map(task => ({ ...task, ...details.get(task.id) }))
-      }
+      today: { ...routine, tasks }
     });
+  }
+
+  function updateCompletionWatches() {
+    reconcileWatches(completionWatches, new Set([
+      ...assignments.keys(), ...templates.keys(), ...snapshots.keys(),
+    ]), watchCompletion);
   }
 
   const stopToday = store.watch([...base, 'views', 'today'], snapshot => {
@@ -220,14 +244,40 @@ function watchRoutine(store, access, attached, show, failure) {
         }
       }
     }
-    reconcileWatches(assignmentWatches, assignments.keys(), watchCompletion);
+    updateCompletionWatches();
     publish();
   }, () => {
     if (!attached()) return;
     assignments.clear();
-    reconcileWatches(assignmentWatches, [], watchCompletion);
+    updateCompletionWatches();
     publish();
   });
+
+  function updateSchedule(target, snapshot, parse) {
+    if (!attached()) return false;
+    target.clear();
+    const ready = snapshot && online(snapshot);
+    if (ready) {
+      for (const row of snapshot.docs) {
+        if (validId(row.id)) target.set(row.id, parse(row.data()));
+      }
+    }
+    updateCompletionWatches();
+    return Boolean(ready);
+  }
+
+  function updateTemplates(snapshot) {
+    templatesReady = updateSchedule(templates, snapshot, parseRoutineTask);
+    publish();
+  }
+
+  function updateSnapshots(snapshot) {
+    snapshotsReady = updateSchedule(snapshots, snapshot, scheduledFields);
+    publish();
+  }
+
+  const stopTemplates = store.watchList([...base, 'routineTasks'], updateTemplates, () => updateTemplates());
+  const stopSnapshots = store.watchList([...dayPath, 'scheduledSnapshots'], updateSnapshots, () => updateSnapshots());
 
   function watchRequest(id, watching) {
     const stop = store.watch([...base, 'rewardRequests', id], snapshot => {
@@ -275,8 +325,8 @@ function watchRoutine(store, access, attached, show, failure) {
 
   return () => {
     clearTimeout(dayTimer);
-    for (const stop of [stopToday, stopDay, stopAssignments, stopRewards, stopNews, stopDetails]) stop();
+    for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopNews, stopDetails]) stop();
     reconcileWatches(requestWatches, [], watchRequest);
-    reconcileWatches(assignmentWatches, [], watchCompletion);
+    reconcileWatches(completionWatches, [], watchCompletion);
   };
 }

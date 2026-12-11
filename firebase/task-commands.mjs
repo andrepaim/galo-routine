@@ -1,4 +1,5 @@
 import { doc, getDocFromServer, increment, runTransaction, serverTimestamp } from 'firebase/firestore';
+import { isRoutineTaskDue, parseRoutineTask, routineDayId, scheduledFields } from './routine-schedule.mjs';
 
 const PATH_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const DAY_ID = /^\d{4}-\d{2}-\d{2}$/;
@@ -40,6 +41,8 @@ async function taskTransaction(options, change, { requiresReviewer = false } = {
     const refs = {
       family,
       task,
+      template: doc(family, 'routineTasks', taskId),
+      snapshot: doc(day, 'scheduledSnapshots', taskId),
       completion: doc(day, 'completions', taskId),
       receipt: doc(task, 'submissions', submissionId),
     };
@@ -78,19 +81,39 @@ async function taskTransaction(options, change, { requiresReviewer = false } = {
 }
 
 export function submitTask(options) {
-  return taskTransaction(options, async (transaction, refs, { uid, submissionId }) => {
+  return taskTransaction(options, async (transaction, refs, { uid, dayId, submissionId }) => {
     const receipt = await transaction.get(refs.receipt);
     if (receipt.data()?.submittedBy === uid) {
       return { submissionId, status: 'submitted', replayed: true };
     }
 
-    const task = await transaction.get(refs.task);
-    if (!task.exists()) throw new TaskCommandError('not-found', 'The scheduled task is missing.');
-    const current = (await transaction.get(refs.completion)).data();
+    const [completion, template, snapshot] = await Promise.all([
+      transaction.get(refs.completion), transaction.get(refs.template), transaction.get(refs.snapshot),
+    ]);
+    const current = completion.data();
     if (current && current.status !== 'rejected') {
       throw new TaskCommandError('submission-conflict', 'The task already has a pending or approved submission.');
     }
 
+    let assignment;
+    let capture = false;
+    if (template.exists()) {
+      const task = parseRoutineTask(template.data());
+      if (dayId !== routineDayId() || !isRoutineTaskDue(task, dayId)) {
+        throw new TaskCommandError('permission-denied', 'The routine task is not scheduled for today.');
+      }
+      capture = !snapshot.exists() && !current;
+      if (capture) assignment = scheduledFields(task);
+      else if (snapshot.exists()) assignment = snapshot.data();
+    }
+    assignment ??= (await transaction.get(refs.task)).data();
+    if (!assignment) throw new TaskCommandError('not-found', 'The scheduled task is missing.');
+    if ((options.expectedName !== undefined && assignment.name !== options.expectedName)
+      || (options.expectedStars !== undefined && assignment.starValue !== options.expectedStars)) {
+      throw new TaskCommandError('assignment-changed', 'The scheduled task changed before submission.');
+    }
+
+    if (capture) transaction.set(refs.snapshot, assignment);
     transaction.set(refs.completion, { status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp() });
     transaction.set(refs.receipt, { submittedBy: uid, createdAt: serverTimestamp() });
     return { submissionId, status: 'submitted', replayed: false };
@@ -138,8 +161,9 @@ export async function reviewTaskSubmission(options) {
     if (decision === 'approved') {
       const todayRef = doc(refs.family, 'views', 'today');
       const ledgerRef = doc(refs.family, 'taskLedger', `${dayId}_${taskId}`);
-      const [task, ledger] = await Promise.all([transaction.get(refs.task), transaction.get(ledgerRef)]);
-      const stars = task.data()?.starValue;
+      const [snapshot, ledger] = await Promise.all([transaction.get(refs.snapshot), transaction.get(ledgerRef)]);
+      const assignment = snapshot.exists() ? snapshot : await transaction.get(refs.task);
+      const stars = assignment.data()?.starValue;
       if (ledger.exists() || !Number.isInteger(stars) || stars < 0 || stars > 1000) {
         throw new TaskCommandError('invalid-state', 'The task credit cannot be applied to the current family balance.');
       }

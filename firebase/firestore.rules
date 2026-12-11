@@ -84,6 +84,48 @@ service cloud.firestore {
         && data.starValue is int && data.starValue >= 0 && data.starValue <= 1000;
     }
 
+    function validWeekdayAt(weekdays, index) {
+      return weekdays.size() <= index || weekdays[index] is int;
+    }
+
+    function validWeekdays(weekdays) {
+      return weekdays is list && weekdays.size() > 0 && weekdays.size() <= 7
+        && weekdays.hasOnly([1, 2, 3, 4, 5, 6, 7]) && weekdays.toSet().size() == weekdays.size()
+        && validWeekdayAt(weekdays, 0) && validWeekdayAt(weekdays, 1) && validWeekdayAt(weekdays, 2)
+        && validWeekdayAt(weekdays, 3) && validWeekdayAt(weekdays, 4) && validWeekdayAt(weekdays, 5)
+        && validWeekdayAt(weekdays, 6);
+    }
+
+    function validScheduledFields(data) {
+      return data.name is string && data.name.matches('(?s).{1,120}')
+        && data.emoji is string && data.emoji.matches('(?s).{1,16}')
+        && data.startTime is string && data.startTime.matches('(([01][0-9]|2[0-3]):[0-5][0-9])?')
+        && data.starValue is int && data.starValue >= 0 && data.starValue <= 1000
+        && data.revision is int && data.revision >= 1;
+    }
+
+    function validRoutineTask(data) {
+      return data.keys().hasOnly(['name', 'emoji', 'startTime', 'starValue', 'weekdays', 'archived', 'revision'])
+        && validScheduledFields(data) && validWeekdays(data.weekdays) && data.archived is bool;
+    }
+
+    function validScheduledSnapshot(data) {
+      return data.keys().hasOnly(['name', 'emoji', 'startTime', 'starValue', 'revision'])
+        && validScheduledFields(data);
+    }
+
+    function twoDigits(value) {
+      return value < 10 ? '0' + string(value) : string(value);
+    }
+
+    function isDue(template, dayId) {
+      // São Paulo uses UTC−03 year-round. Rules timestamps expose UTC components only.
+      let localTime = request.time - duration.value(3, 'h');
+      let today = string(localTime.year()) + '-' + twoDigits(localTime.month()) + '-' + twoDigits(localTime.day());
+      return today == dayId && validRoutineTask(template) && template.archived == false
+        && localTime.dayOfWeek() in template.weekdays;
+    }
+
     function validReviewer(data) {
       return data.keys().hasOnly(['active']) && data.active is bool;
     }
@@ -95,6 +137,18 @@ service cloud.firestore {
 
     function completionPath(familyId, dayId, taskId) {
       return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/completions/$(taskId);
+    }
+
+    function assignmentPath(familyId, dayId, taskId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId);
+    }
+
+    function snapshotPath(familyId, dayId, taskId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/scheduledSnapshots/$(taskId);
+    }
+
+    function templatePath(familyId, taskId) {
+      return /databases/$(database)/documents/families/$(familyId)/routineTasks/$(taskId);
     }
 
     function receiptPath(familyId, dayId, taskId, submissionId) {
@@ -120,11 +174,33 @@ service cloud.firestore {
             && data.reviewedBy is string && data.reviewedAt is timestamp);
     }
 
-    function submissionsOpen(familyId, dayId, taskId) {
+    function legacySubmissionsOpen(familyId, dayId, taskId) {
       let day = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)).data;
-      let assignment = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)).data;
       return validTaskDay(day) && request.time >= day.opensAt && request.time < day.closesAt
-        && validAssignment(assignment);
+        && validAssignment(get(assignmentPath(familyId, dayId, taskId)).data);
+    }
+
+    function submissionsOpen(familyId, dayId, taskId, retry) {
+      let template = templatePath(familyId, taskId);
+      let snapshot = snapshotPath(familyId, dayId, taskId);
+      return !existsAfter(template)
+        ? legacySubmissionsOpen(familyId, dayId, taskId)
+        : isDue(getAfter(template).data, dayId) &&
+          (retry && !exists(snapshot)
+            ? legacySubmissionsOpen(familyId, dayId, taskId)
+            : validScheduledSnapshot(getAfter(snapshot).data));
+    }
+
+    function createsSnapshot(familyId, dayId, taskId) {
+      let template = getAfter(templatePath(familyId, taskId)).data;
+      let completion = completionPath(familyId, dayId, taskId);
+      let after = getAfter(completion).data;
+      return isDue(template, dayId) && request.resource.data == {
+          'name': template.name, 'emoji': template.emoji, 'startTime': template.startTime,
+          'starValue': template.starValue, 'revision': template.revision
+        }
+        && !exists(completion) && validCompletion(after) && after.status == 'pending'
+        && after.submittedBy == request.auth.uid && after.submittedAt == request.time;
     }
 
     function validReceipt(data) {
@@ -132,12 +208,12 @@ service cloud.firestore {
         && data.submittedBy is string && data.createdAt is timestamp;
     }
 
-    function newSubmission(familyId, dayId, taskId) {
+    function newSubmission(familyId, dayId, taskId, retry) {
       let data = request.resource.data;
       let receipt = receiptPath(familyId, dayId, taskId, data.submissionId);
       return validCompletion(data) && data.status == 'pending'
         && data.submittedBy == request.auth.uid && data.submittedAt == request.time
-        && submissionsOpen(familyId, dayId, taskId)
+        && submissionsOpen(familyId, dayId, taskId, retry)
         && !exists(receipt)
         && getAfter(receipt).data == {'submittedBy': request.auth.uid, 'createdAt': request.time};
     }
@@ -174,10 +250,16 @@ service cloud.firestore {
         && balance == resource.data.starBalance + getAfter(ledgerPath(familyId, approval.dayId, approval.taskId)).data.stars;
     }
 
+    function creditsAssignment(data, familyId) {
+      let snapshot = snapshotPath(familyId, data.dayId, data.taskId);
+      let assignment = exists(snapshot)
+        ? get(snapshot).data : get(assignmentPath(familyId, data.dayId, data.taskId)).data;
+      return (validScheduledSnapshot(assignment) || validAssignment(assignment)) && data.stars == assignment.starValue;
+    }
+
     function createsLedger(familyId, ledgerId) {
       let data = request.resource.data;
       let completion = completionPath(familyId, data.dayId, data.taskId);
-      let assignment = get(/databases/$(database)/documents/families/$(familyId)/taskDays/$(data.dayId)/tasks/$(data.taskId)).data;
       let today = /databases/$(database)/documents/families/$(familyId)/views/today;
       let approved = getAfter(completion).data;
       let approval = approvalPath(familyId);
@@ -185,7 +267,7 @@ service cloud.firestore {
       return validLedger(data, ledgerId) && data.reviewedBy == request.auth.uid && data.createdAt == request.time
         && reviewsSubmission(get(completion).data, approved) && approved.status == 'approved'
         && data.submissionId == approved.submissionId
-        && validAssignment(assignment) && data.stars == assignment.starValue
+        && creditsAssignment(data, familyId)
         && getAfter(approval).data == nextApproval
         && (!exists(approval) || get(approval).data != nextApproval)
         && getAfter(today).data.starBalance == get(today).data.starBalance + data.stars;
@@ -238,6 +320,16 @@ service cloud.firestore {
         && (resource == null || validReviewer(resource.data));
     }
 
+    match /families/{familyId}/routineTasks/{taskId} {
+      allow list: if verifiedGoogle() && activeMember(familyId);
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(taskId)
+        && (resource == null || validRoutineTask(resource.data));
+      allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(taskId)
+        && validRoutineTask(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(taskId)
+        && validRoutineTask(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+    }
+
     match /families/{familyId}/taskDays/{dayId} {
       allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId)
         && (resource == null || validTaskDay(resource.data));
@@ -261,15 +353,23 @@ service cloud.firestore {
         }
       }
 
+      match /scheduledSnapshots/{taskId} {
+        allow list: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId);
+        allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && (resource == null || validScheduledSnapshot(resource.data));
+        allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
+          && createsSnapshot(familyId, dayId, taskId);
+      }
+
       match /completions/{taskId} {
         allow list: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
           && validDayId(dayId) && resource.data.status == 'pending';
         allow get: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
           && (resource == null || validCompletion(resource.data));
         allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
-          && newSubmission(familyId, dayId, taskId);
+          && newSubmission(familyId, dayId, taskId, false);
         allow update: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
-          && (resource.data.status == 'rejected' && newSubmission(familyId, dayId, taskId)
+          && (resource.data.status == 'rejected' && newSubmission(familyId, dayId, taskId, true)
             || activeReviewer(familyId) && validCompletion(resource.data) && validCompletion(request.resource.data)
               && reviewsSubmission(resource.data, request.resource.data)
               && (request.resource.data.status == 'rejected' || newLedger(familyId, dayId, taskId)));
