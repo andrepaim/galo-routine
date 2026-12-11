@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.4"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.5"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,7 +20,7 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website use the original web design and share family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.4)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.5)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. A new account needs enrollment before it can open a private household. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
 
@@ -55,16 +55,28 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
   <a href="screenshots/spark/aprovacoes-spark3.png"><img src="screenshots/spark/aprovacoes-spark3.png" width="270" alt="Painel dos Pais shows three pending tasks with star values and Não and Sim buttons"></a>
 </p>
 
+## Set up and deliver a reward
+
+1. On the adult’s Android phone, unlock **Área dos pais** and open **Gerenciar prêmios → Catálogo → + Novo prêmio**. Enter a name and cost in stars, choose an emoji, and tap **Criar prêmio**. Open a prize in the catalog to edit or archive it.
+2. On Android or the companion website, the child opens **Prêmios** and taps **Resgatar** on a prize they can afford. The request records the price shown. The child keeps their stars while waiting for approval.
+3. In **Gerenciar prêmios → Pedidos**, tap **Sim** to approve and spend the saved cost once, or **Não** to decline. Approval requires enough stars in the current balance. When you give the child the prize, tap **Marcar como entregue** under **Aguardando entrega**.
+4. The child can follow the request in **Prêmios**, from approval through delivery, or see that it was declined. Tap **Atualizar** on Android to check for a parent's decision. Each catalog item accepts one request.
+
+<p align="center">
+  <a href="screenshots/spark/pedidos-spark5.png"><img src="screenshots/spark/pedidos-spark5.png" width="270" alt="Android parent panel with sections for reward requests awaiting approval and prizes awaiting delivery"></a>
+  <a href="screenshots/spark/catalogo-spark5.png"><img src="screenshots/spark/catalogo-spark5.png" width="270" alt="Parent reward catalog with a button to create a prize and cards showing costs in stars"></a>
+</p>
+
 ## Rewards and club news
 
-Use the bottom menu to switch between **Hoje**, **Prêmios** and **Notícias**. A reward request stays pending for the family to review. Requesting one leaves the star balance unchanged. Open **Notícias** to revisit the club news between tasks.
+The bottom menu opens **Hoje**, **Prêmios** and **Notícias**. In **Notícias**, the child can revisit the club headline between tasks and open the full story at the publisher.
 
 <p align="center">
   <a href="screenshots/spark/premios-spark2.png"><img src="screenshots/spark/premios-spark2.png" width="250" alt="Prêmios shows videogame time, a movie night and ice cream with their star costs"></a>
   <a href="screenshots/spark/noticias-spark2.png"><img src="screenshots/spark/noticias-spark2.png" width="250" alt="Notícias tab with the club crest, a dated article and a button to read it at the publisher"></a>
 </p>
 
-The screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.4/official-design.html)
+The screenshots are Android captures. The login comes from the signed APK. The family screens use the same interface connected to local Firebase emulators with a fictional household. To try the routine without enrolling a Google account, open the separate demo. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.5/official-design.html)
 
 ## Build from source
 

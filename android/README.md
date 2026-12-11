@@ -10,7 +10,7 @@ cd android
 
 ## Firebase Spark
 
-O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.4` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.5` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
@@ -27,6 +27,8 @@ O host Kotlin mantém a sessão de Credential Manager/Google e Firebase, consult
 O WebView abre os arquivos locais empacotados sob `https://appassets.androidplatform.net/official/`. A ponte `SparkNative` aceita ações específicas do documento principal. A interface recebe o estado da sessão e o modelo de apresentação, enquanto as credenciais e as operações do Firebase ficam no Kotlin. A ação de abrir uma notícia envia seu identificador. O Kotlin resolve a URL HTTPS a partir do artigo publicado e a entrega ao navegador do Android.
 
 O documento envia `ready` após instalar o receptor `onmessage` e recebe um novo estado completo a cada atualização. As ações `completeTask` e `requestReward` incluem um UUID que pode ser reutilizado em uma tentativa. O cliente comemora quando o servidor confirma um novo envio. A aprovação e o crédito de estrelas seguem as regras do Firestore.
+
+Na área dos responsáveis, a conta com permissão de revisão usa a credencial do Android para gerenciar o catálogo e os pedidos de prêmio. A aprovação debita as estrelas do pedido uma vez. A recusa encerra o pedido, e o registro da entrega preserva o saldo. A criança acompanha o estado do pedido em **Prêmios**.
 
 O APK de debug fica em `spark/build/outputs/apk/debug/spark-debug.apk`. Para executar a instrumentação com dados fictícios, inicie os emuladores locais de Authentication e Firestore no projeto `demo-galo-spark` e use um emulador Android. A variante `galoSparkEmulatorTest` usa um pacote separado.
 

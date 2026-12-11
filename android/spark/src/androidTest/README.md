@@ -35,3 +35,5 @@ adb shell locksettings clear --old 2468
 ```
 
 The same disposable-emulator setup runs `parentSchedulesEditsAndArchivesWithoutPublishingADay`. It creates a weekday task from the parent UI, edits it to include today, submits it as a separate child, and then edits and archives it before approval. The test checks the original credit and the absence of an operator-published day. With `sparkScreenshots` enabled it writes `android-routine-form.png` and `android-routine-manager.png`.
+
+The reward test, `parentApprovesOneDebitAndDeliversTheChildsPrize`, uses separate child and parent accounts. It edits the catalog on the parent phone, requests two prizes as the child, double-taps approval and replays the approved request. It verifies a single 10-star debit, declines the second request, marks the first prize as delivered, and checks both statuses as the child. With `sparkScreenshots` enabled it captures `pedidos-spark5.png` and `catalogo-spark5.png`.

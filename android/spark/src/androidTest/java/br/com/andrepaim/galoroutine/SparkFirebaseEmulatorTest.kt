@@ -376,6 +376,112 @@ class SparkFirebaseEmulatorTest {
         } finally { auth.signOut() }
     }
 
+    @Test
+    fun parentApprovesOneDebitAndDeliversTheChildsPrize() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Ler um livro", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val prize = "Jogar bola com o pai"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            assertFalse(parentUid == childUid)
+            publish(child, childUid)
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            auth.signOut()
+            val request = db.document("${child.familyPath}/rewardRequests/videogame")
+            val second = db.document("${child.familyPath}/rewardRequests/filme")
+            fun balance() = await(db.document(child.todayPath).get(Source.SERVER)).getLong("starBalance")
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun openManager() {
+                    unlock(page, checkNotNull(pin))
+                    page.awaitEnabledButton("Gerenciar prêmios")
+                    page.click("", "#manage-rewards")
+                    page.awaitSelector("#reward-catalog")
+                }
+                fun switchTo(account: DemoAccount) {
+                    page.awaitSelector("#logout")
+                    page.click("Sair", "#logout")
+                    page.awaitText("Entrar com Google")
+                    signIn(auth, account)
+                    page.awaitText(child.task)
+                }
+                page.awaitText("Entrar com Google")
+                signIn(auth, parent)
+                openManager()
+                page.click("", "#reward-catalog")
+                page.click("", decisionButton("Editar", child.reward))
+                page.awaitSelector("#reward-name")
+                page.fill("reward-name", prize)
+                page.fill("reward-cost", "10")
+                page.fill("reward-emoji", "⚽")
+                page.click("", "#reward-save")
+                page.awaitText("Prêmio salvo.")
+                page.awaitSelector(decisionButton("Editar", prize))
+                page.capture("catalogo-spark5.png")
+                page.click("", "#reward-lock")
+                switchTo(child)
+                page.click("Prêmios", "nav a")
+                page.awaitText(prize)
+                page.click("Resgatar")
+                page.awaitText("Pedido! Aguardando aprovação")
+                val pending = await(request.get(Source.SERVER))
+                assertEquals("pending", pending.getString("status"))
+                assertEquals(childUid, pending.getString("requestedBy"))
+                val requestId = requireNotNull(pending.getString("requestId"))
+                page.awaitEnabledButton("Resgatar")
+                page.click("Resgatar")
+                page.awaitText("Filme à noite")
+                page.awaitText("Pedido! Aguardando aprovação")
+                val deadline = SystemClock.elapsedRealtime() + 10_000
+                while (!await(second.get(Source.SERVER)).exists() && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(80)
+                }
+                assertEquals("pending", await(second.get(Source.SERVER)).getString("status"))
+                page.click("Hoje", "nav a")
+                switchTo(parent)
+                openManager()
+                val approve = decisionButton("Aprovar", prize)
+                val decline = decisionButton("Recusar", "Filme à noite")
+                page.awaitSelector(approve)
+                page.awaitSelector(decline)
+                page.capture("pedidos-spark5.png")
+                assertEquals(20L, balance())
+                page.click("", approve, times = 2)
+                page.awaitText("Pedido aprovado.")
+                assertEquals(10L, balance())
+                val debit = db.document("${child.familyPath}/rewardLedger/$requestId")
+                val posted = await(debit.get(Source.SERVER))
+                assertEquals(10L, posted.getLong("stars"))
+                assertEquals(parentUid, posted.getString("reviewedBy"))
+                // Replay after a committed response is lost, in addition to the fast double tap above.
+                val retry = SparkAction.ReviewReward("videogame", requestId, SparkRewardDecision.APPROVE, UUID.randomUUID().toString())
+                assertEquals(SparkRewardChange.ACKNOWLEDGED, runBlocking {
+                    reviewSparkReward(db, parentUid, child.familyId, retry) { true }
+                })
+                page.click("", decline)
+                page.awaitText("Pedido recusado.")
+                assertEquals("declined", await(second.get(Source.SERVER)).getString("status"))
+                page.click("", decisionButton("Marcar", "$prize como entregue"))
+                page.awaitText("Prêmio marcado como entregue.")
+                assertEquals("delivered", await(request.get(Source.SERVER)).getString("status"))
+                assertEquals(posted.data, await(debit.get(Source.SERVER)).data)
+                assertEquals(10L, balance())
+                page.click("", "#reward-lock")
+                switchTo(child)
+                page.click("Prêmios", "nav a")
+                page.awaitText("Prêmio entregue")
+                page.awaitText("Pedido recusado")
+                assertEquals(10L, balance())
+            }
+        } finally { auth.signOut() }
+    }
+
     private fun assertLocked(page: SparkPage) {
         assertFalse("Painel dos Pais" in page.awaitText(REVIEW_ENTRY))
         page.awaitEnabledButton(REVIEW_ENTRY)

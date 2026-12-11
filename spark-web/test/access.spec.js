@@ -193,6 +193,54 @@ test('the official routine writes real requests and clears its screens on access
   }
 });
 
+test('a managed prize shows its saved cost and live approval and delivery status', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  const email = `prize-${randomUUID()}@example.invalid`;
+  try {
+    await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+    await context.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.goto('/');
+    await chooseAccount(page, email);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+
+    const { uid } = await getAuth(admin).getUserByEmail(email);
+    const db = getFirestore(admin);
+    const family = db.collection('families').doc(randomUUID());
+    const today = family.collection('views').doc('today');
+    const catalog = family.collection('rewardCatalog').doc('game');
+    const request = family.collection('rewardRequests').doc(catalog.id);
+    const offer = { name: 'Escolher o jogo', emoji: '🎮', description: 'Para a família', starCost: 3 };
+    await Promise.all([
+      db.doc(`memberships/${uid}`).set({ active: true, familyId: family.id }),
+      today.set({ childName: 'Galo', starBalance: 5, tasks: [] }),
+      catalog.set({ ...offer, archived: false, revision: 1 }),
+    ]);
+
+    await page.getByRole('link', { name: 'Meus prêmios' }).click();
+    await expect(page.getByText(offer.name)).toBeVisible();
+    await page.getByRole('button', { name: 'Resgatar' }).click();
+    await expect(page.getByText(/Aguardando aprovação/)).toBeVisible();
+    const submitted = (await request.get()).data();
+    expect(submitted).toMatchObject({ status: 'pending', requestedBy: uid, offer });
+    await expect(page.getByLabel('Saldo de estrelas: 5')).toBeVisible();
+
+    await catalog.update({ name: 'Outro jogo', starCost: 9, archived: true, revision: 2 });
+    const approval = db.batch();
+    approval.update(today, { starBalance: 2 });
+    approval.update(request, { status: 'approved', reviewedBy: 'reviewer', reviewedAt: new Date() });
+    await approval.commit();
+    await expect(page.getByText('Aprovado · Aguardando entrega')).toBeVisible();
+    await expect(page.getByText(offer.name)).toBeVisible();
+    await expect(page.getByText('⭐ 3')).toBeVisible();
+    await expect(page.getByLabel('Saldo de estrelas: 2')).toBeVisible();
+    await request.update({ status: 'delivered', deliveredBy: 'reviewer', deliveredAt: new Date() });
+    await expect(page.getByText(/Prêmio entregue/)).toBeVisible();
+    await expect(page.getByLabel('Saldo de estrelas: 2')).toBeVisible();
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
 test('a recurring task can be submitted without publishing a day and preserves the confirmed details', async ({ page, context }) => {
   const admin = initializeApp({ projectId: project });
   const email = `scheduled-${randomUUID()}@example.invalid`;

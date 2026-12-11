@@ -63,6 +63,10 @@ class SparkActivity : AppCompatActivity() {
     private var readJob: Job? = null
     private var accessWatch: ListenerRegistration? = null
     private var routineWatch: ListenerRegistration? = null
+    private var rewardCatalogWatch: ListenerRegistration? = null
+    private var starBalanceWatch: ListenerRegistration? = null
+    private val rewardRequestWatches = mutableMapOf<String, ListenerRegistration>()
+    private var observedRefresh: Job? = null
     private var dayRollover: Job? = null
     private var changeJob: Job? = null
     private var family: SparkFirebase.FamilyView? = null
@@ -159,6 +163,10 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.CloseRoutineManager -> review.closeManager()
             SparkAction.LoadRoutineManager -> if (online && hasInternet()) review.reloadManager()
             is SparkAction.EditRoutine -> if (online && hasInternet()) review.editRoutine(action)
+            SparkAction.OpenRewardManager -> if (online && hasInternet()) review.openRewardManager()
+            SparkAction.CloseRewardManager -> review.closeRewardManager()
+            SparkAction.LoadRewardManager -> if (online && hasInternet()) review.reloadRewardManager()
+            is SparkAction.ManageReward -> if (online && hasInternet()) review.manageReward(action)
             is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
             is SparkAction.Change -> if (!review.isOpen) changeFamily(action)
         }
@@ -349,7 +357,42 @@ class SparkActivity : AppCompatActivity() {
         if (action != null && result != null) snapshot.put(action.resultKey, result)
         baseSnapshot = snapshot
         publishSnapshot()
+        watchRewardChanges(view, today.starBalance)
         scheduleRollover()
+    }
+
+    private fun watchRewardChanges(view: SparkFirebase.FamilyView, balance: Int) {
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        val request = generation
+        val changed = {
+            if (isCurrentRead(firebase, account, request)) scheduleObservedRefresh()
+        }
+        val failed = { error: Throwable ->
+            if (isCurrentRead(firebase, account, request)) showReadError(error)
+        }
+        if (rewardCatalogWatch == null) {
+            rewardCatalogWatch = firebase.watchRewardCatalog(view.familyId, view.extras.rewardRevisions, changed, failed)
+        }
+        if (starBalanceWatch == null) {
+            starBalanceWatch = firebase.watchStarBalance(view.familyId, balance, changed, failed)
+        }
+        val latest = view.extras.rewards.associateBy { it.id }
+        (rewardRequestWatches.keys - latest.keys).forEach { rewardRequestWatches.remove(it)?.remove() }
+        latest.values.forEach { reward ->
+            rewardRequestWatches.getOrPut(reward.id) {
+                firebase.watchRewardRequest(view.familyId, reward, changed, failed)
+            }
+        }
+    }
+
+    private fun scheduleObservedRefresh() {
+        if (observedRefresh?.isActive == true) return
+        observedRefresh = scope.launch {
+            delay(100)
+            changeJob?.join()
+            refreshVisibleFamily()
+        }
     }
 
     private fun scheduleRollover() {
@@ -407,9 +450,12 @@ class SparkActivity : AppCompatActivity() {
             showFamily(view, action, changeResult(action, message = R.string.spark_change_busy))
             return
         }
+        val reward = (action as? SparkAction.RequestReward)?.let { request ->
+            view.extras.rewards.firstOrNull { it.id == request.rewardId }
+        }
         val isAvailable = when (action) {
             is SparkAction.CompleteTask -> view.today?.tasks?.any { it.id == action.taskId && it.day == action.day } == true
-            is SparkAction.RequestReward -> view.extras.rewards.any { it.id == action.rewardId }
+            is SparkAction.RequestReward -> reward != null
         }
         if (!isAvailable) {
             showFamily(view, action, changeResult(action, message = R.string.spark_change_unavailable))
@@ -428,9 +474,14 @@ class SparkActivity : AppCompatActivity() {
                             SparkSubmission.ACKNOWLEDGED -> changeResult(action, ok = true)
                             SparkSubmission.CHANGED -> changeResult(action, message = R.string.spark_task_changed)
                         }
-                        is SparkAction.RequestReward -> changeResult(action, ok = true, fresh =
-                            firebase.requestReward(account, view.familyId, action.rewardId, action.requestId),
-                        )
+                        is SparkAction.RequestReward -> when (
+                            firebase.requestReward(account, view.familyId, action, checkNotNull(reward).details)
+                        ) {
+                            SparkRewardChange.FRESH -> changeResult(action, ok = true, fresh = true)
+                            SparkRewardChange.ACKNOWLEDGED -> changeResult(action, ok = true)
+                            SparkRewardChange.STALE -> changeResult(action, message = R.string.spark_reward_stale)
+                            SparkRewardChange.INSUFFICIENT -> changeResult(action, message = R.string.spark_reward_insufficient)
+                        }
                     }
                 }
             } catch (_: TimeoutCancellationException) {
@@ -484,6 +535,14 @@ class SparkActivity : AppCompatActivity() {
         accessWatch = null
         routineWatch?.remove()
         routineWatch = null
+        rewardCatalogWatch?.remove()
+        rewardCatalogWatch = null
+        starBalanceWatch?.remove()
+        starBalanceWatch = null
+        rewardRequestWatches.values.forEach(ListenerRegistration::remove)
+        rewardRequestWatches.clear()
+        observedRefresh?.cancel()
+        observedRefresh = null
         dayRollover?.cancel()
         dayRollover = null
         changeJob?.cancel()

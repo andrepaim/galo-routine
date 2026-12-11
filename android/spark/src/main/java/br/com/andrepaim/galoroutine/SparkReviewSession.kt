@@ -55,6 +55,10 @@ internal class SparkReviewSession(
     private var managerItems = emptyList<SparkRoutineTask>()
     private var managerWork: Job? = null
     private var managerWriting: String? = null
+    private var rewardManager: JSONObject? = null
+    private var rewardData = SparkRewardManagerData()
+    private var rewardWork: Job? = null
+    private var rewardWriting: String? = null
 
     var snapshot: JSONObject? = null
         private set
@@ -140,7 +144,7 @@ internal class SparkReviewSession(
     fun load(date: LocalDate) {
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
-        if (manager != null || writingRequest != null || date > sparkDay()) return
+        if (manager != null || rewardManager != null || writingRequest != null || date > sparkDay()) return
         work?.cancel()
         day = date
         items = emptyList()
@@ -152,7 +156,7 @@ internal class SparkReviewSession(
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
         val date = day ?: return
-        if (manager != null || writingRequest == action.requestId) return
+        if (manager != null || rewardManager != null || writingRequest == action.requestId) return
         if (work?.isActive == true || date != action.day ||
             items.none { it.id == action.taskId && it.submissionId == action.submissionId }) {
             snapshot?.put("result", result(action, R.string.spark_review_stale))
@@ -188,7 +192,7 @@ internal class SparkReviewSession(
     }
 
     fun openManager() {
-        if (manager == null && writingRequest == null) loadManager()
+        if (manager == null && rewardManager == null && writingRequest == null) loadManager()
     }
 
     fun closeManager() {
@@ -296,6 +300,135 @@ internal class SparkReviewSession(
             R.string.spark_routine_saved
         } else R.string.spark_routine_archived))
 
+    fun openRewardManager() {
+        if (rewardManager == null && manager == null && writingRequest == null) loadRewardManager()
+    }
+
+    fun closeRewardManager() {
+        if (rewardManager == null || rewardWriting != null) return
+        resetRewardManager()
+        snapshot?.remove("rewardManager")
+        publish()
+    }
+
+    fun reloadRewardManager() {
+        if (rewardManager != null && rewardWriting == null) loadRewardManager()
+    }
+
+    private fun loadRewardManager() {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        rewardWork?.cancel()
+        rewardData = SparkRewardManagerData()
+        showRewardManager("loading")
+        rewardWork = scope.launch { readRewardManager(target, permit) }
+    }
+
+    fun manageReward(action: SparkAction.ManageReward) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (rewardManager?.optString("state") != "ready" || rewardWork?.isActive == true) return
+        val current = rewardData.catalog.firstOrNull { it.id == action.rewardId }
+        if (action is SparkAction.EditReward && action.rewardId != null &&
+            (current?.revision != action.revision || current.archived)) {
+            showRewardManager("ready", result = rewardResult(action, R.string.spark_reward_stale))
+            return
+        }
+        rewardWriting = action.requestId
+        showRewardManager("ready")
+        rewardWork = scope.launch {
+            val message = try {
+                val updated = withTimeout(SERVER_TIMEOUT) {
+                    when (action) {
+                        is SparkAction.EditReward -> target.firebase.editReward(
+                            target.uid, target.familyId, action, current, permit::isValid,
+                        )
+                        is SparkAction.ReviewReward -> target.firebase.reviewReward(
+                            target.uid, target.familyId, action, permit::isValid,
+                        )
+                    }
+                }
+                if (currentUnlock(target) !== permit) return@launch
+                when (updated) {
+                    SparkRewardChange.FRESH, SparkRewardChange.ACKNOWLEDGED -> {
+                        onFamilyChanged()
+                        null
+                    }
+                    SparkRewardChange.STALE -> R.string.spark_reward_stale
+                    SparkRewardChange.INSUFFICIENT -> R.string.spark_reward_insufficient
+                }
+            } catch (_: TimeoutCancellationException) {
+                R.string.spark_reward_write_error
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (currentUnlock(target) !== permit) return@launch
+                if (accessLost(error)) {
+                    setAccess(false)
+                    return@launch
+                }
+                R.string.spark_reward_write_error
+            }
+            if (currentUnlock(target) === permit) readRewardManager(target, permit, rewardResult(action, message))
+        }
+    }
+
+    private suspend fun readRewardManager(target: Account, permit: Unlock, result: JSONObject? = null) {
+        try {
+            val data = withTimeout(SERVER_TIMEOUT) { target.firebase.readRewardManager(target.uid, target.familyId) }
+            if (currentUnlock(target) !== permit) return
+            rewardData = data
+            rewardWriting = null
+            showRewardManager("ready", result = result)
+        } catch (_: TimeoutCancellationException) {
+            if (currentUnlock(target) === permit) rewardReadFailed(result)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (currentUnlock(target) !== permit) return
+            if (accessLost(error)) setAccess(false) else rewardReadFailed(result)
+        }
+    }
+
+    private fun rewardReadFailed(result: JSONObject?) {
+        rewardData = SparkRewardManagerData()
+        rewardWriting = null
+        showRewardManager("error", R.string.spark_reward_read_error, result)
+    }
+
+    private fun showRewardManager(state: String, message: Int? = null, result: JSONObject? = null) {
+        rewardManager = JSONObject().put("state", state)
+            .put("items", JSONArray(rewardData.catalog.map(SparkRewardOffer::toJson)))
+            .put("requests", JSONArray(rewardData.requests.map(SparkRequestedReward::toJson)))
+            .put("busy", rewardWriting != null)
+            .put("message", message?.let(activity::getString))
+            .put("result", result)
+        snapshot?.put("rewardManager", rewardManager)
+        publish()
+    }
+
+    private fun resetRewardManager() {
+        rewardWork?.cancel()
+        rewardWork = null
+        rewardWriting = null
+        rewardData = SparkRewardManagerData()
+        rewardManager = null
+    }
+
+    private fun rewardResult(action: SparkAction.ManageReward, message: Int?): JSONObject {
+        val confirmation = when (action) {
+            is SparkAction.SaveReward -> R.string.spark_reward_saved
+            is SparkAction.ArchiveReward -> R.string.spark_reward_archived
+            is SparkAction.ReviewReward -> when (action.decision) {
+                SparkRewardDecision.APPROVE -> R.string.spark_reward_approved
+                SparkRewardDecision.DECLINE -> R.string.spark_reward_declined
+                SparkRewardDecision.DELIVER -> R.string.spark_reward_delivered
+            }
+        }
+        return JSONObject().put("requestId", action.requestId).put("ok", message == null)
+            .put("message", activity.getString(message ?: confirmation))
+    }
+
     private fun setAccess(active: Boolean) {
         if (active) {
             if (hasGrant) return
@@ -375,6 +508,7 @@ internal class SparkReviewSession(
         day = null
         items = emptyList()
         resetManager()
+        resetRewardManager()
         if (!keepPrompt) {
             val pending = request
             request = null
@@ -388,6 +522,8 @@ internal class SparkReviewSession(
             .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
             .put("canManageRoutine", unlock != null)
             .put("manager", manager)
+            .put("canManageRewards", unlock != null)
+            .put("rewardManager", rewardManager)
             .put("busy", writingRequest != null)
             .put("message", message?.let(activity::getString))
             .put("result", result)

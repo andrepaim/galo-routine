@@ -273,6 +273,136 @@ service cloud.firestore {
         && getAfter(today).data.starBalance == get(today).data.starBalance + data.stars;
     }
 
+    function legacyRewardPath(familyId, rewardId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId);
+    }
+
+    function rewardCatalogPath(familyId, rewardId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardCatalog/$(rewardId);
+    }
+
+    function rewardRequestPath(familyId, rewardId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardRequests/$(rewardId);
+    }
+
+    function rewardLedgerPath(familyId, requestId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardLedger/$(requestId);
+    }
+
+    function rewardApprovalPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId)/private/rewardApproval;
+    }
+
+    function validStarCost(stars) {
+      return stars is int && stars >= 1 && stars <= 1000000;
+    }
+
+    function validRewardFields(data) {
+      return data.name is string && data.name.matches('(?s).{1,120}') && data.name.matches('(?s).*\\S.*')
+        && data.emoji is string && data.emoji.matches('(?s).{1,16}') && data.emoji.matches('(?s).*\\S.*')
+        && data.description is string && data.description.matches('(?s).{0,280}')
+        && validStarCost(data.starCost);
+    }
+
+    function validRewardCatalog(data) {
+      return data.keys().hasOnly(['name', 'emoji', 'description', 'starCost', 'archived', 'revision'])
+        && validRewardFields(data) && data.archived is bool && data.revision is int && data.revision >= 1;
+    }
+
+    function validLegacyReward(data) {
+      return data.keys().hasOnly(['starCost']) && validStarCost(data.starCost);
+    }
+
+    function validRewardRequest(data) {
+      let offer = data.get('offer', null);
+      let requestFields = ['status', 'requestedBy', 'requestId', 'requestedAt', 'offer'];
+      let reviewFields = ['reviewedBy', 'reviewedAt'];
+      return validSubmissionId(data.requestId) && data.requestedBy is string && data.requestedAt is timestamp
+        && (!('offer' in data) || (offer is map && validRewardFields(offer)
+          && offer.keys().hasOnly(['name', 'emoji', 'description', 'starCost'])))
+        && (data.status == 'pending' ? data.keys().hasOnly(requestFields)
+          : data.reviewedBy is string && data.reviewedAt is timestamp
+            && (data.status in ['approved', 'declined'] ? data.keys().hasOnly(requestFields.concat(reviewFields))
+              : data.status == 'delivered' && data.deliveredBy is string && data.deliveredAt is timestamp
+                && data.keys().hasOnly(requestFields.concat(reviewFields).concat(['deliveredBy', 'deliveredAt']))));
+    }
+
+    function rewardRequestCost(familyId, rewardId, data) {
+      // Spark.4 requests use the original, immutable published price, even after a catalog edit.
+      return 'offer' in data ? data.offer.starCost : get(legacyRewardPath(familyId, rewardId)).data.starCost;
+    }
+
+    function matchesRewardCatalog(data, offer) {
+      return validRewardCatalog(offer) && !offer.archived && data.offer == {
+        'name': offer.name, 'emoji': offer.emoji, 'description': offer.description, 'starCost': offer.starCost
+      };
+    }
+
+    function requestsReward(familyId, rewardId) {
+      let data = request.resource.data;
+      let catalog = rewardCatalogPath(familyId, rewardId);
+      let today = /databases/$(database)/documents/families/$(familyId)/views/today;
+      let stars = rewardRequestCost(familyId, rewardId, data);
+      return validRewardRequest(data) && data.status == 'pending' && data.requestedAt == request.time
+        && data.requestedBy == request.auth.uid && validStarCost(stars)
+        && (existsAfter(catalog) ? matchesRewardCatalog(data, getAfter(catalog).data)
+          : !('offer' in data) && validLegacyReward(get(legacyRewardPath(familyId, rewardId)).data))
+        && get(today).data.starBalance >= stars;
+    }
+
+    function reviewsReward(before, after) {
+      return before.status == 'pending' && after.status in ['approved', 'declined']
+        && after.diff(before).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt'])
+        && after.reviewedBy == request.auth.uid && after.reviewedAt == request.time;
+    }
+
+    function deliversReward(before, after) {
+      return before.status == 'approved' && after.status == 'delivered'
+        && after.diff(before).affectedKeys().hasOnly(['status', 'deliveredBy', 'deliveredAt'])
+        && after.deliveredBy == request.auth.uid && after.deliveredAt == request.time;
+    }
+
+    function newRewardLedger(familyId, requestId) {
+      let path = rewardLedgerPath(familyId, requestId);
+      return !exists(path) && existsAfter(path);
+    }
+
+    function validRewardLedger(data, requestId) {
+      return data.keys().hasOnly(['rewardId', 'requestId', 'stars', 'reviewedBy', 'createdAt'])
+        && validTaskId(data.rewardId) && validSubmissionId(requestId) && data.requestId == requestId
+        && validStarCost(data.stars) && data.reviewedBy is string && data.createdAt is timestamp;
+    }
+
+    function validRewardApproval(data) {
+      return data.keys().hasOnly(['rewardId', 'requestId'])
+        && validTaskId(data.rewardId) && validSubmissionId(data.requestId);
+    }
+
+    function debitsReward(familyId) {
+      let approval = getAfter(rewardApprovalPath(familyId)).data;
+      let balance = request.resource.data.starBalance;
+      return validRewardApproval(approval) && newRewardLedger(familyId, approval.requestId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starBalance'])
+        && balance is int && balance >= 0 && balance <= 1000000
+        && balance == resource.data.starBalance - getAfter(rewardLedgerPath(familyId, approval.requestId)).data.stars;
+    }
+
+    function createsRewardLedger(familyId, requestId) {
+      let data = request.resource.data;
+      let rewardRequest = rewardRequestPath(familyId, data.rewardId);
+      let before = get(rewardRequest).data;
+      let approved = getAfter(rewardRequest).data;
+      let approval = rewardApprovalPath(familyId);
+      let pointer = {'rewardId': data.rewardId, 'requestId': requestId};
+      let today = /databases/$(database)/documents/families/$(familyId)/views/today;
+      let balance = get(today).data.starBalance;
+      return validRewardLedger(data, requestId) && data.reviewedBy == request.auth.uid && data.createdAt == request.time
+        && reviewsReward(before, approved) && approved.status == 'approved' && approved.requestId == requestId
+        && data.stars == rewardRequestCost(familyId, data.rewardId, before) && balance >= data.stars
+        && getAfter(approval).data == pointer && (!exists(approval) || get(approval).data != pointer)
+        && getAfter(today).data.starBalance == balance - data.stars;
+    }
+
     match /memberships/{uid} {
       allow get: if verifiedGoogle()
         && request.auth.uid == uid
@@ -284,10 +414,10 @@ service cloud.firestore {
         && activeMember(familyId)
         && (resource == null || validToday(resource.data));
       allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
-        && creditsApproval(familyId);
+        && (creditsApproval(familyId) || debitsReward(familyId));
     }
 
-    // These three projections are written only by the trusted publisher.
+    // These projections are written only by the trusted publisher.
     match /clubFeed/current {
       allow get: if verifiedGoogle()
         && activeMember(get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId)
@@ -301,18 +431,47 @@ service cloud.firestore {
           && resource.data.items.size() <= 24));
     }
 
+    match /families/{familyId}/rewardOffers/{rewardId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
+        && (resource == null || validLegacyReward(resource.data));
+    }
+
+    match /families/{familyId}/rewardCatalog/{rewardId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
+        && (resource == null || validRewardCatalog(resource.data));
+      allow list: if verifiedGoogle() && activeMember(familyId);
+      allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
+        && validRewardCatalog(request.resource.data) && request.resource.data.revision == 1
+        && (!request.resource.data.archived
+          || get(legacyRewardPath(familyId, rewardId)).data.starCost == request.resource.data.starCost);
+      allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
+        && validRewardCatalog(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+    }
+
     match /families/{familyId}/rewardRequests/{rewardId} {
       allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
-        && (resource == null || resource.data.keys().hasOnly(['status', 'requestedBy', 'requestId', 'requestedAt']));
+        && (resource == null || validRewardRequest(resource.data));
+      allow list: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId);
       allow create: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
-        && request.resource.data.keys().hasOnly(['status', 'requestedBy', 'requestId', 'requestedAt'])
-        && validSubmissionId(request.resource.data.requestId)
-        && request.resource.data.status == 'pending' && request.resource.data.requestedAt == request.time
-        && request.resource.data.requestedBy == request.auth.uid
-        && get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost is int
-        && get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost > 0
-        && get(/databases/$(database)/documents/families/$(familyId)/views/today).data.starBalance
-          >= get(/databases/$(database)/documents/families/$(familyId)/rewardOffers/$(rewardId)).data.starCost;
+        && requestsReward(familyId, rewardId);
+      allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
+        && validRewardRequest(resource.data) && validRewardRequest(request.resource.data)
+        && (reviewsReward(resource.data, request.resource.data)
+          && (request.resource.data.status == 'declined' || newRewardLedger(familyId, resource.data.requestId)
+            && getAfter(rewardLedgerPath(familyId, resource.data.requestId)).data.rewardId == rewardId)
+          || deliversReward(resource.data, request.resource.data));
+    }
+
+    match /families/{familyId}/rewardLedger/{requestId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validSubmissionId(requestId)
+        && (resource == null || validRewardLedger(resource.data, requestId));
+      allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && createsRewardLedger(familyId, requestId);
+    }
+
+    match /families/{familyId}/private/rewardApproval {
+      allow create, update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && validRewardApproval(request.resource.data) && newRewardLedger(familyId, request.resource.data.requestId);
     }
 
     match /families/{familyId}/reviewers/{uid} {

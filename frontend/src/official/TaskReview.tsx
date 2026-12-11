@@ -94,9 +94,14 @@ export function TaskReview({ review, childName, dispatch }: {
             onClick={lock}>Voltar para o filho</button>
         </header>
 
-        {review.canManageRoutine && <button type="button" id="manage-routine"
-          className="mb-4 min-h-11 rounded-xl bg-star-gold px-4 py-2.5 text-sm font-bold text-galo-black disabled:opacity-60"
-          disabled={busy} onClick={() => dispatch({ type: 'openRoutineManager' })}>Gerenciar tarefas</button>}
+        {(review.canManageRoutine || review.canManageRewards) && <div className="mb-4 flex flex-wrap gap-2">
+          {review.canManageRoutine && <button type="button" id="manage-routine"
+            className="min-h-11 rounded-xl bg-star-gold px-4 py-2.5 text-sm font-bold text-galo-black disabled:opacity-60"
+            disabled={busy} onClick={() => dispatch({ type: 'openRoutineManager' })}>Gerenciar tarefas</button>}
+          {review.canManageRewards && <button type="button" id="manage-rewards"
+            className="min-h-11 rounded-xl bg-star-gold px-4 py-2.5 text-sm font-bold text-galo-black disabled:opacity-60"
+            disabled={busy} onClick={() => dispatch({ type: 'openRewardManager' })}>Gerenciar prêmios</button>}
+        </div>}
 
         <div className="mb-6 bg-card-bg border border-card-border rounded-xl p-[min(1rem,4vw)]">
           <label className="block mb-2 font-semibold text-text-primary" htmlFor="review-day">Dia da revisão</label>

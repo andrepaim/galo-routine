@@ -77,7 +77,7 @@ async function start() {
     });
     const items = rewards.items.map(reward => {
       if (reward.requested) rewardPatches.delete(reward.id);
-      return rewardPatches.has(reward.id) ? { ...reward, requested: true } : reward;
+      return rewardPatches.has(reward.id) ? { ...reward, requested: true, requestStatus: 'pending' } : reward;
     });
     render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news,
       completion: taskResult, redemption: rewardResult });
@@ -186,7 +186,7 @@ async function start() {
     rewardResult = undefined;
     show('today', screen.family);
     try {
-      await store.requestReward({ uid, familyId, rewardId: reward.id, requestId });
+      await store.requestReward({ uid, familyId, rewardId: reward.id, requestId, expected: reward });
       if (!sameFamily(scope)) return;
       rewardPatches.add(reward.id);
       rewardResult = { requestId, ok: true };

@@ -15,6 +15,8 @@ export interface OfficialTask {
   startTime?: string;
 }
 
+export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered';
+
 export interface OfficialReward {
   id: string;
   name: string;
@@ -24,6 +26,7 @@ export interface OfficialReward {
   availability?: 'limited' | 'unlimited';
   quantity?: number;
   requested?: boolean;
+  requestStatus?: RewardRequestStatus;
 }
 
 interface Collection<T> {
@@ -68,7 +71,38 @@ export interface RoutineManagerState {
   result?: CommandResult;
 }
 
+export interface RewardFields {
+  name: string;
+  emoji: string;
+  description: string;
+  starCost: number;
+}
+
+export interface ManagedReward extends RewardFields {
+  id: string;
+  archived: boolean;
+  revision: number;
+}
+
+export interface FamilyRewardRequest extends RewardFields {
+  id: string;
+  requestId: string;
+  status: RewardRequestStatus;
+  requestedAt?: string;
+}
+
+export interface RewardManagerState {
+  state: 'loading' | 'ready' | 'error';
+  items: ManagedReward[];
+  requests: FamilyRewardRequest[];
+  busy?: boolean;
+  message?: string;
+  result?: CommandResult;
+}
+
 export interface OfficialReview {
+  canManageRewards?: boolean;
+  rewardManager?: RewardManagerState;
   canManageRoutine?: boolean;
   manager?: RoutineManagerState;
   status: 'locked' | 'unlocking' | 'loading' | 'ready' | 'error';
@@ -96,11 +130,16 @@ export interface OfficialSnapshot {
 
 export type OfficialAction =
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
-      | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager' }
+      | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
+      | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
   | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string; expectedStars?: number }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }
   | ({ type: 'saveRoutineTask'; taskId: string | null; revision: number; requestId: string } & RoutineTaskFields)
   | { type: 'archiveRoutineTask'; taskId: string; revision: number; requestId: string }
+  | ({ type: 'saveReward'; rewardId: string | null; revision: number; requestId: string } & RewardFields)
+  | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
+  | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
+      decision: 'approve' | 'decline' | 'deliver'; requestId: string }
   | { type: 'openArticle'; articleId: string };
