@@ -181,6 +181,8 @@ export interface OfficialSnapshot {
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
   newsHistory?: OfficialNewsHistory;
+  progressEnabled?: boolean;
+  progress?: import('./ui/progress').ProgressResult;
   completion?: CommandResult & { celebrate?: boolean };
   withdrawal?: CommandResult;
   redemption?: CommandResult;
@@ -212,5 +214,6 @@ export type OfficialAction =
   | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
   | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
       decision: 'approve' | 'decline' | 'deliver' | 'refund'; requestId: string }
+  | { type: 'loadProgress'; scope: string; requestId: string; page: number }
   | { type: 'openArticle'; articleId: string }
   | { type: 'markArticleSeen'; articleId: string; scope: string };

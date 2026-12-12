@@ -28,6 +28,7 @@ internal sealed interface SparkAction {
         val requestId: String,
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
+    data class LoadProgress(val scope: String, val requestId: String, val page: Int) : SparkAction
     data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
     sealed interface FamilyAction : SparkAction
     data object LoadFamily : FamilyAction
@@ -238,6 +239,11 @@ internal sealed interface SparkAction {
                 "openArticle" -> {
                     if (envelope.length() != 2) return null
                     OpenArticle(envelope.id("articleId") ?: return null)
+                }
+                "loadProgress" -> {
+                    val page = envelope.opt("page") as? Int ?: return null
+                    if (envelope.length() != 4 || page < 0 || page == Int.MAX_VALUE) return null
+                    LoadProgress(envelope.uuid("scope") ?: return null, envelope.uuid("requestId") ?: return null, page)
                 }
                 "markArticleSeen" -> {
                     if (envelope.length() != 3) return null

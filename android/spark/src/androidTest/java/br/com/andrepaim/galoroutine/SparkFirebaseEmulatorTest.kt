@@ -111,6 +111,20 @@ class SparkFirebaseEmulatorTest {
                 assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, current) })
                 assertEquals(replacement, await(ledger.get(Source.SERVER)).getString("submissionId"))
                 assertEquals(22L, await(today.get(Source.SERVER)).getLong("starBalance"))
+
+                val stars = "button[aria-label='Saldo de estrelas: 22']"
+                page.awaitSelector(stars)
+                page.click("22", stars)
+                page.awaitText("Tudo aprovado!")
+                page.awaitText("1 dia")
+                page.capture("progresso-spark13.png")
+                page.click("Extrato")
+                page.awaitText("Tarefa aprovada")
+                page.awaitElementText("[aria-label='Movimentações'] li p:first-child", child.task)
+                page.awaitText("+2")
+                page.capture("extrato-spark13.png")
+                page.back()
+                page.awaitSelector("[aria-label='Meu progresso'][role='dialog']", present = false)
             }
         } finally {
             auth.signOut()

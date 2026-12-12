@@ -39,6 +39,8 @@ async function start() {
   let answeringInvite = false;
   let screen;
   let day;
+  let progressResult;
+  let progressRequest;
   let taskResult;
   let withdrawalResult;
   let withdrawnSubmission;
@@ -50,6 +52,7 @@ async function start() {
 
   function clearCommands() {
     taskResult = withdrawalResult = withdrawnSubmission = rewardResult = taskInFlight = rewardInFlight = undefined;
+    progressRequest = progressResult = undefined;
     taskPatches.clear();
     rewardPatches.clear();
   }
@@ -99,6 +102,7 @@ async function start() {
       return { ...reward, requested: true, requestStatus: 'pending', requestId: patch.requestId };
     });
     render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory,
+      progressEnabled: true, progress: progressResult,
       completion: taskResult, withdrawal: withdrawalResult, redemption: rewardResult });
   }
 
@@ -281,6 +285,25 @@ async function start() {
     }
   }
 
+  async function loadProgress(action) {
+    if (!store || auth.currentUser?.uid !== storeUid || !sameFamily(action.scope)) return;
+    progressRequest = action;
+    let timeout;
+    let result;
+    try {
+      const deadline = new Promise((_, reject) => { timeout = setTimeout(reject, 15000); });
+      const data = await Promise.race([store.readProgress(screen.family.familyId, action), deadline]);
+      result = { status: 'ready', ...data };
+    } catch {
+      result = { status: 'error' };
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (progressRequest !== action || auth.currentUser?.uid !== storeUid || !sameFamily(action.scope)) return;
+    progressResult = { ...result, requestId: action.requestId };
+    show('today', screen.family);
+  }
+
   handle = action => {
     switch (action.type) {
       case 'login': return login();
@@ -291,6 +314,7 @@ async function start() {
       case 'withdrawTask': return withdrawTask(action);
       case 'requestReward': return requestReward(action);
       case 'answerInvite': return answerInvite(action);
+      case 'loadProgress': return loadProgress(action);
       case 'markArticleSeen': {
         if (!store || auth.currentUser?.uid !== storeUid || !sameFamily(action.scope)) return;
         const { familyId, news } = screen.family;
