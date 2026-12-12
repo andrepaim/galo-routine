@@ -12,6 +12,7 @@ internal sealed interface SparkAction {
     data object Retry : SparkAction
     data object SignOut : SparkAction
     data object SwitchAccount : SparkAction
+    data object ConfigurePin : SparkAction
     data object OpenTaskReview : SparkAction
     data object CloseTaskReview : SparkAction
     data class LoadTaskReview(val day: LocalDate) : SparkAction
@@ -27,7 +28,12 @@ internal sealed interface SparkAction {
         val requestId: String,
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
+    data class LoadProgress(val scope: String, val requestId: String, val page: Int) : SparkAction
     data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
+    sealed interface FamilyAction : SparkAction
+    data object LoadFamily : FamilyAction
+    data class RemoveMember(val uid: String) : FamilyAction
+    data class SavePlayer(val name: String, val nickname: String, val avatar: String, val revision: Int) : FamilyAction
     data class Invite(val email: String, val parent: Boolean, val cancel: Boolean, val requestId: String) : SparkAction
     data class AnswerInvite(val id: String, val accept: Boolean) : SparkAction
     data object OpenRoutineManager : SparkAction
@@ -53,6 +59,7 @@ internal sealed interface SparkAction {
         override val requestId: String,
         val stock: Int? = null,
         val updatesStock: Boolean = false,
+        val matchDay: LocalDate? = null,
     ) : EditReward
 
     data class ArchiveReward(
@@ -79,6 +86,7 @@ internal sealed interface SparkAction {
         override val revision: Int,
         val details: SparkTaskDetails,
         val weekdays: List<Int>,
+        val matchDay: LocalDate?,
         override val requestId: String,
     ) : EditRoutine
 
@@ -137,7 +145,25 @@ internal sealed interface SparkAction {
                 "signOut" -> SignOut.onlyWithType(envelope)
                 "switchAccount" -> SwitchAccount.onlyWithType(envelope)
                 "openTaskReview" -> OpenTaskReview.onlyWithType(envelope)
+                "configurePin" -> ConfigurePin.onlyWithType(envelope)
                 "closeTaskReview" -> CloseTaskReview.onlyWithType(envelope)
+                "loadFamily" -> LoadFamily.onlyWithType(envelope)
+                "removeMember" -> {
+                    val uid = envelope.opt("uid") as? String ?: return null
+                    if (envelope.length() != 2 || !uid.matches(Regex("[a-zA-Z0-9_-]{1,128}"))) return null
+                    RemoveMember(uid)
+                }
+                "savePlayer" -> {
+                    if (envelope.length() != 5) return null
+                    val name = (envelope.opt("name") as? String)?.trim() ?: return null
+                    val nickname = (envelope.opt("nickname") as? String)?.trim() ?: return null
+                    val avatar = envelope.opt("avatar") as? String ?: return null
+                    val rev = envelope.revision() ?: return null
+                    if (name.isBlank() || name.codePointCount(0, name.length) > 80 ||
+                        nickname.codePointCount(0, nickname.length) > 24 || (name + nickname).any(Char::isISOControl) ||
+                        avatar !in setOf("⚽", "🐓", "⭐", "🏆", "🦅", "🥅") || rev >= 1_000_000) return null
+                    SavePlayer(name, nickname, avatar, rev)
+                }
                 "invite" -> {
                     val email = (envelope.opt("email") as? String)?.trim()?.lowercase() ?: return null
                     if (email.length > 254 || !email.matches(Regex("[^@/ ]+@[^@/ ]+[.][^@/ ]+"))) return null
@@ -216,6 +242,11 @@ internal sealed interface SparkAction {
                     if (envelope.length() != 2) return null
                     OpenArticle(envelope.id("articleId") ?: return null)
                 }
+                "loadProgress" -> {
+                    val page = envelope.opt("page") as? Int ?: return null
+                    if (envelope.length() != 4 || page < 0 || page == Int.MAX_VALUE) return null
+                    LoadProgress(envelope.uuid("scope") ?: return null, envelope.uuid("requestId") ?: return null, page)
+                }
                 "markArticleSeen" -> {
                     if (envelope.length() != 3) return null
                     MarkArticleSeen(envelope.id("articleId") ?: return null, envelope.uuid("scope") ?: return null)
@@ -266,7 +297,8 @@ internal sealed interface SparkAction {
 
         private fun JSONObject.parseSaveReward(): SaveReward? {
             val updatesStock = has("stock")
-            if (length() != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
+            val matchDay = if (has("matchDay")) parseMatchDay(opt("matchDay")) ?: return null else null
+            if (length() - (if (matchDay == null) 0 else 1) != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
             val rewardId = if (isNull("rewardId")) null else id("rewardId") ?: return null
             val revision = revision() ?: return null
             if (rewardId == null && revision != 0) return null
@@ -283,11 +315,12 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock)
+            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock, matchDay)
         }
 
         private fun JSONObject.parseSaveRoutineTask(): SaveRoutineTask? {
-            if (length() != (if (has("taskId")) 9 else 8)) return null
+            val matchDay = if (has("matchDay")) parseMatchDay(opt("matchDay")) ?: return null else null
+            if (length() - (if (matchDay == null) 0 else 1) != (if (has("taskId")) 9 else 8)) return null
             val taskId = if (isNull("taskId")) null else id("taskId") ?: return null
             val revision = revision() ?: return null
             if (taskId == null && revision != 0) return null
@@ -305,7 +338,8 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveRoutineTask(taskId, revision, details, weekdays, requestId)
+            if (matchDay != null && weekdays != listOf(matchDay.dayOfWeek.value)) return null
+            return SaveRoutineTask(taskId, revision, details, weekdays, matchDay, requestId)
         }
 
         private fun JSONObject.reviewDay(): LocalDate? {

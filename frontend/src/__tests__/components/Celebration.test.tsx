@@ -28,6 +28,7 @@ describe('Celebration', () => {
   it('says "Dia completo!" with the full burst when the day is done', () => {
     const { container } = show({ finishedCount: 2, stars: 1, dayComplete: true });
     expect(screen.getByRole('status')).toHaveTextContent('Dia completo!');
+    expect(screen.getByRole('status')).toHaveTextContent('2 de 2 · Missão cumprida');
     expect(screen.queryByText('Golaço!')).toBeNull();
     expect(particles(container)).toBe(16);
   });

@@ -38,6 +38,16 @@ interface Collection<T> {
   items: T[];
 }
 
+export interface ClubMatch {
+  date: string;
+  time: string;
+  competition: string;
+  venue: string;
+  side: 'home' | 'away';
+  opponent: string;
+  source: 'Atlético' | 'ESPN';
+}
+
 export interface OfficialNewsHistory extends Collection<string> {
   /** IDs in most recently seen order, with tokens to identify newly confirmed views. */
   seenAt?: Record<string, string>;
@@ -82,6 +92,7 @@ export interface ReviewItem {
 }
 
 export interface RoutineTaskFields {
+  matchDay?: string;
   name: string;
   emoji: string;
   starValue: number;
@@ -104,6 +115,7 @@ export interface RoutineManagerState {
 }
 
 export interface RewardFields {
+  matchDay?: string;
   name: string;
   emoji: string;
   description: string;
@@ -133,7 +145,23 @@ export interface RewardManagerState {
   result?: CommandResult;
 }
 
+export interface PlayerProfile {
+  name: string;
+  nickname: string;
+  avatar: string;
+  revision: number;
+}
+
+export interface FamilyPanel {
+  state: 'loading' | 'ready' | 'error';
+  player?: PlayerProfile;
+  members?: { uid: string; email?: string; parent: boolean; owner: boolean }[];
+  result?: 'saved' | 'removed';
+}
+
 export interface OfficialReview {
+  parentPin?: boolean;
+  family?: FamilyPanel;
   canInvite?: boolean;
   inviteResult?: CommandResult;
   canManageRewards?: boolean;
@@ -155,15 +183,19 @@ export interface OfficialSnapshot {
   authenticated?: boolean;
   canRetry?: boolean;
   offline?: boolean;
+  needsRoutine?: boolean;
   proofEnabled?: boolean;
   proofAttachment?: TaskProofAttachment;
   taskSyncNotice?: string;
   scope?: string;
   labels?: { appTitle?: string; todayTitle?: string; todayHeadline?: string; todayBalance?: string; todayTasks?: string };
-  today?: { childName: string; starBalance: number; tasks: OfficialTask[] };
+  today?: { childName: string; avatar?: string; starBalance: number; tasks: OfficialTask[] };
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
+  matches?: ClubMatch[];
   newsHistory?: OfficialNewsHistory;
+  progressEnabled?: boolean;
+  progress?: import('./ui/progress').ProgressResult;
   completion?: CommandResult & { celebrate?: boolean };
   withdrawal?: CommandResult;
   redemption?: CommandResult;
@@ -172,9 +204,12 @@ export interface OfficialSnapshot {
 }
 
 export type OfficialAction =
+  | { type: 'loadFamily' }
+  | ({ type: 'savePlayer' } & PlayerProfile)
+  | { type: 'removeMember'; uid: string }
   | { type: 'invite'; email: string; parent: boolean; cancel: boolean; requestId: string }
   | { type: 'answerInvite'; id: string; accept: boolean }
-  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
+  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'configurePin' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
   | ({ type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
@@ -192,5 +227,6 @@ export type OfficialAction =
   | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
   | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
       decision: 'approve' | 'decline' | 'deliver' | 'refund'; requestId: string }
+  | { type: 'loadProgress'; scope: string; requestId: string; page: number }
   | { type: 'openArticle'; articleId: string }
   | { type: 'markArticleSeen'; articleId: string; scope: string };

@@ -85,6 +85,8 @@ test('the scheduled publisher can only replace the club edition, never read or w
   const feed = doc(publisher,'clubFeed/current');
   await assertSucceeds(getDocFromServer(feed));
   await assertSucceeds(setDoc(feed,edition));
+  await assertSucceeds(setDoc(feed,{...edition,matches:[{opponent:"Outro"}]}));
+  await assertFails(setDoc(feed,{...edition,matches:Array(13).fill({opponent:"Outro"})}));
   await assertFails(setDoc(feed,{...edition,items:[]}));
   await assertFails(setDoc(feed,{...edition,items:Array(31).fill({id:'story'})}));
   await assertFails(setDoc(feed,{...edition,extra:1}));
@@ -93,4 +95,16 @@ test('the scheduled publisher can only replace the club edition, never read or w
   await assertFails(getDocFromServer(doc(publisher,'families/A/views/today')));
   await assertFails(setDoc(doc(publisher,'families/A/newsHistory/story'),{seenAt:serverTimestamp()}));
   await assertFails(deleteDoc(feed));
+});
+
+test('match rewards close to new requests after their São Paulo calendar day', async () => {
+  const child = env.authenticatedContext('child', claims).firestore();
+  const offer = {name:'Noite do Galo', emoji:'📺', description:'', starCost:5};
+  const record = { ...offer, revision:1, archived:false, stock:1 };
+  const ref = db.doc('families/A/rewardCatalog/match');
+  const order = doc(child,'families/A/rewardRequests/match');
+  await ref.set({...record, matchDay:'2020-01-01'});
+  await assertFails(setDoc(order, {...request(),offer}));
+  await ref.set({...record, matchDay:'2099-01-01'});
+  await assertSucceeds(setDoc(order, {...request(),offer}));
 });

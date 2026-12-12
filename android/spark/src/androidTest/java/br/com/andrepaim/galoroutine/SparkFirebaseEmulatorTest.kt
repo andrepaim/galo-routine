@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
+import android.widget.EditText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +46,49 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
+    @Test
+    fun parentPinUsesNativeConfirmationAndIsolatesAccounts() {
+        emulator()
+        fun findField(view: View): EditText? {
+            if (view is EditText) return view
+            if (view is ViewGroup) for (index in 0 until view.childCount) {
+                findField(view.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+            lateinit var pin: SparkParentPin
+            lateinit var key: String
+            var accepted = false
+            fun enter(digits: String) = scenario.onActivity {
+                val field = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findField)
+                field.setText(digits)
+                field.rootView.findViewById<View>(android.R.id.button1).performClick()
+            }
+            scenario.onActivity {
+                pin = SparkParentPin(it)
+                key = pin.key(UUID.randomUUID().toString(), "synthetic")
+                pin.prompt(key, true, { true }) { accepted = it }
+            }
+            enter("735826")
+            enter("735827")
+            assertFalse(accepted)
+            assertFalse(pin.enabled(key))
+            enter("735826")
+            enter("735826")
+            assertTrue(accepted)
+            assertTrue(pin.enabled(key))
+            assertFalse(pin.enabled(pin.key("another", "synthetic")))
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            accepted = false
+            scenario.onActivity { pin.prompt(key, false, { true }) { accepted = it } }
+            enter("111111")
+            assertFalse(accepted)
+            enter("735826")
+            assertTrue(accepted)
+        }
+    }
+
     @Test
     fun childWithdrawsOwnPendingSubmissionAndCanSendAgain() {
         val (auth, firestore) = emulator()
@@ -111,6 +158,20 @@ class SparkFirebaseEmulatorTest {
                 assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, current) })
                 assertEquals(replacement, await(ledger.get(Source.SERVER)).getString("submissionId"))
                 assertEquals(22L, await(today.get(Source.SERVER)).getLong("starBalance"))
+
+                val stars = "button[aria-label='Saldo de estrelas: 22']"
+                page.awaitSelector(stars)
+                page.click("22", stars)
+                page.awaitText("Tudo aprovado!")
+                page.awaitText("1 dia")
+                page.capture("progresso-spark13.png")
+                page.click("Extrato")
+                page.awaitText("Tarefa aprovada")
+                page.awaitElementText("[aria-label='Movimentações'] li p:first-child", child.task)
+                page.awaitText("+2")
+                page.capture("extrato-spark13.png")
+                page.back()
+                page.awaitSelector("[aria-label='Meu progresso'][role='dialog']", present = false)
             }
         } finally {
             auth.signOut()
@@ -272,7 +333,7 @@ class SparkFirebaseEmulatorTest {
                 service.send(first.familyId, owner, action.copy(requestId = UUID.randomUUID().toString())) { true }
             }
             auth.signOut()
-            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+            val child = ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
                 val page = SparkPage(scenario)
                 page.awaitText("Entrar com Google")
                 val child = signIn(auth, second)
@@ -283,7 +344,22 @@ class SparkFirebaseEmulatorTest {
                 assertEquals(first.familyId, await(db.document("memberships/$child").get(Source.SERVER)).getString("familyId"))
                 assertTrue(!await(db.document("familyInvites/${second.email}").get(Source.SERVER)).exists())
                 assertTrue(!await(db.document("${first.familyPath}/reviewers/$child").get(Source.SERVER)).exists())
+                child
             }
+            assertEquals(owner, signIn(auth, first))
+            runBlocking {
+                val roster = service.family(first.familyId, owner).getJSONArray("members")
+                assertEquals(2, roster.length())
+                assertEquals(second.email.lowercase(), roster.getJSONObject(1).getString("email"))
+                val player = SparkAction.SavePlayer("Vitor", "Vitinho", "⚽", 0)
+                service.change(first.familyId, owner, player) { true }
+                val profile = service.family(first.familyId, owner).getJSONObject("player")
+                assertEquals("Vitinho", profile.getString("nickname"))
+                service.change(first.familyId, owner, SparkAction.RemoveMember(child)) { true }
+                assertEquals(1, service.family(first.familyId, owner).getJSONArray("members").length())
+            }
+            assertEquals(child, signIn(auth, second))
+            assertEquals(false, await(db.document("memberships/$child").get(Source.SERVER)).getBoolean("active"))
         } finally {
             auth.signOut()
         }

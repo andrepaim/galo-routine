@@ -116,7 +116,7 @@ export async function fetchGaloNews() {
 
 // ── ESPN fetch ────────────────────────────────────────────────────────────────
 
-async function fetchMatches() {
+export async function fetchMatches() {
   const matches = [];
 
   for (const league of ESPN_LEAGUES) {

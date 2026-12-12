@@ -1,5 +1,8 @@
+import { Starters } from './ui/parent/Starters';
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { FamilyRewardRequest, ManagedReward, OfficialAction, RewardFields, RewardManagerState } from './contract';
+import type { ClubMatch, FamilyRewardRequest, ManagedReward, OfficialAction, RewardFields, RewardManagerState } from './contract';
+import { MatchIdeas } from './ui/parent/MatchIdeas';
+import { dayLabel, matchLabel } from './ui/matches';
 import { Button } from './ui/Button';
 import { StatusLine } from './ui/StatusLine';
 import { ApprovalCard, ItemSummary } from './ui/parent/ApprovalCard';
@@ -21,7 +24,8 @@ function catalogRow(item: ManagedReward) {
     meta: item.stock === undefined ? 'Estoque ilimitado' : `${item.stock} em estoque` };
 }
 
-export function RewardManager({ manager, dispatch }: {
+export function RewardManager({ games, manager, dispatch }: {
+  games?: ClubMatch[];
   manager: RewardManagerState; dispatch: (action: OfficialAction) => void;
 }) {
   const [section, setSection] = useState<'requests' | 'catalog'>('requests');
@@ -82,7 +86,7 @@ export function RewardManager({ manager, dispatch }: {
   function edit(item?: ManagedReward) {
     setFeedback(undefined);
     retry.current = undefined;
-    setDraft({ id: item?.id ?? null, revision: item?.revision ?? 0, name: item?.name ?? '', emoji: item?.emoji ?? '🎁',
+    setDraft({ matchDay: item?.matchDay, id: item?.id ?? null, revision: item?.revision ?? 0, name: item?.name ?? '', emoji: item?.emoji ?? '🎁',
       description: item?.description ?? '', cost: String(item?.starCost ?? 10), stock: item?.stock?.toString() ?? '' });
   }
 
@@ -121,7 +125,7 @@ export function RewardManager({ manager, dispatch }: {
       return;
     }
     submit({ type: 'saveReward', rewardId: id, revision, name: name.trim(), emoji: emoji.trim(),
-      description: description.trim(), starCost, stock }, 'Prêmio salvo.');
+      description: description.trim(), starCost, stock, ...(draft.matchDay ? {matchDay: draft.matchDay} : {}) }, 'Prêmio salvo.');
   }
 
   if (closing) return <ParentClosing>Voltando…</ParentClosing>;
@@ -148,6 +152,9 @@ export function RewardManager({ manager, dispatch }: {
           }}>Confirmar arquivamento</Button>
         </ConfirmCard> : <form noValidate className="flex flex-col gap-6" onSubmit={event => { event.preventDefault(); save(); }}>
           <fieldset className="grid min-w-0 gap-5" disabled={busy || stale}>
+            {draft.matchDay && <p className="text-sm font-extrabold text-gold">
+              ⚽ Aceita pedidos até {dayLabel(draft.matchDay)} (Brasília)
+            </p>}
             <Field id="reward-name" label="Nome do prêmio">
               <input id="reward-name" className={inputField} required value={draft.name} placeholder="Ex: Noite de cinema"
                 onChange={event => setDraft({ ...draft, name: event.target.value })} />
@@ -195,6 +202,19 @@ export function RewardManager({ manager, dispatch }: {
         </div>
         {section === 'catalog' ? <>
           <Button id="reward-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Novo prêmio</Button>
+          <MatchIdeas games={games} reward busy={busy} onDraft={(game, stadium) => {
+            setFeedback(undefined);
+            retry.current = undefined;
+            setDraft({ id: null, revision: 0, matchDay: game.date, name: stadium ? 'Ir ao estádio' : 'Assistir ao jogo em família',
+              emoji: stadium ? '🏟️' : '📺', cost: stadium ? '100' : '25', stock: '1',
+              description: `${matchLabel(game)} · ${dayLabel(game.date)} às ${game.time} (Brasília)` });
+          }} />
+          <Starters kind="reward" busy={busy} names={manager.items.map(item => item.name)}
+            choose={fields => {
+              retry.current = undefined;
+              setFeedback(undefined);
+              setDraft({ ...fields, id: null, revision: 0, cost: String(fields.starCost), stock: '' });
+          }} />
           <section className="flex flex-col gap-3">
             <SectionTitle>Prêmios ativos ({active.length})</SectionTitle>
             {!active.length && <EmptyCard>Nenhum prêmio ativo.</EmptyCard>}

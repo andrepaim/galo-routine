@@ -84,6 +84,7 @@ for (const parent of [false, true]) {
 
       const { uid } = await getAuth(admin).getUserByEmail(address);
       expect((await db.doc(`memberships/${uid}`).get()).data()).toEqual({ active: true, familyId: family.id });
+      expect((await family.collection('memberDirectory').doc(uid).get()).data()).toEqual({ email: address });
       const reviewer = await family.collection('reviewers').doc(uid).get();
       expect(reviewer.data()).toEqual(parent ? { active: true } : undefined);
       expect((await invite.get()).exists).toBe(false);
@@ -506,6 +507,161 @@ test('a recurring task can be submitted without publishing a day and preserves t
     await expect(actor).toBeEnabled();
     await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação.*Retirar envio/);
     await expect(page.getByText('Editada depois')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
+test('progress uses approved task dates and pages through credits, debits and refunds', async ({ page, context }, testInfo) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, send } = await inviteFamily(db);
+    const address = `progress-${randomUUID()}@example.invalid`;
+    await send(address, false);
+    const now = Date.now();
+    const batch = db.batch();
+    const offer = { name: 'Escolher o filme', emoji: '🎬', description: '', starCost: 3 };
+    const requestId = randomUUID();
+    const request = { status: 'refunded', requestId, offer, requestedBy: 'child', requestedAt: new Date(now - 4000),
+      reviewedBy: 'reviewer', reviewedAt: new Date(now - 2000), refundedBy: 'reviewer', refundedAt: new Date(now - 1000) };
+    batch.set(family.collection('rewardRequests').doc('film'), request);
+    batch.set(family.collection('rewardLedger').doc(requestId), { requestId, rewardId: 'film', stars: 3,
+      createdAt: request.reviewedAt, reviewedBy: 'reviewer' });
+    batch.set(family.collection('rewardRefunds').doc(requestId), { requestId, rewardId: 'film', stars: 3,
+      createdAt: request.refundedAt, refundedBy: 'reviewer' });
+    for (let index = 0; index < 10; index++) {
+      const dayId = currentDay(new Date(now - (index + 1) * 86400000));
+      const taskId = 'book';
+      const name = 'Ler o capítulo ' + (10 - index);
+      batch.set(family.collection('taskDays').doc(dayId).collection('scheduledSnapshots').doc(taskId),
+        { name, starValue: 2, revision: 1, startTime: '10:00', emoji: '📚' });
+      batch.set(family.collection('taskLedger').doc(dayId + '_' + taskId), { taskId, dayId, submissionId: randomUUID(),
+        stars: 2, reviewedBy: 'reviewer', createdAt: new Date(now - (index + 1) * 86400000) });
+    }
+    batch.update(family.collection('views').doc('today'), { starBalance: 20 });
+    await batch.commit();
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await page.getByRole('button', { name: 'Aceitar convite' }).click();
+    await page.getByLabel('Saldo de estrelas: 20').click();
+    const sheet = page.getByRole('dialog', { name: 'Meu progresso' });
+    await expect(sheet.getByText('10 dias', { exact: true })).toBeVisible();
+    await expect(sheet.getByRole('list', { name: 'Calendário de aprovações' }).getByRole('listitem')).toHaveCount(7);
+    await page.screenshot({ path: testInfo.outputPath('metas.png'), animations: 'disabled' });
+    await sheet.getByRole('button', { name: 'Extrato' }).click();
+    const entries = sheet.getByRole('list', { name: 'Movimentações' }).getByRole('listitem');
+    await expect(entries).toHaveCount(10);
+    await expect(entries.nth(0)).toContainText('Estorno');
+    await expect(entries.nth(0)).toContainText('+3');
+    await expect(entries.nth(1)).toContainText('Escolher o filme');
+    await expect(entries.nth(1)).toContainText('-3');
+    await expect(entries.nth(2)).toContainText('Ler o capítulo 10');
+    await page.screenshot({ path: testInfo.outputPath('extrato.png'), animations: 'disabled' });
+    await sheet.getByRole('button', { name: 'Antigos' }).click();
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText('Ler o capítulo 2');
+    await expect(entries.nth(1)).toContainText('Ler o capítulo 1');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
+test('parent browser reauthenticates before opening the dashboard, edits a routine and locks', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, send } = await inviteFamily(db);
+    test.setTimeout(75000);
+    const task = family.collection('taskDays').doc(currentDay());
+    const submittedAt = new Date();
+    const submissionId = randomUUID();
+    await task.collection('scheduledSnapshots').doc('sample').set({
+      name: 'Escovar o cabelo', starValue: 2, emoji: '⭐', startTime: '', revision: 1,
+    });
+    await task.collection('completions').doc('sample').set({ submittedAt, submissionId, submittedBy: 'child', status: 'pending' });
+    const offer = { name: 'Cinema', starCost: 3, description: 'Uma sessão', emoji: '🎟️' };
+    const reward = family.collection('rewardCatalog').doc('movie');
+    await reward.set({ ...offer, revision: 1, archived: false, stock: 1 });
+    const request = family.collection('rewardRequests').doc('movie');
+    await request.set({ offer, requestId: randomUUID(), requestedBy: 'child', requestedAt: new Date(), status: 'pending' });
+    const address = 'review-' + randomUUID() + '@example.invalid';
+    await send(address, true);
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await page.getByRole('button', { name: 'Aceitar convite' }).click();
+    await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+    const sheet = await openAccount(page);
+    const opening = page.waitForEvent('popup');
+    await sheet.getByText('Área dos pais').click();
+    const popup = await opening;
+    await popup.getByText(address, { exact: false }).first().click();
+    await expect(page.getByText('Painel dos Pais')).toBeVisible();
+    await page.getByRole('button', { name: 'Aprovar Escovar o cabelo' }).click();
+    await expect(page.getByText('Tarefa aprovada.')).toBeVisible();
+    const balance = async () => (await family.collection('views').doc('today').get()).get('starBalance');
+    expect(await balance()).toBe(7);
+    await page.getByText('Gerenciar prêmios').click();
+    await page.getByRole('button', { name: 'Aprovar Cinema' }).click();
+    await expect(page.getByText('Estornar pedido')).toBeVisible();
+    expect(await balance()).toBe(4);
+    expect((await reward.get()).get('stock')).toBe(0);
+    await page.getByText('Estornar pedido').click();
+    await page.getByText('Confirmar estorno').click();
+    await expect(page.getByText('Estorno registrado.')).toBeVisible();
+    expect(await balance()).toBe(7);
+    expect((await reward.get()).get('stock')).toBe(1);
+    await page.locator('#reward-back').click();
+    await page.getByText('Gerenciar tarefas').click();
+    await page.getByText('Arrumar a cama').click();
+    await page.getByText('Criar tarefa').click();
+    await expect(page.getByText('Tarefas ativas (1)')).toBeVisible();
+    const tasks = await family.collection('routineTasks').get();
+    expect(tasks.docs[0].data().name).toBe('Arrumar a cama');
+    await page.getByText('Voltar para o filho').click();
+    await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+    await expect(page.getByText('Gerenciar tarefas')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
+test('web owner sets the player, removes a member and loses access to the panel after revocation', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const address = 'owner-' + randomUUID() + '@example.invalid';
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+    const { uid } = await getAuth(admin).getUserByEmail(address);
+    const household = db.collection('families').doc(randomUUID());
+    const role = household.collection('reviewers').doc(uid);
+    const child = db.collection('memberships').doc(randomUUID());
+    const membership = { active: true, familyId: household.id };
+    await db.batch().set(household, { ownerUid: uid, kind: 'spark-family-v1' })
+      .set(db.doc('memberships/' + uid), membership).set(role, { active: true }).set(child, membership)
+      .set(household.collection('views').doc('today'), { childName: 'Jogador', tasks: [], starBalance: 0 }).commit();
+    await expect(page.getByText('Oi, Jogador!')).toBeVisible();
+    const sheet = await openAccount(page);
+    const opening = page.waitForEvent('popup');
+    await sheet.getByText('Área dos pais').click();
+    const popup = await opening;
+    await popup.getByText(address, { exact: false }).first().click();
+    await page.getByText('Perfil e família').click();
+    await page.getByLabel('Apelido (opcional)').fill('Craque');
+    await page.getByRole('button', { name: 'Salvar perfil' }).click();
+    await expect(page.getByText('Perfil salvo.')).toBeVisible();
+    await page.getByText('Remover acesso').click();
+    await page.getByText('Confirmar remoção').click();
+    await expect(page.getByText('Acesso removido.')).toBeVisible();
+    expect((await child.get()).get('active')).toBe(false);
+    await role.update({ active: false });
+    await expect(page.getByText('Painel dos Pais')).toHaveCount(0);
+    await expect(page.getByText('Oi, Craque!')).toBeVisible();
+    await expect((await openAccount(page)).getByText('Área dos pais')).toHaveCount(0);
   } finally {
     await deleteApp(admin);
   }

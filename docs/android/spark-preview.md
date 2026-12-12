@@ -27,7 +27,7 @@ On Android or the web, open your own task under **Aguardando aprovação**, tap 
 
 **Área dos pais**, prize requests and publisher links require an internet connection. A saved headline includes its original source and date, and shared reading history updates when an article is shown online. The companion website requires a connection to view the family routine.
 
-On the adult’s Android phone, tapping the crest shows **Área dos pais** for an explicitly enrolled reviewer. Unlock using the device’s screen-lock credential, choose the São Paulo date, and tap **Aprovar** or **Recusar** on each pending submission. An approval credits the published assignment once. A rejection has no effect on the balance. Leaving the parent view or backgrounding the app locks it. The session also expires after 15 minutes.
+On the adult’s Android phone, tapping the crest shows **Área dos pais** for an explicitly enrolled reviewer. Unlock using the local parent PIN if set or the device’s screen-lock credential, choose the São Paulo date, and tap **Aprovar** or **Recusar** on each pending submission. An approval credits the published assignment once. A rejection has no effect on the balance. Leaving the parent view or backgrounding the app locks it. The session also expires after 15 minutes.
 
 In **Gerenciar tarefas** create a weekly task, choose its emoji, star value and optional time, and select the days it appears. Edit an active task or archive it from its details. Both clients work out the day’s routine from the family’s saved schedule, including days with no published assignments. A pending submission keeps the stars it had when the child sent it.
 
@@ -35,7 +35,9 @@ In **Gerenciar prêmios → Catálogo**, tap **Novo prêmio**, enter a name and 
 
 In **Pedidos**, choose **Aprovar** or **Recusar** for a pending request. Approval spends the saved cost once, provided the family still has enough stars. A declined request spends zero. Approved prizes appear under **Aguardando entrega**. After handing over a prize, tap **Marcar como entregue**. The child sees **Prêmio entregue** in **Prêmios** on Android and the web.
 
-This pilot uses an adult-controlled device credential and an adult Google account with a reviewer grant. Server-issued unlocks for shared accounts and importing legacy household history remain in migration. [Firestore command contract](../../firebase/README.md) · [Canonical design reference](official-design.md)
+To configure **Criar PIN dos pais**, unlock as a reviewer, enter six digits and repeat them. The native dialog keeps the PIN out of the web interface. A keyed verifier bound to this account and household stays on this installation. Five mistakes trigger a five-minute pause. To change the PIN, unlock the panel and choose **Alterar PIN dos pais**. There is no default PIN. Reinstalling clears local settings and unsynced submissions. Firestore checks the Google account’s membership and reviewer role. The PIN is a local control, so use child membership on a child’s device.
+
+With an empty routine, **Montar rotina** opens the parent unlock. In the panel, edit the profile under **Perfil e família** or use suggestions in the task and prize editors. [Progress, streaks and history](spark-progress.md) · [Matchdays and rewards](spark-matches.md) · [Firestore command contract](../../firebase/README.md) · [Canonical design reference](official-design.md)
 
 ## Release configuration
 

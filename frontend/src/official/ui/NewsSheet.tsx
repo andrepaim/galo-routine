@@ -12,11 +12,12 @@ interface NewsSheetProps {
   onRetry?: () => void;
   onOpenArticle?: (item: GaloNewsItem) => void;
   /** "Fechar" and the scrim. */
+  onNext?: () => void;
   onClose: () => void;
 }
 
 /** Club headline offered after a task. */
-export function NewsSheet({ news, alreadyRead, statusMessage, onRetry, onOpenArticle, onClose }: NewsSheetProps) {
+export function NewsSheet({ onNext, news, alreadyRead, statusMessage, onRetry, onOpenArticle, onClose }: NewsSheetProps) {
   return (
     <Sheet label="Notícias do Galo" onClose={onClose} handle={false} className="flex flex-col">
       <StripeTrim />
@@ -27,10 +28,14 @@ export function NewsSheet({ news, alreadyRead, statusMessage, onRetry, onOpenArt
         </div>
         <NewsBody news={news} alreadyRead={alreadyRead} statusMessage={statusMessage}
           onRetry={onRetry} onOpenArticle={onOpenArticle} actionSize="lg">
-          <button type="button" onClick={onClose}
-            className="min-h-12 rounded-2xl text-center text-base font-extrabold leading-5 text-chalk">
-            Fechar
-          </button>
+          <div className="flex flex-wrap gap-2 text-center font-extrabold leading-5">
+            {onNext && <button type="button" className="min-h-12 flex-1 basis-36 rounded-2xl text-mist" onClick={onNext}>
+              Outra manchete
+            </button>}
+            <button type="button" onClick={onClose} className="min-h-12 flex-1 basis-24 rounded-2xl text-chalk">
+              Fechar
+            </button>
+          </div>
         </NewsBody>
       </div>
     </Sheet>

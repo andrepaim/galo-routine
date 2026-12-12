@@ -1,6 +1,7 @@
 package br.com.andrepaim.galoroutine
 
 import org.json.JSONObject
+import java.time.LocalDate
 
 internal val sparkRewardId = Regex("[A-Za-z0-9_-]{1,80}")
 internal const val SPARK_REWARD_STOCK_LIMIT = 1_000_000
@@ -25,10 +26,12 @@ internal data class SparkRewardDetails(val name: String, val emoji: String, val 
 
 internal data class SparkRewardOffer(
     val id: String, val details: SparkRewardDetails, val archived: Boolean, val revision: Int,
-    val stock: Int? = null,
+    val stock: Int? = null, val matchDay: LocalDate? = null,
 ) {
+    fun expired(day: LocalDate) = matchDay != null && day > matchDay
+
     fun fields() = details.fields() + mapOf("archived" to archived, "revision" to revision) +
-        (stock?.let { mapOf("stock" to it) } ?: emptyMap())
+        (stock?.let { mapOf("stock" to it) } ?: emptyMap()) + matchDayField(matchDay)
     fun toJson() = JSONObject(fields()).put("id", id)
 
     companion object {
@@ -39,7 +42,8 @@ internal data class SparkRewardOffer(
             val stock = fields["stock"]?.let { value ->
                 requireNotNull(value.scheduleInteger()).also { require(it in 0..SPARK_REWARD_STOCK_LIMIT) }
             }
-            return SparkRewardOffer(id, SparkRewardDetails.fromFields(fields), archived, revision, stock)
+            return SparkRewardOffer(id, SparkRewardDetails.fromFields(fields), archived, revision, stock,
+                fields["matchDay"]?.let { requireNotNull(parseMatchDay(it)) })
         }
 
         fun legacy(row: Map<*, *>): SparkRewardOffer {
@@ -94,7 +98,9 @@ internal fun projectSparkRewards(
     catalog: List<SparkRewardOffer>, requests: List<SparkRequestedReward>,
 ): List<SparkReward> {
     val byId = requests.associateBy { it.id }
-    val visible = catalog.filter { !it.archived || it.id in byId }
+    val today = sparkDay()
+    val visible = catalog.map { if (it.expired(today)) it.copy(archived = true) else it }
+        .filter { !it.archived || it.id in byId }
     val catalogIds = visible.mapTo(mutableSetOf()) { it.id }
     return visible.map { offer ->
         val request = byId[offer.id]

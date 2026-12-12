@@ -12,10 +12,12 @@ import { AppHeader } from './ui/AppHeader';
 import { BottomNav } from './ui/BottomNav';
 import { Celebration } from './ui/Celebration';
 import { childTabs, taskRowState, type ChildTab } from './ui/childModel';
+import { FirstRoutine } from './ui/parent/Starters';
 import { EmptyState } from './ui/EmptyState';
 import { pickHeadline, recentlyShownArticles } from './ui/news';
 import { NewsSheet } from './ui/NewsSheet';
 import { NewsTab } from './ui/NewsTab';
+import { ProgressSheet } from './ui/ProgressSheet';
 import { RewardsTab } from './ui/RewardsTab';
 import { StatusLine } from './ui/StatusLine';
 import { TaskConfirmSheet, TaskWithdrawSheet } from './ui/TaskConfirmSheet';
@@ -89,6 +91,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const [photoRequest, setPhotoRequest] = useState<{ requestId: string; phase: 'awaiting' | 'picking' | 'settled' }>();
   const [withdrawConfirm, setWithdrawConfirm] = useState<OfficialTask>();
   const [account, setAccount] = useState(false);
+  const [progress, setProgress] = useState<{ requestId: string; page: number }>();
+  const canReadProgress = snapshot.progressEnabled && !offline;
+  if (!canReadProgress && progress) setProgress(undefined);
   const [taskRequest, setTaskRequest] = useState<TaskRequest>();
   const [withdrawRequest, setWithdrawRequest] = useState<{ taskId: string; requestId: string }>();
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
@@ -106,7 +111,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     ? [...news.items].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)) : [], [news]);
   const article = stories.find(item => item.id === embeddedArticle?.id);
   const headline = stories.find(item => item.id === overlayArticle?.id);
-  const hasOverlay = Boolean(confirm || withdrawConfirm || account || celebration || headlineAfterCompletion);
+  const hasOverlay = Boolean(confirm || withdrawConfirm || account || progress || celebration || headlineAfterCompletion);
   const visibleArticle = headlineAfterCompletion && headline ? overlayArticle
     : tab === newsTab && !hasOverlay && article ? embeddedArticle : undefined;
   const taskBusy = Boolean(taskRequest?.waiting || withdrawRequest);
@@ -214,6 +219,14 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     setEmbeddedArticle({ id, alreadyRead });
   }
 
+  function nextStory(overlay: boolean) {
+    const current = overlay ? headline : article;
+    const shown = recentlyShownArticles(pendingViews.current, newsHistory);
+    const next = pickHeadline(stories.filter(item => item.id !== current?.id),
+      offline ? [...new Set([...offlineViews.current, ...shown])] : shown);
+    if (next) (overlay ? setOverlayArticle : setEmbeddedArticle)(next);
+  }
+
   function navigate(next: Tab) {
     if (next === tab) return;
     setTab(next);
@@ -252,6 +265,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       if (confirm) cancelConfirm();
       else if (withdrawConfirm) setWithdrawConfirm(undefined);
       else if (account) setAccount(false);
+      else if (progress) setProgress(undefined);
       else if (headlineAfterCompletion) setHeadlineAfterCompletion(false);
       else {
         setTab(todayTab);
@@ -264,7 +278,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       window.removeEventListener('galo-official-back', dismiss);
       window.removeEventListener('keydown', dismiss);
     };
-  }, [account, cancelConfirm, celebration, confirm, hasOverlay, headlineAfterCompletion, tab, withdrawConfirm]);
+  }, [account, cancelConfirm, celebration, confirm, hasOverlay, headlineAfterCompletion, progress, tab, withdrawConfirm]);
 
   function submitTask(proof?: TaskProofFields) {
     if (!confirm || taskBusy) return;
@@ -315,6 +329,15 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     dispatch({ type: 'withdrawTask', taskId: task.id, ...target, requestId });
   }
 
+  function loadProgress(page: number) {
+    if (!canReadProgress) return;
+    const requestId = crypto.randomUUID();
+    setAccount(false);
+    setProgress({ requestId, page });
+    dispatch({ type: 'loadProgress', scope, requestId, page });
+  }
+  const openProgress = canReadProgress ? () => loadProgress(0) : undefined;
+
   function requestReward(rewardId: string) {
     if (rewardRequest?.waiting) return;
     setError('');
@@ -330,7 +353,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     : news?.status === 'ready' && news.items.length === 0 ? 'Nenhuma notícia disponível.' : 'Carregando notícias…';
 
   const [title, subtitle] = tab === todayTab
-    ? [labels?.todayHeadline || `Oi, ${today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
+    ? [labels?.todayHeadline || `Oi, ${today.avatar ? today.childName : today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
     : tabHeadings[tab];
   const review = offline ? undefined : snapshot.review;
   const lockMessage = review?.status === 'locked' ? review.message : undefined;
@@ -347,8 +370,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     <div className="gs-shell">
       <main ref={content} className="gs-shell-content" inert={hasOverlay}>
         <div className="flex flex-col gap-4">
-          <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
-            balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
+          <AppHeader title={title} avatar={tab === todayTab ? today.avatar : undefined} subtitle={subtitle} starBalance={today.starBalance}
+            balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} onProgress={openProgress} />
           {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
           {error && !proofFailure && <StatusLine tone="error">{error}</StatusLine>}
           {withdrawn && <StatusLine tone="success">Envio retirado.</StatusLine>}
@@ -358,7 +381,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {taskBusy && <p role="status" className="sr-only">{withdrawRequest ? 'Retirando envio…' : 'Enviando tarefa…'}</p>}
           <div key={tab} className="flex flex-col gap-4">
             {tab === todayTab && (today.tasks.length === 0 ? (
-              <EmptyState icon="star" title="Dia Livre!">Nenhuma tarefa para hoje. Aproveite!</EmptyState>
+              snapshot.needsRoutine && review
+                ? <FirstRoutine waiting={review.status === 'unlocking'} open={() => dispatch({ type: 'openTaskReview' })} />
+                : <EmptyState icon="star" title="Dia Livre!">Nenhuma tarefa para hoje. Aproveite!</EmptyState>
             ) : (
               <>
                 <TodayHero finished={finishedCount} total={today.tasks.length}
@@ -379,7 +404,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                 onRedeem={reward => requestReward(reward.id)} />
             ))}
             {tab === newsTab && (
-              <NewsTab items={article ? stories : []} featuredId={article?.id} alreadyRead={embeddedArticle?.alreadyRead}
+              <NewsTab games={snapshot.matches} onNext={() => nextStory(false)} items={article ? stories : []} featuredId={article?.id} alreadyRead={embeddedArticle?.alreadyRead}
                 statusMessage={newsStatus} error={news?.status === 'error'} onFeature={featureArticle} onOpenArticle={openArticle} />
             )}
           </div>
@@ -392,7 +417,12 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
         } : undefined} />}
       {withdrawConfirm && <TaskWithdrawSheet task={withdrawConfirm} busy={taskBusy}
         onCancel={() => setWithdrawConfirm(undefined)} onConfirm={withdrawTask} />}
-      {account && <AccountSheet review={review} onClose={() => setAccount(false)}
+      {progress && canReadProgress && (
+        <ProgressSheet key={progress.requestId} page={progress.page} tasks={today.tasks} balance={today.starBalance}
+          result={snapshot.progress?.requestId === progress.requestId ? snapshot.progress : undefined}
+          load={loadProgress} onClose={() => setProgress(undefined)} />
+      )}
+      {account && <AccountSheet review={review} onProgress={openProgress} onClose={() => setAccount(false)}
         onOpenReview={() => fromAccount({ type: 'openTaskReview' })}
         onRefresh={() => fromAccount({ type: 'retry' })}
         onSignOut={() => fromAccount({ type: 'signOut' })} />}
@@ -401,7 +431,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {...celebrationProgress(today.tasks, celebration)} starBalance={today.starBalance} onDone={finishCelebration} />
       )}
       {headlineAfterCompletion && (
-        <NewsSheet news={headline} alreadyRead={overlayArticle?.alreadyRead} statusMessage={newsStatus}
+        <NewsSheet onNext={headline && stories.length > 1 ? () => nextStory(true) : undefined}
+          news={headline} alreadyRead={overlayArticle?.alreadyRead} statusMessage={newsStatus}
           onRetry={news?.status === 'error' ? () => dispatch({ type: 'retry' }) : undefined}
           onOpenArticle={openArticle} onClose={() => setHeadlineAfterCompletion(false)} />
       )}
@@ -414,10 +445,10 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
     const review = snapshot.review;
     if (!snapshot.offline && review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
       if (review.canManageRewards && review.rewardManager) {
-        return <RewardManager key={snapshot.scope} manager={review.rewardManager} dispatch={dispatch} />;
+        return <RewardManager key={snapshot.scope} manager={review.rewardManager} games={snapshot.matches} dispatch={dispatch} />;
       }
       if (review.canManageRoutine && review.manager) {
-        return <RoutineManager key={snapshot.scope} manager={review.manager} dispatch={dispatch} />;
+        return <RoutineManager key={snapshot.scope} manager={review.manager} games={snapshot.matches} dispatch={dispatch} />;
       }
       return <TaskReview key={snapshot.scope} review={review} childName={snapshot.today.childName} dispatch={dispatch} />;
     }

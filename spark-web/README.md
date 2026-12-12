@@ -4,6 +4,10 @@ O site e o APK oficial usam as mesmas telas de Hoje, Prêmios e Notícias. O Goo
 
 Hoje aceita envios para tarefas publicadas na data de São Paulo. O envio concluído aciona a comemoração, com o visto dourado e a explosão de estrelas, e abre uma manchete do Galo. A tarefa fica como Aguardando aprovação, e o saldo muda quando um responsável aprova. Em Prêmios, Resgatar registra um pedido pendente no catálogo da família. O cartão mostra Pedido!, Aprovado, Prêmio entregue ou Pedido recusado, e o saldo permanece disponível para consulta. Notícias destaca uma manchete, lista as demais em Mais notícias e abre os links das fontes publicadas. O brasão no topo abre Atualizar e Sair.
 
+## Painel dos pais
+
+Abra o brasão, escolha **Área dos pais** e confirme a mesma conta do Google na janela de autenticação. O painel fica disponível por até 15 minutos e bloqueia ao ocultar a aba. O responsável pode analisar comprovantes, aprovar tarefas e gerenciar prêmios e estornos. O titular também pode editar o perfil e gerenciar o acesso da família. Para uma criança, use uma conta separada com o papel **Filho**.
+
 ## Firebase Hosting
 
 Na raiz do repositório, execute:

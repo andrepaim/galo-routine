@@ -3,6 +3,7 @@ import { familyDate } from '../lib/utils/time';
 import type { OfficialAction, OfficialReview, ReviewItem } from './contract';
 import { Button } from './ui/Button';
 import { StatusLine } from './ui/StatusLine';
+import { FamilySettings } from './ui/parent/FamilySettings';
 import { FamilyInvite } from './ui/parent/FamilyInvite';
 import { ApprovalCard } from './ui/parent/ApprovalCard';
 import { NavTile } from './ui/parent/ManagerRow';
@@ -122,7 +123,13 @@ export function TaskReview({ review, childName, dispatch }: {
         </div>
       )}
 
+      {review.canInvite && <FamilySettings review={review} childName={childName} dispatch={dispatch} />}
       {review.canInvite && <FamilyInvite review={review} dispatch={dispatch} />}
+
+      {review.parentPin !== undefined && <NavTile icon="lock" disabled={busy || review.status !== 'ready'}
+        onClick={() => dispatch({ type: 'configurePin' })}>
+        {review.parentPin ? 'Alterar PIN dos pais' : 'Criar PIN dos pais'}
+      </NavTile>}
 
       <section className="flex flex-col gap-1.5 rounded-[20px] bg-surface px-3.5 pb-3.5 pt-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">

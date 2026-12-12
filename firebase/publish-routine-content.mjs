@@ -28,7 +28,7 @@ export async function refreshClubNews(db, fetchNews = fetchGaloNews) {
       if (!current.length) throw Error('No sourced club news is available.');
       return 'Retained previous headlines.';
     }
-    if (!isDeepStrictEqual(items, current)) tx.set(feed, { items, updatedAt: FieldValue.serverTimestamp() });
+    if (!isDeepStrictEqual(items, current)) tx.set(feed, { items, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return 'Verified ' + items.length + ' sourced club headlines.';
   });
 }

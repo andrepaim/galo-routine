@@ -49,7 +49,8 @@ function parseManagedRewards(rows) {
         typeof data.description !== 'string' || [...data.description].length > 280 ||
         !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean' ||
         (data.stock != null && !stars(data.stock, 1_000_000))) return [];
-    const { name, emoji, description, starCost, archived, stock } = data;
+    const { name, emoji, description, starCost, stock } = data;
+    const archived = data.archived || (typeof data.matchDay === 'string' && data.matchDay < routineDayId());
     return [{ id: row.id, name, emoji, description, starCost, archived, stock: stock ?? undefined }];
   });
 }
@@ -89,7 +90,7 @@ function reconcileWatches(watches, ids, watch) {
   }
 }
 
-function watchInvitation(store, address, isCurrent, show) {
+function watchInvitation(store, address, isCurrent, show, prior) {
   let watching = true;
   let expiration;
   const awaitingServer = setTimeout(() => publish(), 8_000);
@@ -104,7 +105,8 @@ function watchInvitation(store, address, isCurrent, show) {
     clearTimeout(expiration);
     const { id, inviter, parent, createdAt } = snapshot.data() ?? {};
     const remaining = createdAt?.toMillis?.() + invitationLifetime - Date.now();
-    if (!validId(id) || !string(inviter, 254) || typeof parent !== 'boolean' || !Number.isFinite(remaining) || remaining <= 0) {
+    if ((prior && (prior.familyId !== snapshot.data()?.familyId || prior.removedAt.toMillis() >= createdAt?.toMillis?.())) ||
+        !validId(id) || !string(inviter, 254) || typeof parent !== 'boolean' || !Number.isFinite(remaining) || remaining <= 0) {
       publish();
       return;
     }
@@ -150,10 +152,10 @@ export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
     const membership = snapshot.data();
     if (!online(snapshot) || membership?.active !== true || !validId(membership.familyId)) {
       clearFamily();
-      if (online(snapshot) && !snapshot.exists() && invitationEmail) {
+      if (online(snapshot) && (!snapshot.exists() || membership?.removedAt) && invitationEmail) {
         if (!stopInvite) {
           show('checking');
-          stopInvite = watchInvitation(store, invitationEmail, current, show);
+          stopInvite = watchInvitation(store, invitationEmail, current, show, membership);
         }
       } else {
         clearInvitation();
@@ -189,9 +191,11 @@ function watchRoutine(store, uid, access, attached, show, failure) {
   const requestWatches = new Map();
   const requests = new Map();
   let routine;
+  let player;
   let legacyCatalog = loading;
   let managedCatalog = loading;
   let catalog = loading;
+  let matches;
   let news = loading;
   let newsHistory = loading;
   let details = new Map();
@@ -242,8 +246,8 @@ function watchRoutine(store, uid, access, attached, show, failure) {
         return [{ ...item, ...receipt, requested: !!request, requestStatus: request?.status, requestId: request?.requestId }];
       }));
     show('today', {
-      scope: access.scope, familyId: access.id, rewards, news, newsHistory,
-      today: { ...routine, tasks }
+      scope: access.scope, familyId: access.id, rewards, news, newsHistory, matches,
+      today: { ...routine, ...player, tasks }
     });
   }
 
@@ -252,6 +256,15 @@ function watchRoutine(store, uid, access, attached, show, failure) {
       ...assignments.keys(), ...templates.keys(), ...snapshots.keys(),
     ]), watchCompletion);
   }
+
+  const stopPlayer = store.watch([...base, 'views', 'player'], snapshot => {
+    if (!attached() || !online(snapshot)) return;
+    const data = snapshot.data();
+    player = data && string(data.name, 80) ? {
+      childName: data.nickname?.trim() || data.name.trim().split(' ')[0], avatar: data.avatar,
+    } : undefined;
+    publish();
+  }, () => { player = undefined; publish(); });
 
   const stopToday = store.watch([...base, 'views', 'today'], snapshot => {
     if (!attached()) return;
@@ -400,9 +413,17 @@ function watchRoutine(store, uid, access, attached, show, failure) {
   });
   const stopNews = store.watch(['clubFeed', 'current'], snapshot => {
     if (!attached()) return;
+    const games = online(snapshot) ? snapshot.data()?.matches : undefined;
+    matches = Array.isArray(games) ? games.slice(0, 12).filter(game =>
+      string(game?.competition, 90) && string(game.opponent, 90) &&
+      typeof game.venue === 'string' && game.venue.length <= 90 &&
+      ['home', 'away'].includes(game.side) && ['Atlético', 'ESPN'].includes(game.source) &&
+      typeof game.date === 'string' && /^20\d\d-\d\d-\d\d$/.test(game.date) &&
+      typeof game.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(game.time)) : undefined;
     news = online(snapshot) ? ready(parseNews(snapshot.data())) : loading;
     publish();
   }, () => {
+    matches = undefined;
     news = failed;
     publish();
   });
@@ -436,7 +457,7 @@ function watchRoutine(store, uid, access, attached, show, failure) {
   return () => {
     clearTimeout(dayTimer);
     clearTimeout(historyTimer);
-    for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopManagedRewards,
+    for (const stop of [stopPlayer, stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopManagedRewards,
       stopNews, stopNewsHistory, stopDetails]) stop();
     reconcileWatches(requestWatches, [], watchRequest);
     reconcileWatches(completionWatches, [], watchCompletion);

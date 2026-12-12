@@ -8,7 +8,7 @@ import { deleteApp, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
 import {
   Bytes, Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
-  getDocsFromServer, getFirestore, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
+  getDocsFromServer, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { routineDayId, routineWeekday } from '../routine-schedule.mjs';
 
@@ -396,17 +396,34 @@ test('pending submission requires a matching receipt, assigned task, caller UID,
 test('Firestore enforces a narrow server-time submission window and keeps review open afterward', async () => {
   const child = client('child');
   const parent = client('parent');
-  const now = Date.now();
-  const opensAt = now + 700;
-  const closesAt = opensAt + 1250;
+  // Anchor the test to Firestore, whose clock may differ from Node on WSL or CI.
+  async function serverTime() {
+    let now;
+    await environment.withSecurityRulesDisabled(async context => {
+      const clock = doc(context.firestore(), 'testClock/server');
+      await setDoc(clock, { now: serverTimestamp() });
+      now = (await getDocFromServer(clock)).get('now').toMillis();
+    });
+    return now;
+  }
+  async function afterBoundary(at) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const remaining = at - await serverTime();
+      if (remaining < 0) return;
+      await wait(remaining + 30);
+    }
+    assert.fail('Firestore did not reach the test boundary');
+  }
+  const opensAt = await serverTime() + 1200;
+  const closesAt = opensAt + 2000;
   await fixtures({ [day]: windowAt(opensAt, closesAt) });
   await assertFails(submit(child, 'child', 'bag', randomUUID()));
-  await wait(Math.max(0, opensAt - Date.now() + 20));
+  await afterBoundary(opensAt);
   const id = randomUUID();
   await assertSucceeds(submit(child, 'child', 'bag', id));
   const { submittedAt } = (await assertSucceeds(read(child, completion('bag')))).data();
   assert.ok(submittedAt.toMillis() >= opensAt && submittedAt.toMillis() < closesAt);
-  await wait(Math.max(0, closesAt - Date.now() + 20));
+  await afterBoundary(closesAt);
   await assertFails(submit(child, 'child', 'read', randomUUID()));
   await assertSucceeds(approve(parent, 'parent', 'bag', id));
   assert.equal((await assertSucceeds(read(child, ledger('bag')))).data().submissionId, id);
@@ -535,4 +552,51 @@ test('a Google Auth emulator session can act until its server-side membership is
   await assertFails(read(database, completion('bag')));
   await assertFails(deleteDoc(doc(database, completion('bag'))));
   await assertFails(submit(database, user.uid, 'read', randomUUID()));
+});
+
+test('progress reads are bounded, require an active household and leave ledgers immutable', async () => {
+  const child = client('child');
+  const outsider = client('other');
+  const stranger = environment.unauthenticatedContext().firestore();
+  const requestId = randomUUID();
+  await fixtures({
+    [ledger('bag')]: { dayId, taskId: 'bag', submissionId: randomUUID(), stars: 2,
+      reviewedBy: 'parent', createdAt: Timestamp.fromMillis(100) },
+    [family + '/rewardLedger/' + requestId]: { rewardId: 'film', requestId, stars: 1,
+      reviewedBy: 'parent', createdAt: Timestamp.fromMillis(200) },
+    [family + '/rewardRefunds/' + requestId]: { rewardId: 'film', requestId, stars: 1,
+      refundedBy: 'parent', createdAt: Timestamp.fromMillis(300) },
+  });
+  for (const [name, max] of [['taskLedger', 129], ['rewardLedger', 11], ['rewardRefunds', 11]]) {
+    const list = (db, count) => getDocsFromServer(query(collection(db, family + '/' + name),
+      orderBy('createdAt', 'desc'), limit(count)));
+    const result = await assertSucceeds(list(child, max));
+    assert.equal(result.size, 1);
+    await assertFails(updateDoc(result.docs[0].ref, { stars: 100 }));
+    await assertFails(getDocsFromServer(collection(child, family + '/' + name)));
+    await assertFails(list(child, max + 1));
+    await assertFails(list(outsider, 1));
+    await assertFails(list(stranger, 1));
+  }
+  const overview = () => getDocsFromServer(query(collection(child, family + '/taskLedger'),
+    where('dayId', '>=', dayId), where('dayId', '<=', dayId), orderBy('dayId', 'desc'), limit(129)));
+  assert.equal((await assertSucceeds(overview())).size, 1);
+  await fixtures({ 'memberships/child': { active: false, familyId: 'family-a' } });
+  await assertFails(overview());
+});
+
+test('server date limits a match challenge to the selected day even on the same weekday', async () => {
+  const child = client('child');
+  const date = routineDayId();
+  const template = scheduledAssignment(date);
+  const { weekdays, archived, ...fields } = template;
+  await fixtures({
+    [`${family}/routineTasks/match`]: { ...template, matchDay: date },
+    [`${family}/routineTasks/oldMatch`]: { ...template, matchDay: '2020-01-01' },
+  });
+  const challenge = doc(client('parent'), `${family}/routineTasks/match`);
+  await assertFails(setDoc(challenge, {...template, revision:2}));
+  await assertSucceeds(updateDoc(challenge, {revision:2, name:'Camisa'}));
+  await assertFails(commitScheduled(child, 'child', date, 'oldMatch', fields));
+  await assertSucceeds(commitScheduled(child, 'child', date, 'match', {...fields, revision:2, name:'Camisa'}));
 });
