@@ -80,7 +80,8 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
                 const input = document.getElementById(${JSONObject.quote(id)});
                 if (!input || input.disabled) return false;
                 // React tracks programmatic value changes. Use the browser's setter to model typing.
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSONObject.quote(value)});
+                const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSONObject.quote(value)});
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 return true;

@@ -107,10 +107,11 @@ private fun opensFor(window: DocumentSnapshot, now: Instant): Boolean {
     return open != null && close != null && now >= open && now < close
 }
 
-internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED, CLOSED, UNAVAILABLE, DENIED }
+internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED, CLOSED, UNAVAILABLE, DENIED, PROOF_MISMATCH }
 
 internal suspend fun submitSparkTask(
-    db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.CompleteTask, isCurrent: () -> Boolean,
+    db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.CompleteTask,
+    proof: SparkTaskProof? = null, isCurrent: () -> Boolean,
 ): SparkSubmission {
     val (taskId, dayId, requestId, expectation) = action
     require(documentId.matches(familyId) && documentId.matches(taskId) && LocalDate.parse(dayId).toString() == dayId)
@@ -127,7 +128,11 @@ internal suspend fun submitSparkTask(
         check(isCurrent())
         if (sparkFamilyId(transaction.get(member).data) != familyId) return@runTransaction SparkSubmission.DENIED
         // Check the receipt even after the task day closes or the assignment changes.
-        if (transaction.get(receipt).getString("submittedBy") == uid) return@runTransaction SparkSubmission.ACKNOWLEDGED
+        val existingReceipt = transaction.get(receipt)
+        if (existingReceipt.getString("submittedBy") == uid) {
+            return@runTransaction if (proof == null || existingReceipt.getBoolean("hasProof") == true)
+                SparkSubmission.ACKNOWLEDGED else SparkSubmission.PROOF_MISMATCH
+        }
         val now = Instant.now()
         val date = sparkDay(now)
         if (date.toString() != dayId) return@runTransaction SparkSubmission.CLOSED
@@ -155,8 +160,12 @@ internal suspend fun submitSparkTask(
             transaction.set(snapshot, checkNotNull(scheduled).snapshotFields())
         }
         val serverTime = FieldValue.serverTimestamp()
-        transaction.set(completion, mapOf("status" to "pending", "submittedBy" to uid, "submissionId" to requestId, "submittedAt" to serverTime))
-        transaction.set(receipt, mapOf("submittedBy" to uid, "createdAt" to serverTime))
+        val fields = mapOf("status" to "pending", "submittedBy" to uid, "submissionId" to requestId, "submittedAt" to serverTime)
+        val receiptFields = mapOf("submittedBy" to uid, "createdAt" to serverTime)
+        val proofMarker = if (proof == null) emptyMap() else mapOf("hasProof" to true)
+        transaction.set(completion, fields + proofMarker)
+        transaction.set(receipt, receiptFields + proofMarker)
+        proof?.let { transaction.set(receipt.proofDocument(), it.fields()) }
         SparkSubmission.FRESH
     }.await()
 }
