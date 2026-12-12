@@ -5,7 +5,11 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.view.View
+import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.inspector.WindowInspector
+import android.widget.EditText
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +46,49 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
+    @Test
+    fun parentPinUsesNativeConfirmationAndIsolatesAccounts() {
+        emulator()
+        fun findField(view: View): EditText? {
+            if (view is EditText) return view
+            if (view is ViewGroup) for (index in 0 until view.childCount) {
+                findField(view.getChildAt(index))?.let { return it }
+            }
+            return null
+        }
+        ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+            lateinit var pin: SparkParentPin
+            lateinit var key: String
+            var accepted = false
+            fun enter(digits: String) = scenario.onActivity {
+                val field = WindowInspector.getGlobalWindowViews().firstNotNullOf(::findField)
+                field.setText(digits)
+                field.rootView.findViewById<View>(android.R.id.button1).performClick()
+            }
+            scenario.onActivity {
+                pin = SparkParentPin(it)
+                key = pin.key(UUID.randomUUID().toString(), "synthetic")
+                pin.prompt(key, true, { true }) { accepted = it }
+            }
+            enter("735826")
+            enter("735827")
+            assertFalse(accepted)
+            assertFalse(pin.enabled(key))
+            enter("735826")
+            enter("735826")
+            assertTrue(accepted)
+            assertTrue(pin.enabled(key))
+            assertFalse(pin.enabled(pin.key("another", "synthetic")))
+            InstrumentationRegistry.getInstrumentation().waitForIdleSync()
+            accepted = false
+            scenario.onActivity { pin.prompt(key, false, { true }) { accepted = it } }
+            enter("111111")
+            assertFalse(accepted)
+            enter("735826")
+            assertTrue(accepted)
+        }
+    }
+
     @Test
     fun childWithdrawsOwnPendingSubmissionAndCanSendAgain() {
         val (auth, firestore) = emulator()
