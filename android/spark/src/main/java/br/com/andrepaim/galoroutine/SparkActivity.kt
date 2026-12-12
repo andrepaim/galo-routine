@@ -72,6 +72,7 @@ class SparkActivity : AppCompatActivity() {
     private var accessWatch: ListenerRegistration? = null
     private var routineWatch: ListenerRegistration? = null
     private var rewardCatalogWatch: ListenerRegistration? = null
+    private var playerWatch: ListenerRegistration? = null
     private var starBalanceWatch: ListenerRegistration? = null
     private val rewardRequestWatches = mutableMapOf<String, ListenerRegistration>()
     private var observedRefresh: Job? = null
@@ -200,6 +201,7 @@ class SparkActivity : AppCompatActivity() {
                 proofDraft.discard()
                 review.open()
             }
+            is SparkAction.FamilyAction -> if (canUseServer()) review.manageFamily(action)
             is SparkAction.Invite -> if (canUseServer()) review.invite(action)
             is SparkAction.AnswerInvite -> answerInvite(action)
             SparkAction.CloseTaskReview -> review.lock()
@@ -592,9 +594,10 @@ class SparkActivity : AppCompatActivity() {
             .put("offline", usingSaved)
             .put("taskSyncNotice", (R.string.spark_proof_send_error.takeIf { proofRetry != null }
                 ?: local?.notice?.let(::submissionMessage))?.let(::getString))
-            .put("today", JSONObject().put("childName", today.childName).put("starBalance", today.starBalance)
+            .put("today", JSONObject().put("childName", today.childName).put("avatar", today.avatar)
+                .put("starBalance", today.starBalance)
                 .put("tasks", JSONArray(tasks)))
-            .put("labels", pronto.labels(today.childName))
+            .put("labels", pronto.labels(if (today.avatar == null) today.childName.substringBefore(' ') else today.childName))
             .put("rewards", JSONObject().put("status", extras.rewardsStatus)
                 .put("items", JSONArray(extras.rewards.map { it.toJson() })))
         if (usingSaved) local?.routine?.news?.addTo(snapshot)
@@ -627,6 +630,9 @@ class SparkActivity : AppCompatActivity() {
         }
         if (rewardCatalogWatch == null) {
             rewardCatalogWatch = firebase.watchRewardCatalog(view.familyId, view.extras.rewardRevisions, changed, failed)
+        }
+        if (playerWatch == null) {
+            playerWatch = firebase.watchPlayer(view.familyId, view.today?.playerRevision, changed, failed)
         }
         if (starBalanceWatch == null) {
             starBalanceWatch = firebase.watchStarBalance(view.familyId, balance, changed, failed)
@@ -1029,6 +1035,8 @@ class SparkActivity : AppCompatActivity() {
         routineWatch = null
         rewardCatalogWatch?.remove()
         rewardCatalogWatch = null
+        playerWatch?.remove()
+        playerWatch = null
         starBalanceWatch?.remove()
         starBalanceWatch = null
         rewardRequestWatches.values.forEach(ListenerRegistration::remove)

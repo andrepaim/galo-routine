@@ -28,6 +28,10 @@ internal sealed interface SparkAction {
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
     data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
+    sealed interface FamilyAction : SparkAction
+    data object LoadFamily : FamilyAction
+    data class RemoveMember(val uid: String) : FamilyAction
+    data class SavePlayer(val name: String, val nickname: String, val avatar: String, val revision: Int) : FamilyAction
     data class Invite(val email: String, val parent: Boolean, val cancel: Boolean, val requestId: String) : SparkAction
     data class AnswerInvite(val id: String, val accept: Boolean) : SparkAction
     data object OpenRoutineManager : SparkAction
@@ -138,6 +142,23 @@ internal sealed interface SparkAction {
                 "switchAccount" -> SwitchAccount.onlyWithType(envelope)
                 "openTaskReview" -> OpenTaskReview.onlyWithType(envelope)
                 "closeTaskReview" -> CloseTaskReview.onlyWithType(envelope)
+                "loadFamily" -> LoadFamily.onlyWithType(envelope)
+                "removeMember" -> {
+                    val uid = envelope.opt("uid") as? String ?: return null
+                    if (envelope.length() != 2 || !uid.matches(Regex("[a-zA-Z0-9_-]{1,128}"))) return null
+                    RemoveMember(uid)
+                }
+                "savePlayer" -> {
+                    if (envelope.length() != 5) return null
+                    val name = (envelope.opt("name") as? String)?.trim() ?: return null
+                    val nickname = (envelope.opt("nickname") as? String)?.trim() ?: return null
+                    val avatar = envelope.opt("avatar") as? String ?: return null
+                    val rev = envelope.revision() ?: return null
+                    if (name.isBlank() || name.codePointCount(0, name.length) > 80 ||
+                        nickname.codePointCount(0, nickname.length) > 24 || (name + nickname).any(Char::isISOControl) ||
+                        avatar !in setOf("⚽", "🐓", "⭐", "🏆", "🦅", "🥅") || rev >= 1_000_000) return null
+                    SavePlayer(name, nickname, avatar, rev)
+                }
                 "invite" -> {
                     val email = (envelope.opt("email") as? String)?.trim()?.lowercase() ?: return null
                     if (email.length > 254 || !email.matches(Regex("[^@/ ]+@[^@/ ]+[.][^@/ ]+"))) return null

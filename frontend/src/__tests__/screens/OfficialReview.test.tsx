@@ -152,3 +152,29 @@ it('shows the inviter and the proposed role and requires an explicit decision', 
   fireEvent.click(screen.getByText('Aceitar convite'));
   expect(dispatch).toHaveBeenCalledWith({ type: 'answerInvite', id: 'offer', accept: true });
 });
+
+it('lets only the unlocked owner save a profile and explicitly confirm removing a different member', () => {
+  const ready: OfficialReview = { status: 'ready', day: '2026-12-12', items: [] };
+  const { dispatch, update } = host(ready);
+  expect(screen.queryByText('Perfil e família')).toBeNull();
+  const owner: OfficialReview = { ...ready, canInvite: true, family: {
+    state: 'ready', members: [
+      { uid: 'owner', owner: true, parent: true, email: 'owner@example.org' },
+      { uid: 'child', owner: false, parent: false, email: 'child@example.org' },
+    ],
+  } };
+  update(owner);
+  fireEvent.click(screen.getByText('Perfil e família'));
+  fireEvent.change(screen.getByLabelText('Apelido (opcional)'), { target: { value: '  Vitinho  ' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Galo' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Salvar perfil' }));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'savePlayer', name: 'Vitor', nickname: 'Vitinho', avatar: '🐓', revision: 0 });
+  fireEvent.click(screen.getByRole('button', { name: 'Remover acesso' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  expect(dispatch).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Remover acesso' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar remoção' }));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'removeMember', uid: 'child' });
+  update({ status: 'locked' });
+  expect(screen.queryByText('child@example.org')).toBeNull();
+});

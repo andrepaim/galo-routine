@@ -208,6 +208,12 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         "status", reward.requestStatus?.value, onChanged, onFailure,
     )
 
+    fun watchPlayer(
+        familyId: String, revision: Long?, onChanged: () -> Unit, onFailure: (Throwable) -> Unit,
+    ) = watchFamilyField(
+        firestore.document("families/$familyId/views/player"), "revision", revision, onChanged, onFailure,
+    )
+
     fun watchStarBalance(
         familyId: String, balance: Int, onChanged: () -> Unit, onFailure: (Throwable) -> Unit,
     ) = watchFamilyField(

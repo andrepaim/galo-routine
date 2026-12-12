@@ -2,7 +2,10 @@ package br.com.andrepaim.galoroutine
 
 private val sparkDocumentId = Regex("[A-Za-z0-9_-]{1,80}")
 
-internal data class SparkToday(val childName: String, val starBalance: Int, val tasks: List<SparkTask>) {
+internal data class SparkToday(
+    val childName: String, val starBalance: Int, val tasks: List<SparkTask>,
+    val avatar: String? = null, val playerRevision: Long? = null,
+) {
     companion object {
         fun parse(data: Map<String, Any>): SparkToday {
             require(data.keys.all { it in setOf("childName", "starBalance", "tasks", "updatedAt") })

@@ -47,6 +47,8 @@ internal class SparkReviewSession(
     private var account: Account? = null
     private var isOwner = false
     private var inviteWork: Job? = null
+    private var familyWork: Job? = null
+    private var familyPanel: JSONObject? = null
     private var hasGrant = false
     private var grantWatch: ListenerRegistration? = null
     private var request: UnlockRequest? = null
@@ -249,6 +251,54 @@ internal class SparkReviewSession(
             }
             read(target, permit, date, outcome)
         }
+    }
+
+    fun manageFamily(action: SparkAction.FamilyAction) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (!isOwner || familyWork?.isActive == true || snapshot?.optString("status") != "ready") return
+        if (action != SparkAction.LoadFamily && familyPanel?.optString("state") != "ready") return
+        if (action is SparkAction.RemoveMember) {
+            val members = familyPanel?.optJSONArray("members") ?: return
+            if (action.uid == target.uid || (0 until members.length()).none {
+                    members.getJSONObject(it).getString("uid") == action.uid
+                }) return
+        }
+        val prior = familyPanel
+        val pending = prior ?: JSONObject()
+        pending.remove("result")
+        setFamilyPanel(pending.put("state", "loading"))
+        familyWork = scope.launch {
+            val panel = try {
+                if (action != SparkAction.LoadFamily) {
+                    withTimeout(SERVER_TIMEOUT) {
+                        target.firebase.invitations.change(target.familyId, target.uid, action, permit::isValid)
+                    }
+                    if (currentUnlock(target) !== permit) return@launch
+                    if (action is SparkAction.SavePlayer) onFamilyChanged()
+                }
+                withTimeout(SERVER_TIMEOUT) {
+                    target.firebase.invitations.family(target.familyId, target.uid)
+                }.put("state", "ready").put("result", when (action) {
+                    is SparkAction.SavePlayer -> "saved"
+                    is SparkAction.RemoveMember -> "removed"
+                    SparkAction.LoadFamily -> null
+                })
+            } catch (_: TimeoutCancellationException) {
+                JSONObject().put("state", "error")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                JSONObject().put("state", "error")
+            }
+            if (currentUnlock(target) === permit) setFamilyPanel(panel)
+        }
+    }
+
+    private fun setFamilyPanel(panel: JSONObject) {
+        familyPanel = panel
+        snapshot?.put("family", panel)
+        publish()
     }
 
     fun invite(action: SparkAction.Invite) {
@@ -591,6 +641,9 @@ internal class SparkReviewSession(
 
     private fun reset(keepPrompt: Boolean) {
         isOwner = false
+        familyWork?.cancel()
+        familyWork = null
+        familyPanel = null
         inviteWork?.cancel()
         inviteWork = null
         unlock?.revoked = true
@@ -617,6 +670,7 @@ internal class SparkReviewSession(
             .put("day", day?.toString())
             .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
             .put("canInvite", isOwner && unlock != null)
+            .put("family", familyPanel)
             .put("canManageRoutine", unlock != null)
             .put("manager", manager)
             .put("canManageRewards", unlock != null)

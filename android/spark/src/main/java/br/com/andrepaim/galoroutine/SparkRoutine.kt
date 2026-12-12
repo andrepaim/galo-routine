@@ -48,6 +48,7 @@ internal suspend fun readSparkRoutine(
     db: FirebaseFirestore, uid: String, familyId: String, base: SparkToday, now: Instant = Instant.now(),
 ) = coroutineScope {
     val family = db.collection("families").document(familyId)
+    val player = async { family.collection("views").document("player").get(Source.SERVER).await() }
     val rewardData = async { section(SparkRewardProjection(emptyList(), emptyMap())) { readSparkRewards(family) } }
     val details = async { family.collection("views").document("taskDetails").rows().associateBy { it.itemId() } }
     val templates = async { family.readSparkTemplates() }
@@ -100,8 +101,13 @@ internal suspend fun readSparkRoutine(
     val available = opensFor(publishedWindow, now)
     val tasks = projectSparkTasks(date, legacy, scheduled, assignments, available, saved)
     val (rewardStatus, catalog) = rewardData.await()
+    val profile = player.await()
+    val display = profile.getString("nickname")?.takeIf { it.isNotBlank() } ?: profile.getString("name")?.trim()?.substringBefore(' ')
+        ?: base.childName
+    val today = base.copy(childName = display, tasks = tasks, avatar = profile.getString("avatar"),
+        playerRevision = profile.getLong("revision"))
     SparkFirebase.FamilyView(
-        familyId, base.copy(tasks = tasks), SparkExtras(catalog.rewards, rewardStatus, catalog.revisions),
+        familyId, today, SparkExtras(catalog.rewards, rewardStatus, catalog.revisions),
         date, scheduled.associate { it.id to it.revision },
     )
 }

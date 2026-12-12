@@ -330,7 +330,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     : news?.status === 'ready' && news.items.length === 0 ? 'Nenhuma notícia disponível.' : 'Carregando notícias…';
 
   const [title, subtitle] = tab === todayTab
-    ? [labels?.todayHeadline || `Oi, ${today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
+    ? [labels?.todayHeadline || `Oi, ${today.avatar ? today.childName : today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
     : tabHeadings[tab];
   const review = offline ? undefined : snapshot.review;
   const lockMessage = review?.status === 'locked' ? review.message : undefined;
@@ -347,7 +347,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     <div className="gs-shell">
       <main ref={content} className="gs-shell-content" inert={hasOverlay}>
         <div className="flex flex-col gap-4">
-          <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
+          <AppHeader title={title} avatar={tab === todayTab ? today.avatar : undefined} subtitle={subtitle} starBalance={today.starBalance}
             balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
           {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
           {error && !proofFailure && <StatusLine tone="error">{error}</StatusLine>}
