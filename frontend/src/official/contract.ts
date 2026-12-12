@@ -14,6 +14,7 @@ export interface OfficialTask {
   description?: string;
   startTime?: string;
   revision?: number;
+  withdrawal?: { day: string; submissionId: string };
 }
 
 export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered' | 'refunded';
@@ -138,6 +139,7 @@ export interface OfficialSnapshot {
   news?: Collection<GaloNewsItem>;
   newsHistory?: OfficialNewsHistory;
   completion?: CommandResult & { celebrate?: boolean };
+  withdrawal?: CommandResult;
   redemption?: CommandResult;
   review?: OfficialReview;
   invitation?: { id: string; inviter: string; parent: boolean };
@@ -151,6 +153,7 @@ export type OfficialAction =
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
   | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
       expectedStars?: number; expectedRevision?: number }
+  | { type: 'withdrawTask'; taskId: string; day: string; submissionId: string; requestId: string }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }

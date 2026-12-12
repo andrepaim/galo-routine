@@ -18,7 +18,7 @@ import { NewsSheet } from './ui/NewsSheet';
 import { NewsTab } from './ui/NewsTab';
 import { RewardsTab } from './ui/RewardsTab';
 import { StatusLine } from './ui/StatusLine';
-import { TaskConfirmSheet } from './ui/TaskConfirmSheet';
+import { TaskConfirmSheet, TaskWithdrawSheet } from './ui/TaskConfirmSheet';
 import { TaskRow } from './ui/TaskRow';
 import { TodayHero } from './ui/TodayHero';
 
@@ -81,17 +81,20 @@ function celebrationProgress(tasks: OfficialTask[], celebrated: OfficialTask) {
 }
 
 function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispatch: Dispatch }) {
-  const { today, rewards, news, newsHistory, completion, redemption, labels, scope, offline, taskSyncNotice } = snapshot;
+  const { today, rewards, news, newsHistory, completion, withdrawal, redemption, labels, scope, offline, taskSyncNotice } = snapshot;
   const [tab, setTab] = useState<Tab>(todayTab);
   const [confirm, setConfirm] = useState<OfficialTask>();
+  const [withdrawConfirm, setWithdrawConfirm] = useState<OfficialTask>();
   const [account, setAccount] = useState(false);
   const [taskRequest, setTaskRequest] = useState<TaskRequest>();
+  const [withdrawRequest, setWithdrawRequest] = useState<{ taskId: string; requestId: string }>();
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
   const [celebration, setCelebration] = useState<OfficialTask>();
   const [headlineAfterCompletion, setHeadlineAfterCompletion] = useState(false);
   const [embeddedArticle, setEmbeddedArticle] = useState<NewsPresentation>();
   const [overlayArticle, setOverlayArticle] = useState<NewsPresentation>();
   const [error, setError] = useState('');
+  const [withdrawn, setWithdrawn] = useState(false);
   const content = useRef<HTMLElement>(null);
   const pendingViews = useRef(new Map<string, string | undefined>());
   const offlineViews = useRef<string[]>([]);
@@ -100,10 +103,10 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     ? [...news.items].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)) : [], [news]);
   const article = stories.find(item => item.id === embeddedArticle?.id);
   const headline = stories.find(item => item.id === overlayArticle?.id);
-  const hasOverlay = Boolean(confirm || account || celebration || headlineAfterCompletion);
+  const hasOverlay = Boolean(confirm || withdrawConfirm || account || celebration || headlineAfterCompletion);
   const visibleArticle = headlineAfterCompletion && headline ? overlayArticle
     : tab === newsTab && !hasOverlay && article ? embeddedArticle : undefined;
-  const taskBusy = taskRequest?.waiting ?? false;
+  const taskBusy = Boolean(taskRequest?.waiting || withdrawRequest);
   const openArticle = offline ? undefined : (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
 
   useLayoutEffect(() => {
@@ -118,6 +121,18 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       setTaskRequest(undefined);
       if (completion.celebrate !== false) setCelebration(taskRequest.task);
     }
+  }
+
+  if (offline && (withdrawConfirm || withdrawRequest)) {
+    setWithdrawConfirm(undefined);
+    setWithdrawRequest(undefined);
+    setError('Conecte-se à internet para retirar o envio.');
+  } else if (withdrawRequest && withdrawal?.requestId === withdrawRequest.requestId) {
+    setWithdrawRequest(undefined);
+    if (withdrawal.ok) {
+      if (taskRequest?.task.id === withdrawRequest.taskId) setTaskRequest(undefined);
+      setWithdrawn(true);
+    } else setError(withdrawal.message || 'Não foi possível retirar o envio. Tente novamente.');
   }
 
   if (offline && rewardRequest?.waiting) {
@@ -184,6 +199,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     if (next === tab) return;
     setTab(next);
     setError('');
+    setWithdrawn(false);
     setHeadlineAfterCompletion(false);
     setEmbeddedArticle(undefined);
   }
@@ -195,6 +211,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       event.preventDefault();
       if (celebration) return;
       if (confirm) setConfirm(undefined);
+      else if (withdrawConfirm) setWithdrawConfirm(undefined);
       else if (account) setAccount(false);
       else if (headlineAfterCompletion) setHeadlineAfterCompletion(false);
       else {
@@ -208,7 +225,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       window.removeEventListener('galo-official-back', dismiss);
       window.removeEventListener('keydown', dismiss);
     };
-  }, [account, celebration, confirm, hasOverlay, headlineAfterCompletion, tab]);
+  }, [account, celebration, confirm, hasOverlay, headlineAfterCompletion, tab, withdrawConfirm]);
 
   function submitTask() {
     if (!confirm || taskBusy) return;
@@ -223,6 +240,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       return;
     }
     setError('');
+    setWithdrawn(false);
     const requestId = taskRequest?.task.id === task.id && taskRequest.task.day === task.day
       && taskRequest.task.name === confirm.name && taskRequest.task.starValue === confirm.starValue
       && taskRequest.task.revision === confirm.revision
@@ -231,6 +249,23 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     dispatch({ type: 'completeTask', taskId: task.id, day: task.day, requestId,
       expectedName: confirm.name, expectedStars: confirm.starValue,
       ...(confirm.revision === undefined ? {} : { expectedRevision: confirm.revision }) });
+  }
+
+  function withdrawTask() {
+    const target = withdrawConfirm?.withdrawal;
+    if (!withdrawConfirm || !target || taskBusy || offline) return;
+    const task = today.tasks.find(item => item.id === withdrawConfirm.id && item.status === 'submitted'
+      && item.withdrawal?.submissionId === target.submissionId && item.withdrawal.day === target.day);
+    setWithdrawConfirm(undefined);
+    setWithdrawn(false);
+    if (!task) {
+      setError('Este envio mudou ou já foi revisado.');
+      return;
+    }
+    setError('');
+    const requestId = crypto.randomUUID();
+    setWithdrawRequest({ taskId: task.id, requestId });
+    dispatch({ type: 'withdrawTask', taskId: task.id, ...target, requestId });
   }
 
   function requestReward(rewardId: string) {
@@ -269,10 +304,11 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
             balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
           {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
           {error && <StatusLine tone="error">{error}</StatusLine>}
+          {withdrawn && <StatusLine tone="success">Envio retirado.</StatusLine>}
           {taskSyncNotice && taskSyncNotice !== error && <StatusLine tone="error">{taskSyncNotice}</StatusLine>}
           {/* An unlock that fails after the sheet closed is reported here; inside the sheet when it is open. */}
           {lockMessage && !account && <StatusLine tone="error">{lockMessage}</StatusLine>}
-          {taskBusy && <p role="status" className="sr-only">Enviando tarefa…</p>}
+          {taskBusy && <p role="status" className="sr-only">{withdrawRequest ? 'Retirando envio…' : 'Enviando tarefa…'}</p>}
           <div key={tab} className="flex flex-col gap-4">
             {tab === todayTab && (today.tasks.length === 0 ? (
               <EmptyState icon="star" title="Dia Livre!">Nenhuma tarefa para hoje. Aproveite!</EmptyState>
@@ -283,7 +319,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                 <ul className="flex flex-col gap-2.5">
                   {today.tasks.map(task => (
                     <li key={`${task.id}:${task.day ?? ''}`}>
-                      <TaskRow task={task} next={task === nextTask} busy={taskBusy} onPick={setConfirm} />
+                      <TaskRow task={task} next={task === nextTask} busy={taskBusy} onPick={setConfirm}
+                        onWithdraw={offline ? undefined : setWithdrawConfirm} />
                     </li>
                   ))}
                 </ul>
@@ -304,6 +341,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       <BottomNav current={tab} todayLabel={labels?.todayTitle} inert={hasOverlay} onNavigate={navigate} />
       {confirm && <TaskConfirmSheet task={confirm} busy={taskBusy}
         onCancel={() => setConfirm(undefined)} onConfirm={submitTask} />}
+      {withdrawConfirm && <TaskWithdrawSheet task={withdrawConfirm} busy={taskBusy}
+        onCancel={() => setWithdrawConfirm(undefined)} onConfirm={withdrawTask} />}
       {account && <AccountSheet review={review} onClose={() => setAccount(false)}
         onOpenReview={() => fromAccount({ type: 'openTaskReview' })}
         onRefresh={() => fromAccount({ type: 'retry' })}

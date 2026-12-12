@@ -255,8 +255,8 @@ test('the official routine writes real requests and clears its screens on access
     await expect(brandPage).toHaveURL(new URL(visibleHeadline.url).href);
     await brandPage.close();
     await page.getByRole('button', { name: 'Fechar' }).click();
-    await expect(actor).toBeDisabled();
-    await expect(actor).toHaveAccessibleName(/Aguardando aprovação/);
+    await expect(actor).toBeEnabled();
+    await expect(actor).toHaveAccessibleName(/Aguardando aprovação.*Retirar envio/);
     await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
 
     await navigation.getByRole('link', { name: 'Meus prêmios' }).click();
@@ -289,7 +289,27 @@ test('the official routine writes real requests and clears its screens on access
     const account = await openAccount(page);
     await account.getByRole('button', { name: 'Atualizar' }).click();
     await expect(account).toBeHidden();
-    await expect(actor).toBeDisabled();
+    await expect(actor).toHaveAccessibleName(/Aguardando aprovação.*Retirar envio/);
+
+    const dayDocument = family.collection('taskDays').doc(day);
+    const completion = dayDocument.collection('completions').doc(task.id);
+    await actor.click();
+    const withdrawal = page.getByRole('dialog', { name: 'Retirar envio?' });
+    await withdrawal.getByRole('button', { name: 'Manter envio' }).click();
+    expect((await completion.get()).data().submissionId).toBe(submitted.submissionId);
+    await actor.click();
+    await withdrawal.getByRole('button', { name: 'Retirar envio' }).click();
+    await expect(page.getByText('Envio retirado.')).toBeVisible();
+    await expect(actor).not.toHaveAccessibleName(/Aguardando aprovação/);
+    expect((await completion.get()).exists).toBe(false);
+    expect((await receipt.ref.get()).data()).toEqual(receipt.data());
+    expect((await family.collection('taskLedger').doc(`${day}_${task.id}`).get()).exists).toBe(false);
+    await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
+    await actor.click();
+    await confirmation.getByRole('button', { name: /Fiz sim!/ }).click();
+    await expect(celebrationOf(page)).toBeVisible();
+    expect((await completion.get()).data().submissionId).not.toBe(submitted.submissionId);
+    await page.getByRole('dialog', { name: 'Notícias do Galo' }).getByRole('button', { name: 'Fechar' }).click();
 
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -483,8 +503,8 @@ test('a recurring task can be submitted without publishing a day and preserves t
 
     await template.update({ archived: true, name: 'Editada depois', revision: 3 });
     await page.reload();
-    await expect(actor).toBeDisabled();
-    await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação/);
+    await expect(actor).toBeEnabled();
+    await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação.*Retirar envio/);
     await expect(page.getByText('Editada depois')).toHaveCount(0);
   } finally {
     await deleteApp(admin);

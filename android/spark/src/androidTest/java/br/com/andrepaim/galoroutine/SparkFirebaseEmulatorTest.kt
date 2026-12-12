@@ -39,6 +39,80 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
     @Test
+    fun childWithdrawsOwnPendingSubmissionAndCanSendAgain() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Bruno", "Recolher o material", "Bola")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cloud = checkNotNull(SparkFirebase.create(context))
+        try {
+            auth.signOut()
+            val parentUid = signIn(auth, parent)
+            val childUid = signIn(auth, child)
+            publish(child, childUid, listOf(DemoTask("task", child.task, "📚", "18:00", 2)))
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            publishHeadline()
+            val completion = firestore.document("${child.dayPath}/completions/task")
+            val today = firestore.document(child.todayPath)
+            val ledger = firestore.document("${child.familyPath}/taskLedger/${child.today}_task")
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun sendTask(): String {
+                    page.awaitText(child.task)
+                    page.click(child.task)
+                    page.awaitText("Completar tarefa?")
+                    page.click("Fiz sim!")
+                    awaitCelebration(page)
+                    page.awaitText(HEADLINE)
+                    page.click("Fechar")
+                    page.awaitText("Retirar envio")
+                    return checkNotNull(await(completion.get(Source.SERVER)).getString("submissionId"))
+                }
+
+                val originalId = sendTask()
+                val receipt = firestore.document("${child.dayPath}/tasks/task/submissions/$originalId")
+                val originalReceipt = await(receipt.get(Source.SERVER)).data
+                page.click(child.task)
+                page.awaitText("Retirar envio?")
+                page.click("Manter envio")
+                assertEquals(originalId, await(completion.get(Source.SERVER)).getString("submissionId"))
+                page.click(child.task)
+                page.awaitText("Retirar envio?")
+                page.click("Retirar envio", "[role=dialog] button")
+                page.awaitText("Envio retirado.")
+                assertFalse(await(completion.get(Source.SERVER)).exists())
+                assertFalse(await(ledger.get(Source.SERVER)).exists())
+                assertEquals(20L, await(today.get(Source.SERVER)).getLong("starBalance"))
+                assertEquals(originalReceipt, await(receipt.get(Source.SERVER)).data)
+
+                val replacement = sendTask()
+                assertFalse(originalId == replacement)
+                val stale = SparkAction.WithdrawTask("task", SparkPendingSubmission(child.today.toString(), originalId),
+                    UUID.randomUUID().toString())
+                assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, stale) })
+                assertEquals(replacement, await(completion.get(Source.SERVER)).getString("submissionId"))
+
+                assertEquals(parentUid, signIn(auth, parent))
+                page.awaitNoText("Retirar envio")
+                page.awaitText("Aguardando aprovação")
+                val current = stale.copy(submission = stale.submission.copy(submissionId = replacement))
+                assertEquals(SparkWithdrawal.DENIED, runBlocking { cloud.withdrawTask(parentUid, child.familyId, current) })
+                val approval = SparkAction.ReviewTask(child.today, "task", replacement, true, UUID.randomUUID().toString())
+                assertTrue(runBlocking { cloud.reviewTask(parentUid, child.familyId, approval) { true } })
+                assertTrue(runBlocking { cloud.reviewTask(parentUid, child.familyId, approval) { true } })
+                assertEquals(childUid, signIn(auth, child))
+                page.awaitText("Concluída")
+                assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, current) })
+                assertEquals(replacement, await(ledger.get(Source.SERVER)).getString("submissionId"))
+                assertEquals(22L, await(today.get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
     fun savedTasksSurviveRecreationAndSyncOnceWithTheirOriginalReceipt() {
         val (auth, firestore) = emulator()
         val child = DemoAccount("Marcela", "Organizar os cadernos", "Ingressos para o jogo")

@@ -2,7 +2,7 @@ import {
   collection, connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, limit, memoryLocalCache,
   onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, terminate
 } from 'firebase/firestore';
-import { submitTask } from '../../firebase/task-commands.mjs';
+import { submitTask, undoTaskSubmission } from '../../firebase/task-commands.mjs';
 import { canRepeatReward } from './family.js';
 
 export function openStore(app, emulator) {
@@ -39,6 +39,9 @@ export function openStore(app, emulator) {
     },
     submit(options) {
       return submitTask({ db, ...options });
+    },
+    withdraw(options) {
+      return undoTaskSubmission({ db, ...options });
     },
     async requestReward({ uid, familyId, rewardId, requestId, expected }) {
       const family = ['families', familyId];

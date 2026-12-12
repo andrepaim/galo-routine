@@ -98,6 +98,12 @@ internal sealed interface SparkAction {
 
     data class TaskExpectation(val name: String, val stars: Int)
 
+    data class WithdrawTask(
+        val taskId: String, val submission: SparkPendingSubmission, override val requestId: String,
+    ) : Change {
+        override val resultKey = "withdrawal"
+    }
+
     data class RequestReward(val rewardId: String, override val requestId: String) : Change {
         override val resultKey = "redemption"
     }
@@ -206,6 +212,12 @@ internal sealed interface SparkAction {
                 "requestReward" -> {
                     if (envelope.length() != 3) return null
                     RequestReward(envelope.id("rewardId") ?: return null, envelope.uuid("requestId") ?: return null)
+                }
+                "withdrawTask" -> {
+                    if (envelope.length() != 5) return null
+                    val day = envelope.reviewDay()?.toString() ?: return null
+                    val submission = SparkPendingSubmission(day, envelope.uuid("submissionId") ?: return null)
+                    WithdrawTask(envelope.id("taskId") ?: return null, submission, envelope.uuid("requestId") ?: return null)
                 }
                 else -> null
             }

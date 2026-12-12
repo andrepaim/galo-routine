@@ -36,3 +36,19 @@ export function TaskConfirmSheet({ task, busy, onCancel, onConfirm }: TaskConfir
     </Sheet>
   );
 }
+
+export function TaskWithdrawSheet({ task, busy, onCancel, onConfirm }: TaskConfirmSheetProps) {
+  return (
+    <Sheet labelledBy="withdrawal-title" onClose={onCancel}
+      className="flex flex-col items-center gap-3.5 px-5 pt-0 text-center">
+      <EmojiTile emoji={task.emoji} size={72} className="mt-1.5" />
+      <h3 id="withdrawal-title" className="text-[1.375rem] font-black leading-7 text-chalk">Retirar envio?</h3>
+      <p className="text-[1.0625rem] font-extrabold leading-6 text-mist [overflow-wrap:anywhere]">{task.name}</p>
+      <p className="text-base text-mist">Você pode enviar a tarefa de novo enquanto ela estiver disponível.</p>
+      <div className="mt-2 flex w-full flex-wrap gap-3">
+        <Button variant="secondary" size="lg" onClick={onCancel} className="flex-[1_1_8rem]">Manter envio</Button>
+        <Button size="lg" disabled={busy} onClick={onConfirm} className="flex-[1_1_8rem]">Retirar envio</Button>
+      </div>
+    </Sheet>
+  );
+}

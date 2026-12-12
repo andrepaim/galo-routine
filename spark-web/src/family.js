@@ -1,6 +1,7 @@
 import { isRoutineTaskDue, parseRoutineTask, routineDayId, scheduledFields } from '../../firebase/routine-schedule.mjs';
 
 const documentId = /^[A-Za-z0-9_-]{1,80}$/;
+const submissionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const loading = { status: 'loading', items: [] };
 const failed = { status: 'error', items: [] };
 
@@ -166,7 +167,7 @@ export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
     show('checking');
     const access = { id: membership.familyId, scope: crypto.randomUUID(), stop: () => {} };
     family = access;
-    access.stop = watchRoutine(store, access, () => current() && family === access, show, failure);
+    access.stop = watchRoutine(store, uid, access, () => current() && family === access, show, failure);
   }, failure);
   return () => {
     open = false;
@@ -176,7 +177,7 @@ export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
   };
 }
 
-function watchRoutine(store, access, attached, show, failure) {
+function watchRoutine(store, uid, access, attached, show, failure) {
   const base = ['families', access.id];
   const dayId = currentDay();
   const dayPath = [...base, 'taskDays', dayId];
@@ -227,6 +228,7 @@ function watchRoutine(store, access, attached, show, failure) {
       const opens = hasTemplate ? due && snapshotsReady && (!legacyRetry || legacyAvailable) : legacyAvailable;
       const canSubmit = templatesReady && isToday && opens && completions.has(id) && !['done', 'submitted'].includes(status);
       tasks.push({ id, name, starValue, status, day: canSubmit ? dayId : undefined, completionId: completion?.id,
+        ...(isToday && completion?.withdrawal ? { withdrawal: completion.withdrawal } : {}),
         ...(scheduled ? { emoji, startTime } : details.get(id)) });
     }
     const rewards = catalog.status !== 'ready' ? catalog
@@ -288,8 +290,10 @@ function watchRoutine(store, access, attached, show, failure) {
       } else {
         const completion = snapshot.data();
         const status = completion?.status;
+        const withdrawal = status === 'pending' && completion.submittedBy === uid && submissionId.test(completion.submissionId)
+          ? { day: dayId, submissionId: completion.submissionId } : undefined;
         completions.set(id, { id: completion?.submissionId,
-          status: status === 'approved' ? 'done' : status === 'pending' ? 'submitted' : status });
+          status: status === 'approved' ? 'done' : status === 'pending' ? 'submitted' : status, withdrawal });
       }
       publish();
     }, () => {

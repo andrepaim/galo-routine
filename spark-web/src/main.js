@@ -40,6 +40,8 @@ async function start() {
   let screen;
   let day;
   let taskResult;
+  let withdrawalResult;
+  let withdrawnSubmission;
   let rewardResult;
   let taskInFlight;
   let rewardInFlight;
@@ -47,7 +49,7 @@ async function start() {
   const rewardPatches = new Map();
 
   function clearCommands() {
-    taskResult = rewardResult = taskInFlight = rewardInFlight = undefined;
+    taskResult = withdrawalResult = withdrawnSubmission = rewardResult = taskInFlight = rewardInFlight = undefined;
     taskPatches.clear();
     rewardPatches.clear();
   }
@@ -75,7 +77,10 @@ async function start() {
     }
 
     const { scope, today, rewards, news, newsHistory } = family;
+    if (withdrawnSubmission && !today.tasks.some(task => task.id === withdrawnSubmission.taskId
+      && task.withdrawal?.submissionId === withdrawnSubmission.submissionId)) withdrawnSubmission = undefined;
     const tasks = today.tasks.map(({ completionId, ...task }) => {
+      if (withdrawnSubmission?.taskId === task.id) return { ...task, withdrawal: undefined };
       const request = taskPatches.get(task.id);
       if (!request) return task;
       if (completionId !== request.priorCompletionId || task.day !== request.day) {
@@ -94,7 +99,7 @@ async function start() {
       return { ...reward, requested: true, requestStatus: 'pending', requestId: patch.requestId };
     });
     render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory,
-      completion: taskResult, redemption: rewardResult });
+      completion: taskResult, withdrawal: withdrawalResult, redemption: rewardResult });
   }
 
   async function login() {
@@ -210,6 +215,41 @@ async function start() {
     }
   }
 
+  async function withdrawTask(action) {
+    const uid = auth.currentUser?.uid;
+    if (!store || uid !== storeUid || screen?.state !== 'today') return;
+    const { scope, familyId, today } = screen.family;
+    const { taskId, day, submissionId, requestId } = action;
+    if (!sameFamily(scope)) return;
+    const task = today.tasks.find(task => task.id === taskId && task.status === 'submitted' &&
+      task.withdrawal?.day === day && task.withdrawal.submissionId === submissionId);
+    if (!task || day !== currentDay() || taskInFlight) {
+      withdrawalResult = { requestId, ok: false, message: taskInFlight
+        ? 'Aguarde o envio anterior e tente novamente.' : 'Este envio mudou ou já foi revisado.' };
+      show('today', screen.family);
+      return;
+    }
+    const current = () => sameFamily(scope) && auth.currentUser?.uid === uid && storeUid === uid;
+    taskInFlight = requestId;
+    withdrawalResult = undefined;
+    show('today', screen.family);
+    try {
+      await store.withdraw({ uid, familyId, taskId, dayId: day, submissionId });
+      if (!current()) return;
+      withdrawnSubmission = { taskId, submissionId };
+      withdrawalResult = { requestId, ok: true };
+    } catch (error) {
+      if (!current()) return;
+      withdrawalResult = { requestId, ok: false, message: ['stale-submission', 'permission-denied'].includes(error.code)
+        ? 'Este envio mudou ou já foi revisado.' : undefined };
+    } finally {
+      if (current()) {
+        taskInFlight = undefined;
+        show('today', screen.family);
+      }
+    }
+  }
+
   async function requestReward(action) {
     if (!store || rewardInFlight || screen?.state !== 'today' || auth.currentUser?.uid !== storeUid) return;
     const { scope, familyId, today, rewards } = screen.family;
@@ -248,6 +288,7 @@ async function start() {
       case 'signOut':
       case 'switchAccount': return logout();
       case 'completeTask': return complete(action);
+      case 'withdrawTask': return withdrawTask(action);
       case 'requestReward': return requestReward(action);
       case 'answerInvite': return answerInvite(action);
       case 'markArticleSeen': {

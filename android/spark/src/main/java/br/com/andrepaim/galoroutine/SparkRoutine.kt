@@ -44,7 +44,7 @@ private suspend fun <T> section(empty: T, load: suspend () -> T): Pair<String, T
 }
 
 internal suspend fun readSparkRoutine(
-    db: FirebaseFirestore, familyId: String, base: SparkToday, now: Instant = Instant.now(),
+    db: FirebaseFirestore, uid: String, familyId: String, base: SparkToday, now: Instant = Instant.now(),
 ) = coroutineScope {
     val family = db.collection("families").document(familyId)
     val rewardData = async { section(SparkRewardProjection(emptyList(), emptyMap())) { readSparkRewards(family) } }
@@ -77,8 +77,12 @@ internal suspend fun readSparkRoutine(
             val submitted = frozen[id] ?: if (status != null && id in dueIds) {
                 snapshots.document(id).get(Source.SERVER).await().takeIf(DocumentSnapshot::exists)
             } else null
+            val withdrawal = completion.getString("submissionId")?.takeIf {
+                status == "submitted" && completion.getString("submittedBy") == uid && isSubmissionId(it)
+            }?.let { SparkPendingSubmission(date.toString(), it) }
             if (status != null || submitted != null) id to SparkSavedTask(
                 status, submitted?.data?.let(SparkTaskDetails::fromRoutineFields), submitted?.getLong("revision")?.toInt(),
+                withdrawal,
             ) else null
         }
     }.awaitAll().filterNotNull().toMap()
@@ -108,6 +112,40 @@ private fun opensFor(window: DocumentSnapshot, now: Instant): Boolean {
 }
 
 internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED, CLOSED, UNAVAILABLE, DENIED }
+
+internal enum class SparkWithdrawal { WITHDRAWN, ACKNOWLEDGED, STALE, DENIED }
+
+private fun isSubmissionId(value: String): Boolean = runCatching { UUID.fromString(value).toString() == value }.getOrDefault(false)
+
+internal suspend fun withdrawSparkTask(
+    db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.WithdrawTask, isCurrent: () -> Boolean,
+): SparkWithdrawal {
+    val (dayId, submissionId) = action.submission
+    require(documentId.matches(familyId) && documentId.matches(action.taskId) && LocalDate.parse(dayId).toString() == dayId)
+    require(isSubmissionId(submissionId))
+    val day = db.collection("families").document(familyId).collection("taskDays").document(dayId)
+    val member = db.collection("memberships").document(uid)
+    val completion = day.collection("completions").document(action.taskId)
+    val receipt = day.collection("tasks").document(action.taskId).collection("submissions").document(submissionId)
+    return db.runTransaction { transaction ->
+        check(isCurrent())
+        if (sparkFamilyId(transaction.get(member).data) != familyId) return@runTransaction SparkWithdrawal.DENIED
+        val current = transaction.get(completion)
+        if (!current.exists()) {
+            return@runTransaction if (transaction.get(receipt).getString("submittedBy") == uid) {
+                SparkWithdrawal.ACKNOWLEDGED
+            } else SparkWithdrawal.STALE
+        }
+        if (current.getString("submissionId") != submissionId || current.getString("status") != "pending") {
+            return@runTransaction SparkWithdrawal.STALE
+        }
+        if (current.getString("submittedBy") != uid) return@runTransaction SparkWithdrawal.DENIED
+        check(isCurrent())
+        // Preserve the original receipt, dated assignment, and any private proof.
+        transaction.delete(completion)
+        SparkWithdrawal.WITHDRAWN
+    }.await()
+}
 
 internal suspend fun submitSparkTask(
     db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.CompleteTask, isCurrent: () -> Boolean,
