@@ -511,3 +511,62 @@ test('a recurring task can be submitted without publishing a day and preserves t
     await deleteApp(admin);
   }
 });
+
+test('parent browser reauthenticates before opening the dashboard, edits a routine and locks', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, send } = await inviteFamily(db);
+    test.setTimeout(75000);
+    const task = family.collection('taskDays').doc(currentDay());
+    const submittedAt = new Date();
+    const submissionId = randomUUID();
+    await task.collection('scheduledSnapshots').doc('sample').set({
+      name: 'Escovar o cabelo', starValue: 2, emoji: '⭐', startTime: '', revision: 1,
+    });
+    await task.collection('completions').doc('sample').set({ submittedAt, submissionId, submittedBy: 'child', status: 'pending' });
+    const offer = { name: 'Cinema', starCost: 3, description: 'Uma sessão', emoji: '🎟️' };
+    const reward = family.collection('rewardCatalog').doc('movie');
+    await reward.set({ ...offer, revision: 1, archived: false, stock: 1 });
+    const request = family.collection('rewardRequests').doc('movie');
+    await request.set({ offer, requestId: randomUUID(), requestedBy: 'child', requestedAt: new Date(), status: 'pending' });
+    const address = 'review-' + randomUUID() + '@example.invalid';
+    await send(address, true);
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await page.getByRole('button', { name: 'Aceitar convite' }).click();
+    await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+    const sheet = await openAccount(page);
+    const opening = page.waitForEvent('popup');
+    await sheet.getByText('Área dos pais').click();
+    const popup = await opening;
+    await popup.getByText(address, { exact: false }).first().click();
+    await expect(page.getByText('Painel dos Pais')).toBeVisible();
+    await page.getByRole('button', { name: 'Aprovar Escovar o cabelo' }).click();
+    await expect(page.getByText('Tarefa aprovada.')).toBeVisible();
+    const balance = async () => (await family.collection('views').doc('today').get()).get('starBalance');
+    expect(await balance()).toBe(7);
+    await page.getByText('Gerenciar prêmios').click();
+    await page.getByRole('button', { name: 'Aprovar Cinema' }).click();
+    await expect(page.getByText('Estornar pedido')).toBeVisible();
+    expect(await balance()).toBe(4);
+    expect((await reward.get()).get('stock')).toBe(0);
+    await page.getByText('Estornar pedido').click();
+    await page.getByText('Confirmar estorno').click();
+    await expect(page.getByText('Estorno registrado.')).toBeVisible();
+    expect(await balance()).toBe(7);
+    expect((await reward.get()).get('stock')).toBe(1);
+    await page.locator('#reward-back').click();
+    await page.getByText('Gerenciar tarefas').click();
+    await page.getByText('Arrumar a cama').click();
+    await page.getByText('Criar tarefa').click();
+    await expect(page.getByText('Tarefas ativas (1)')).toBeVisible();
+    const tasks = await family.collection('routineTasks').get();
+    expect(tasks.docs[0].data().name).toBe('Arrumar a cama');
+    await page.getByText('Voltar para o filho').click();
+    await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+    await expect(page.getByText('Gerenciar tarefas')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
