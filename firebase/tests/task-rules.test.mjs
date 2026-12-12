@@ -7,7 +7,7 @@ import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebas
 import { deleteApp, initializeApp } from 'firebase/app';
 import { GoogleAuthProvider, connectAuthEmulator, getAuth, signInWithCredential } from 'firebase/auth';
 import {
-  Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
+  Bytes, Timestamp, collection, collectionGroup, connectFirestoreEmulator, deleteDoc, doc, getDocFromServer,
   getDocsFromServer, getFirestore, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { routineDayId, routineWeekday } from '../routine-schedule.mjs';
@@ -29,6 +29,7 @@ const snapshot = {
 const assignment = (task) => `${day}/tasks/${task}`;
 const completion = (task) => `${day}/completions/${task}`;
 const receipt = (task, submissionId) => `${assignment(task)}/submissions/${submissionId}`;
+const proofPath = (task, submissionId) => `${receipt(task, submissionId)}/private/proof`;
 const ledger = (task) => `${family}/taskLedger/${dayId}_${task}`;
 
 let environment;
@@ -60,6 +61,19 @@ function submit(database, uid, task, submissionId, overrides = {}) {
     status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(), ...overrides,
   });
   batch.set(doc(database, receipt(task, submissionId)), { submittedBy: uid, createdAt: serverTimestamp() });
+  return batch.commit();
+}
+
+function submitWithProof(database, uid, task, submissionId, proof, { omit, markCompletion = true, markReceipt = true } = {}) {
+  const batch = writeBatch(database);
+  if (omit !== 'completion') batch.set(doc(database, completion(task)), {
+    status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(),
+    ...(markCompletion ? { hasProof: true } : {}),
+  });
+  if (omit !== 'receipt') batch.set(doc(database, receipt(task, submissionId)), {
+    submittedBy: uid, createdAt: serverTimestamp(), ...(markReceipt ? { hasProof: true } : {}),
+  });
+  if (omit !== 'proof') batch.set(doc(database, proofPath(task, submissionId)), proof);
   return batch.commit();
 }
 
@@ -126,20 +140,95 @@ function scheduledAssignment(date) {
     weekdays: [routineWeekday(date)], archived: false };
 }
 
-function commitScheduled(database, uid, date, task, fields, { omission, updateTemplate } = {}) {
+function commitScheduled(database, uid, date, task, fields, { omission, updateTemplate, proof } = {}) {
   const path = `${family}/taskDays/${date}`;
   const submissionId = randomUUID();
   const batch = writeBatch(database);
+  const marker = proof ? { hasProof: true } : {};
   if (omission !== 'completion') batch.set(doc(database, `${path}/completions/${task}`), {
-    status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(),
+    status: 'pending', submittedBy: uid, submissionId, submittedAt: serverTimestamp(), ...marker,
   });
   if (omission !== 'snapshot') batch.set(doc(database, `${path}/scheduledSnapshots/${task}`), fields);
   if (omission !== 'receipt') batch.set(doc(database, `${path}/tasks/${task}/submissions/${submissionId}`), {
-    submittedBy: uid, createdAt: serverTimestamp(),
+    submittedBy: uid, createdAt: serverTimestamp(), ...marker,
   });
+  if (proof) batch.set(doc(database, `${path}/tasks/${task}/submissions/${submissionId}/private/proof`), proof);
   if (updateTemplate) batch.update(doc(database, `${family}/routineTasks/${task}`), updateTemplate);
   return batch.commit();
 }
+
+test('private proof is atomic, immutable, and accessible only by individual authorized reviewer reads', async () => {
+  const child = client('child');
+  const sibling = client('sibling');
+  const parent = client('parent');
+  const outsider = client('other');
+  const id = randomUUID();
+  const note = { note: 'Concluí a tarefa.' };
+  const path = proofPath('bag', id);
+  await assertFails(setDoc(doc(child, path), note));
+  for (const omit of ['receipt', 'completion', 'proof']) {
+    await assertFails(submitWithProof(child, 'child', 'bag', id, note, { omit }));
+  }
+  await assertFails(submitWithProof(child, 'child', 'bag', id, note, { markCompletion: false }));
+  await assertFails(submitWithProof(child, 'child', 'bag', id, note, { markReceipt: false }));
+  await assertFails(submitWithProof(child, 'sibling', 'bag', id, note));
+  assert.equal((await read(child, completion('bag'))).exists(), false);
+  assert.equal((await read(child, receipt('bag', id))).exists(), false);
+  await assertSucceeds(submitWithProof(child, 'child', 'bag', id, note));
+  assert.equal((await read(child, completion('bag'))).get('note'), undefined);
+  assert.equal((await read(child, receipt('bag', id))).get('note'), undefined);
+  assert.deepEqual((await read(parent, path)).data(), note);
+  await assertFails(read(child, path));
+  await assertFails(read(sibling, path));
+  await assertFails(read(outsider, path));
+  await assertFails(read(environment.unauthenticatedContext().firestore(), path));
+  await assertFails(getDocsFromServer(collection(parent, `${receipt('bag', id)}/private`)));
+  await assertFails(getDocsFromServer(collectionGroup(parent, 'private')));
+  await assertFails(updateDoc(doc(child, path), { note: 'Alteração' }));
+  await assertFails(updateDoc(doc(parent, path), { note: 'Alteração' }));
+  await assertFails(deleteDoc(doc(parent, path)));
+  await fixtures({ [`${family}/reviewers/parent`]: { active: false } });
+  await assertFails(read(parent, path));
+  await fixtures({ [`${family}/reviewers/parent`]: { active: true } });
+  await assertSucceeds(approve(parent, 'parent', 'bag', id));
+  assert.equal((await read(child, completion('bag'))).get('hasProof'), true);
+  await assertFails(read(parent, path));
+  const withdrawnId = randomUUID();
+  await assertSucceeds(submitWithProof(child, 'child', 'read', withdrawnId, note));
+  await assertSucceeds(read(parent, proofPath('read', withdrawnId)));
+  await assertSucceeds(deleteDoc(doc(child, completion('read'))));
+  await assertFails(read(parent, proofPath('read', withdrawnId)));
+});
+
+test('proof enforces note length, JPEG framing and size, and works with scheduled completions', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const id = randomUUID();
+  const jpeg = (size) => {
+    const bytes = Buffer.alloc(size);
+    bytes.set([0xff, 0xd8, 0xff]);
+    bytes.set([0xff, 0xd9], size - 2);
+    return Bytes.fromUint8Array(bytes);
+  };
+  for (const invalid of [{}, { note: ' ' }, { note: '⭐'.repeat(501) }, { note: false }, { note: 'Foto\0' }, { photo: 'https://example.test/' },
+    { photo: Bytes.fromUint8Array(Uint8Array.of(0, 1, 2, 3, 4)) }, { photo: jpeg(204801) }, { note: 'Feito', extra: true }]) {
+    await assertFails(submitWithProof(child, 'child', 'bag', id, invalid));
+  }
+  const note = '⭐'.repeat(500);
+  const photo = jpeg(204800);
+  await assertSucceeds(submitWithProof(child, 'child', 'bag', id, { note, photo }));
+  const stored = (await read(parent, proofPath('bag', id))).data();
+  assert.equal(stored.note, note);
+  assert.equal(stored.photo.toUint8Array().length, 204800);
+  const plain = randomUUID();
+  await assertSucceeds(submit(child, 'child', 'read', plain));
+  await assertFails(setDoc(doc(child, proofPath('read', plain)), { note: 'Tarde demais' }));
+  const actual = routineDayId();
+  const template = scheduledAssignment(actual);
+  const { weekdays, archived, ...frozen } = template;
+  await fixtures({ [`${family}/routineTasks/stretch`]: template });
+  await assertSucceeds(commitScheduled(child, 'child', actual, 'stretch', frozen, { proof: { note: 'Terminada' } }));
+});
 
 test('only active family reviewers can create or revise well-formed routine templates', async () => {
   const parent = client('parent');

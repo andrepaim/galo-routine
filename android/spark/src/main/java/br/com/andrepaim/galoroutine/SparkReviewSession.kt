@@ -11,11 +11,14 @@ import com.google.firebase.firestore.FirebaseFirestoreException.Code
 import com.google.firebase.firestore.ListenerRegistration
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -42,12 +45,15 @@ internal class SparkReviewSession(
     private val keyguard by lazy { activity.getSystemService(KeyguardManager::class.java) }
     private var resumed = false
     private var account: Account? = null
+    private var isOwner = false
+    private var inviteWork: Job? = null
     private var hasGrant = false
     private var grantWatch: ListenerRegistration? = null
     private var request: UnlockRequest? = null
     private var unlock: Unlock? = null
     private var expiry: Job? = null
     private var work: Job? = null
+    private var proofWork: Job? = null
     private var writingRequest: String? = null
     private var day: LocalDate? = null
     private var items = emptyList<SparkTaskReviewItem>()
@@ -145,11 +151,64 @@ internal class SparkReviewSession(
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
         if (manager != null || rewardManager != null || writingRequest != null || date > sparkDay()) return
+        discardProof()
         work?.cancel()
         day = date
         items = emptyList()
         show("loading")
         work = scope.launch { read(target, permit, date) }
+    }
+
+    fun loadProof(action: SparkAction.LoadTaskProof) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (manager != null || rewardManager != null || writingRequest != null || snapshot?.optString("status") != "ready") return
+        discardProof()
+        val row = items.firstOrNull { it.id == action.taskId && it.submissionId == action.submissionId }
+        if (action.day != day || row?.hasProof != true) {
+            showProof(action.requestId, "empty")
+            return
+        }
+        showProof(action.requestId, "loading")
+        proofWork = scope.launch {
+            try {
+                val (proof, preview) = withTimeout(SERVER_TIMEOUT) {
+                    val proof = target.firebase.readTaskProof(target.uid, target.familyId, action)
+                    proof to withContext(Dispatchers.Default) { proof?.preview() }
+                }
+                if (isReadingProof(target, permit, action.requestId)) {
+                    showProof(action.requestId, if (proof == null) "empty" else "ready", proof?.note, preview)
+                }
+            } catch (_: TimeoutCancellationException) {
+                if (isReadingProof(target, permit, action.requestId)) showProof(action.requestId, "error")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (!isReadingProof(target, permit, action.requestId)) return@launch
+                if ((error as? FirebaseFirestoreException)?.code == Code.UNAUTHENTICATED) setAccess(false)
+                else showProof(action.requestId, "error")
+            }
+        }
+    }
+
+    fun clearProof() {
+        if (discardProof()) publish()
+    }
+
+    private fun discardProof(): Boolean {
+        proofWork?.cancel()
+        proofWork = null
+        return snapshot?.remove("proof") != null
+    }
+
+    private fun isReadingProof(target: Account, permit: Unlock, requestId: String) =
+        currentUnlock(target) === permit && snapshot?.optJSONObject("proof")?.optString("requestId") == requestId
+
+    private fun showProof(requestId: String, state: String, note: String? = null, preview: String? = null) {
+        snapshot?.put("proof", JSONObject().put("requestId", requestId).put("status", state)
+            .put("note", note).put("preview", preview)
+            .put("message", if (state == "error") activity.getString(R.string.spark_proof_read_error) else null))
+        publish()
     }
 
     fun decide(action: SparkAction.ReviewTask) {
@@ -163,6 +222,7 @@ internal class SparkReviewSession(
             publish()
             return
         }
+        discardProof()
         writingRequest = action.requestId
         show("ready")
         work = scope.launch {
@@ -191,6 +251,30 @@ internal class SparkReviewSession(
         }
     }
 
+    fun invite(action: SparkAction.Invite) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (!isOwner || inviteWork?.isActive == true) return
+        inviteWork = scope.launch {
+            val ok = try {
+                withTimeout(SERVER_TIMEOUT) {
+                    target.firebase.invitations.send(target.familyId, target.uid, action, permit::isValid)
+                }
+                true
+            } catch (_: TimeoutCancellationException) {
+                false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (currentUnlock(target) === permit) {
+                snapshot?.put("inviteResult", JSONObject().put("requestId", action.requestId).put("ok", ok))
+                publish()
+            }
+        }
+    }
+
     fun openManager() {
         if (manager == null && rewardManager == null && writingRequest == null) loadManager()
     }
@@ -208,6 +292,7 @@ internal class SparkReviewSession(
     private fun loadManager() {
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
+        discardProof()
         managerWork?.cancel()
         managerItems = emptyList()
         showManager("loading")
@@ -318,6 +403,7 @@ internal class SparkReviewSession(
     private fun loadRewardManager() {
         val target = account ?: return
         val permit = currentUnlock(target) ?: return
+        discardProof()
         rewardWork?.cancel()
         rewardData = SparkRewardManagerData()
         showRewardManager("loading")
@@ -354,8 +440,7 @@ internal class SparkReviewSession(
                         onFamilyChanged()
                         null
                     }
-                    SparkRewardChange.STALE -> R.string.spark_reward_stale
-                    SparkRewardChange.INSUFFICIENT -> R.string.spark_reward_insufficient
+                    else -> updated.rewardError()
                 }
             } catch (_: TimeoutCancellationException) {
                 R.string.spark_reward_write_error
@@ -423,6 +508,7 @@ internal class SparkReviewSession(
                 SparkRewardDecision.APPROVE -> R.string.spark_reward_approved
                 SparkRewardDecision.DECLINE -> R.string.spark_reward_declined
                 SparkRewardDecision.DELIVER -> R.string.spark_reward_delivered
+                SparkRewardDecision.REFUND -> R.string.spark_reward_refunded
             }
         }
         return JSONObject().put("requestId", action.requestId).put("ok", message == null)
@@ -478,6 +564,12 @@ internal class SparkReviewSession(
         try {
             val queue = withTimeout(SERVER_TIMEOUT) { target.firebase.readTaskReview(target.uid, target.familyId, date) }
             if (currentUnlock(target) !== permit) return
+            if (!isOwner) {
+                isOwner = withTimeoutOrNull(SERVER_TIMEOUT) {
+                    target.firebase.invitations.isOwner(target.familyId, target.uid)
+                } == true
+                if (currentUnlock(target) !== permit) return
+            }
             items = queue
             writingRequest = null
             show("ready", result = result)
@@ -498,12 +590,16 @@ internal class SparkReviewSession(
     }
 
     private fun reset(keepPrompt: Boolean) {
+        isOwner = false
+        inviteWork?.cancel()
+        inviteWork = null
         unlock?.revoked = true
         unlock = null
         expiry?.cancel()
         expiry = null
         work?.cancel()
         work = null
+        discardProof()
         writingRequest = null
         day = null
         items = emptyList()
@@ -520,6 +616,7 @@ internal class SparkReviewSession(
         snapshot = if (!hasGrant) null else JSONObject().put("status", status)
             .put("day", day?.toString())
             .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
+            .put("canInvite", isOwner && unlock != null)
             .put("canManageRoutine", unlock != null)
             .put("manager", manager)
             .put("canManageRewards", unlock != null)

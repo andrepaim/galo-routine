@@ -66,6 +66,8 @@ jobs:
         run: cd backend && npm ci
       - name: Run tests
         run: cd backend && npm test
+      - name: Check read-only history preview with synthetic data
+        run: python3 scripts/test-preview-spark-history.py
       - name: Test headline refresh and fallback
         run: node --test scripts/galo-matches.test.mjs
 

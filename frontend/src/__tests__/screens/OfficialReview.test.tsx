@@ -114,3 +114,41 @@ it('hides the queue immediately when Android Back or the lock button is used', (
   fireEvent.click(screen.getByRole('button', { name: 'Voltar para o filho' }));
   expect(screen.queryByText(item.name)).toBeNull();
 });
+
+it('only offers invitations to an unlocked owner and resets the role for a new address', () => {
+  const { dispatch, update } = host({ status: 'ready', canInvite: false });
+  expect(screen.queryByText('Convidar para a família')).toBeNull();
+  const ready = { status: 'ready' as const, canInvite: true };
+  update(ready);
+  fireEvent.click(screen.getByText('Convidar para a família'));
+  const email = screen.getByLabelText('E-mail da Conta do Google');
+  const create = screen.getByText('Criar convite');
+  expect(create).toBeDisabled();
+  fireEvent.change(email, { target: { value: 'Adult@example.org' } });
+  fireEvent.click(screen.getByText('Responsável'));
+  fireEvent.click(create);
+  expect(create).toBeDisabled();
+  const action = dispatch.mock.calls[0][0];
+  if (action.type !== 'invite') throw Error('Expected invite');
+  expect(action).toMatchObject({ email: 'adult@example.org', parent: true, cancel: false });
+  update({ ...ready, inviteResult: { requestId: action.requestId, ok: true } });
+  expect(screen.getByText(/Convite criado/)).toBeVisible();
+  fireEvent.change(email, { target: { value: 'junior@example.org' } });
+  expect(screen.getByText('Filho')).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(screen.getByText('Cancelar convite'));
+  expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+    type: 'invite', cancel: true, email: 'junior@example.org', parent: false,
+  }));
+  update({ status: 'locked' });
+  expect(screen.queryByText('Convidar para a família')).toBeNull();
+});
+
+it('shows the inviter and the proposed role and requires an explicit decision', () => {
+  const dispatch = vi.fn();
+  render(<App dispatch={dispatch} snapshot={{ state: 'denied', authenticated: true,
+    invitation: { id: 'offer', inviter: 'adult@example.org', parent: false } }} />);
+  expect(screen.getByText(/adult@example.org.*filho/)).toBeVisible();
+  expect(dispatch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByText('Aceitar convite'));
+  expect(dispatch).toHaveBeenCalledWith({ type: 'answerInvite', id: 'offer', accept: true });
+});

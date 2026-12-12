@@ -12,6 +12,7 @@ interface CelebrationProps {
   dayComplete: boolean;
   /** The task is already `done`, so the balance below is final. */
   approved: boolean;
+  queued?: boolean;
   /** Real balance from the snapshot, never optimistic. */
   starBalance: number;
   /** After the timeline, or straight away on a tap. Called once. */
@@ -67,7 +68,7 @@ function burstScale(centreX: number, centreY: number, width: number, count: numb
   return Math.max(0.3, Math.min(1, room / side, (centreY - edgeMargin) / up));
 }
 
-export function Celebration({ taskName, stars, finishedCount, dayComplete, approved, starBalance, onDone }: CelebrationProps) {
+export function Celebration({ taskName, stars, finishedCount, dayComplete, approved, queued, starBalance, onDone }: CelebrationProps) {
   const [leaving, setLeaving] = useState(false);
   const [burst, setBurst] = useState({ scale: 1, glowY: 300 });
   const centre = useRef<HTMLSpanElement>(null);
@@ -162,7 +163,7 @@ export function Celebration({ taskName, stars, finishedCount, dayComplete, appro
             <span>+{formatNumber(stars)}<span className="sr-only"> {starUnit(stars)}</span></span>
           </p>
           <p className="gs-rise m-0 mt-1.5 text-[0.9375rem] leading-5 text-mist" style={{ animationDelay: '.65s' }}>
-            {approved ? `Agora você tem ${balance}` : 'Esperando o OK de um responsável'}
+            {approved ? `Agora você tem ${balance}` : queued ? 'Tarefa salva · aguardando sincronização' : 'Esperando o OK de um responsável'}
           </p>
         </div>
       </div>

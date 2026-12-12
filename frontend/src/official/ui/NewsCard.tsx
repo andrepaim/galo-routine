@@ -10,9 +10,10 @@ export function StripeTrim() {
 
 interface NewsBodyProps {
   news?: GaloNewsItem;
+  alreadyRead?: boolean;
   /** Shown in the headline slot when there is no story. */
   statusMessage?: string;
-  onOpenArticle: (item: GaloNewsItem) => void;
+  onOpenArticle?: (item: GaloNewsItem) => void;
   /** With no story: the primary becomes "Tentar novamente". */
   onRetry?: () => void;
   /** 56 in a sheet, 52 on a card. */
@@ -22,7 +23,7 @@ interface NewsBodyProps {
 }
 
 /** Source pill and date, headline, summary and the primary action. */
-export function NewsBody({ news, statusMessage, onOpenArticle, onRetry, actionSize = 'md', headingRef, children }: NewsBodyProps) {
+export function NewsBody({ news, alreadyRead, statusMessage, onOpenArticle, onRetry, actionSize = 'md', headingRef, children }: NewsBodyProps) {
   const summary = news && newsSummary(news);
   return (
     <>
@@ -32,6 +33,8 @@ export function NewsBody({ news, statusMessage, onOpenArticle, onRetry, actionSi
             {news.source}
           </span>
           <time dateTime={news.publishedAt} className="text-[0.75rem] leading-4 text-mist">{newsDate(news.publishedAt)}</time>
+          {!onOpenArticle && <span className="text-[0.75rem] leading-4 text-mist">Salva no aparelho</span>}
+          {alreadyRead && <span className="text-[0.75rem] font-bold leading-4 text-mist">Já lida</span>}
         </div>
       )}
       {news ? (
@@ -49,7 +52,7 @@ export function NewsBody({ news, statusMessage, onOpenArticle, onRetry, actionSi
           {summary}
         </p>
       )}
-      {news ? (
+      {news ? onOpenArticle && (
         <Button size={actionSize} className="mt-1 w-full font-black" onClick={() => onOpenArticle(news)}>
           Ler artigo completo
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6}

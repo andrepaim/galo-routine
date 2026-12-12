@@ -155,6 +155,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)/submissions/$(submissionId);
     }
 
+    function taskProofPath(familyId, dayId, taskId, submissionId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)/submissions/$(submissionId)/private/proof;
+    }
+
     function ledgerPath(familyId, dayId, taskId) {
       let ledgerId = dayId + '_' + taskId;
       return /databases/$(database)/documents/families/$(familyId)/taskLedger/$(ledgerId);
@@ -167,10 +171,11 @@ service cloud.firestore {
     function validCompletion(data) {
       return data.submittedBy is string && validSubmissionId(data.submissionId)
         && data.submittedAt is timestamp
+        && (!('hasProof' in data) || data.hasProof == true)
         && (data.status == 'pending'
-          ? data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt'])
+          ? data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'hasProof'])
           : data.status in ['approved', 'rejected']
-            && data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'reviewedBy', 'reviewedAt'])
+            && data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'hasProof', 'reviewedBy', 'reviewedAt'])
             && data.reviewedBy is string && data.reviewedAt is timestamp);
     }
 
@@ -204,8 +209,48 @@ service cloud.firestore {
     }
 
     function validReceipt(data) {
-      return data.keys().hasOnly(['submittedBy', 'createdAt'])
-        && data.submittedBy is string && data.createdAt is timestamp;
+      return data.keys().hasOnly(['submittedBy', 'createdAt', 'hasProof'])
+        && data.submittedBy is string && data.createdAt is timestamp
+        && (!('hasProof' in data) || data.hasProof == true);
+    }
+
+    function freshReceiptFor(data, hasProof) {
+      return validReceipt(data) && data.submittedBy == request.auth.uid && data.createdAt == request.time
+        && data.get('hasProof', false) == hasProof;
+    }
+
+    function freshCompletionFor(data, submissionId) {
+      return data.status == 'pending' && data.submittedBy == request.auth.uid
+        && data.submissionId == submissionId && data.submittedAt == request.time;
+    }
+
+    function createsReceiptFor(familyId, dayId, taskId, submissionId) {
+      let completion = getAfter(completionPath(familyId, dayId, taskId)).data;
+      return freshCompletionFor(completion, submissionId)
+        && freshReceiptFor(request.resource.data, completion.get('hasProof', false));
+    }
+
+    function validTaskProof(data) {
+      return data.keys().hasOnly(['note', 'photo']) && data.keys().hasAny(['note', 'photo'])
+        && (!('note' in data) || (data.note is string && data.note.matches('(?s).{1,500}')
+          && data.note.matches('(?s).*\\S.*') && data.note.matches('[^\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F-\\x9F]+')))
+        && (!('photo' in data) || (data.photo is bytes && data.photo.size() >= 5 && data.photo.size() <= 204800
+          && data.photo.toHexString().matches('FFD8FF.*FFD9')));
+    }
+
+    function attachesTaskProof(familyId, dayId, taskId, submissionId) {
+      let receipt = receiptPath(familyId, dayId, taskId, submissionId);
+      let completion = getAfter(completionPath(familyId, dayId, taskId)).data;
+      return freshCompletionFor(completion, submissionId) && completion.hasProof == true
+        && !exists(receipt)
+        && freshReceiptFor(getAfter(receipt).data, true)
+        && validTaskProof(request.resource.data);
+    }
+
+    function reviewsTaskProof(familyId, dayId, taskId, submissionId) {
+      let completion = get(completionPath(familyId, dayId, taskId));
+      return completion != null && completion.data.status == 'pending'
+        && completion.data.submissionId == submissionId && completion.data.get('hasProof', false);
     }
 
     function newSubmission(familyId, dayId, taskId, retry) {
@@ -215,7 +260,8 @@ service cloud.firestore {
         && data.submittedBy == request.auth.uid && data.submittedAt == request.time
         && submissionsOpen(familyId, dayId, taskId, retry)
         && !exists(receipt)
-        && getAfter(receipt).data == {'submittedBy': request.auth.uid, 'createdAt': request.time};
+        && freshReceiptFor(getAfter(receipt).data, data.get('hasProof', false))
+        && (!data.get('hasProof', false) || existsAfter(taskProofPath(familyId, dayId, taskId, data.submissionId)));
     }
 
     function reviewsSubmission(before, after) {
@@ -285,8 +331,16 @@ service cloud.firestore {
       return /databases/$(database)/documents/families/$(familyId)/rewardRequests/$(rewardId);
     }
 
+    function rewardHistoryPath(familyId, requestId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardRequestHistory/$(requestId);
+    }
+
     function rewardLedgerPath(familyId, requestId) {
       return /databases/$(database)/documents/families/$(familyId)/rewardLedger/$(requestId);
+    }
+
+    function rewardRefundPath(familyId, requestId) {
+      return /databases/$(database)/documents/families/$(familyId)/rewardRefunds/$(requestId);
     }
 
     function rewardApprovalPath(familyId) {
@@ -305,8 +359,10 @@ service cloud.firestore {
     }
 
     function validRewardCatalog(data) {
-      return data.keys().hasOnly(['name', 'emoji', 'description', 'starCost', 'archived', 'revision'])
-        && validRewardFields(data) && data.archived is bool && data.revision is int && data.revision >= 1;
+      let stock = data.get('stock', null);
+      return data.keys().hasOnly(['name', 'emoji', 'description', 'starCost', 'archived', 'revision', 'stock'])
+        && validRewardFields(data) && data.archived is bool && data.revision is int && data.revision >= 1
+        && (stock == null || (stock is int && stock >= 0 && stock <= 1000000));
     }
 
     function validLegacyReward(data) {
@@ -323,8 +379,10 @@ service cloud.firestore {
         && (data.status == 'pending' ? data.keys().hasOnly(requestFields)
           : data.reviewedBy is string && data.reviewedAt is timestamp
             && (data.status in ['approved', 'declined'] ? data.keys().hasOnly(requestFields.concat(reviewFields))
-              : data.status == 'delivered' && data.deliveredBy is string && data.deliveredAt is timestamp
-                && data.keys().hasOnly(requestFields.concat(reviewFields).concat(['deliveredBy', 'deliveredAt']))));
+              : (data.status == 'delivered' && data.deliveredBy is string && data.deliveredAt is timestamp
+                  && data.keys().hasOnly(requestFields.concat(reviewFields).concat(['deliveredBy', 'deliveredAt'])))
+                || (data.status == 'refunded' && data.refundedBy is string && data.refundedAt is timestamp
+                  && data.keys().hasOnly(requestFields.concat(reviewFields).concat(['refundedBy', 'refundedAt'])))));
     }
 
     function rewardRequestCost(familyId, rewardId, data) {
@@ -333,7 +391,7 @@ service cloud.firestore {
     }
 
     function matchesRewardCatalog(data, offer) {
-      return validRewardCatalog(offer) && !offer.archived && data.offer == {
+      return validRewardCatalog(offer) && !offer.archived && offer.get('stock', 1) != 0 && data.offer == {
         'name': offer.name, 'emoji': offer.emoji, 'description': offer.description, 'starCost': offer.starCost
       };
     }
@@ -345,9 +403,37 @@ service cloud.firestore {
       let stars = rewardRequestCost(familyId, rewardId, data);
       return validRewardRequest(data) && data.status == 'pending' && data.requestedAt == request.time
         && data.requestedBy == request.auth.uid && validStarCost(stars)
+        && !exists(rewardHistoryPath(familyId, data.requestId))
         && (existsAfter(catalog) ? matchesRewardCatalog(data, getAfter(catalog).data)
           : !('offer' in data) && validLegacyReward(get(legacyRewardPath(familyId, rewardId)).data))
         && get(today).data.starBalance >= stars;
+    }
+
+    function terminalReward(data) {
+      return data.status in ['declined', 'delivered', 'refunded'];
+    }
+
+    function matchesRewardHistory(data, rewardId, previous) {
+      return data.rewardId == rewardId && data.diff(previous).affectedKeys().hasOnly(['rewardId']);
+    }
+
+    function replacesRewardRequest(familyId, rewardId) {
+      let previous = resource.data;
+      let history = rewardHistoryPath(familyId, previous.requestId);
+      return terminalReward(previous) && validRewardRequest(previous)
+        && request.resource.data.requestId != previous.requestId && requestsReward(familyId, rewardId)
+        && !exists(history) && matchesRewardHistory(getAfter(history).data, rewardId, previous);
+    }
+
+    function archivesRewardRequest(familyId, requestId) {
+      let data = request.resource.data;
+      let slot = rewardRequestPath(familyId, data.rewardId);
+      let previous = get(slot).data;
+      let next = getAfter(slot).data;
+      return validTaskId(data.rewardId) && validSubmissionId(requestId) && previous.requestId == requestId
+        && terminalReward(previous) && validRewardRequest(previous)
+        && matchesRewardHistory(data, data.rewardId, previous)
+        && next.status == 'pending' && next.requestedBy == request.auth.uid && next.requestId != requestId;
     }
 
     function reviewsReward(before, after) {
@@ -362,29 +448,77 @@ service cloud.firestore {
         && after.deliveredBy == request.auth.uid && after.deliveredAt == request.time;
     }
 
+    function refundsReward(before, after) {
+      return before.status == 'approved' && after.status == 'refunded'
+        && after.diff(before).affectedKeys().hasOnly(['status', 'refundedBy', 'refundedAt'])
+        && after.refundedBy == request.auth.uid && after.refundedAt == request.time;
+    }
+
     function newRewardLedger(familyId, requestId) {
       let path = rewardLedgerPath(familyId, requestId);
       return !exists(path) && existsAfter(path);
     }
 
     function validRewardLedger(data, requestId) {
-      return data.keys().hasOnly(['rewardId', 'requestId', 'stars', 'reviewedBy', 'createdAt'])
+      return data.keys().hasOnly(['rewardId', 'requestId', 'stars', 'reviewedBy', 'createdAt', 'stockConsumed'])
         && validTaskId(data.rewardId) && validSubmissionId(requestId) && data.requestId == requestId
-        && validStarCost(data.stars) && data.reviewedBy is string && data.createdAt is timestamp;
+        && validStarCost(data.stars) && data.reviewedBy is string && data.createdAt is timestamp
+        && data.get('stockConsumed', false) is bool;
+    }
+
+    function newRewardRefund(familyId, requestId) {
+      let path = rewardRefundPath(familyId, requestId);
+      return !exists(path) && existsAfter(path);
+    }
+
+    function validRewardRefund(data, requestId) {
+      return data.keys().hasOnly(['rewardId', 'requestId', 'stars', 'refundedBy', 'createdAt'])
+        && validTaskId(data.rewardId) && validSubmissionId(requestId) && data.requestId == requestId
+        && validStarCost(data.stars) && data.refundedBy is string && data.createdAt is timestamp;
     }
 
     function validRewardApproval(data) {
-      return data.keys().hasOnly(['rewardId', 'requestId'])
-        && validTaskId(data.rewardId) && validSubmissionId(data.requestId);
+      return data.keys().hasOnly(['rewardId', 'requestId', 'kind'])
+        && validTaskId(data.rewardId) && validSubmissionId(data.requestId)
+        && data.get('kind', 'approve') in ['approve', 'refund'];
     }
 
-    function debitsReward(familyId) {
+    function approvesOrRefundsRewardBalance(familyId) {
       let approval = getAfter(rewardApprovalPath(familyId)).data;
       let balance = request.resource.data.starBalance;
-      return validRewardApproval(approval) && newRewardLedger(familyId, approval.requestId)
+      return validRewardApproval(approval)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starBalance'])
         && balance is int && balance >= 0 && balance <= 1000000
-        && balance == resource.data.starBalance - getAfter(rewardLedgerPath(familyId, approval.requestId)).data.stars;
+        && (approval.get('kind', 'approve') == 'refund'
+          ? newRewardRefund(familyId, approval.requestId)
+            && balance == resource.data.starBalance + getAfter(rewardRefundPath(familyId, approval.requestId)).data.stars
+          : newRewardLedger(familyId, approval.requestId)
+            && balance == resource.data.starBalance - getAfter(rewardLedgerPath(familyId, approval.requestId)).data.stars);
+    }
+
+    function adjustsRewardStock(path, before, change) {
+      let after = getAfter(path).data;
+      return before.stock is int && after.stock == before.stock + change
+        && after.revision == before.revision + 1 && after.diff(before).affectedKeys().hasOnly(['stock', 'revision']);
+    }
+
+    function consumesRewardStock(familyId, ledger) {
+      let catalog = rewardCatalogPath(familyId, ledger.rewardId);
+      let before = get(catalog);
+      return before == null || before.data.get('stock', null) == null
+        ? !ledger.get('stockConsumed', false)
+        : ledger.get('stockConsumed', false) && before.data.stock > 0 && adjustsRewardStock(catalog, before.data, -1);
+    }
+
+    function restoresRewardStock(familyId, ledger) {
+      let catalog = rewardCatalogPath(familyId, ledger.rewardId);
+      return !ledger.get('stockConsumed', false) || adjustsRewardStock(catalog, get(catalog).data, 1);
+    }
+
+    function canEditRewardStock(familyId, rewardId) {
+      let slot = getAfter(rewardRequestPath(familyId, rewardId));
+      return slot == null || slot.data.status != 'approved'
+        || !getAfter(rewardLedgerPath(familyId, slot.data.requestId)).data.get('stockConsumed', false);
     }
 
     function createsRewardLedger(familyId, requestId) {
@@ -399,11 +533,78 @@ service cloud.firestore {
       return validRewardLedger(data, requestId) && data.reviewedBy == request.auth.uid && data.createdAt == request.time
         && reviewsReward(before, approved) && approved.status == 'approved' && approved.requestId == requestId
         && data.stars == rewardRequestCost(familyId, data.rewardId, before) && balance >= data.stars
-        && getAfter(approval).data == pointer && (!exists(approval) || get(approval).data != pointer)
+        && consumesRewardStock(familyId, data) && getAfter(approval).data == pointer
         && getAfter(today).data.starBalance == balance - data.stars;
     }
 
+    function createsRewardRefund(familyId, requestId) {
+      let data = request.resource.data;
+      let slot = rewardRequestPath(familyId, data.rewardId);
+      let before = get(slot).data;
+      let refunded = getAfter(slot).data;
+      let debit = get(rewardLedgerPath(familyId, requestId)).data;
+      let today = /databases/$(database)/documents/families/$(familyId)/views/today;
+      return validRewardRefund(data, requestId) && data.refundedBy == request.auth.uid && data.createdAt == request.time
+        && refundsReward(before, refunded) && refunded.requestId == requestId
+        && validRewardLedger(debit, requestId) && data.rewardId == debit.rewardId && data.stars == debit.stars
+        && restoresRewardStock(familyId, debit)
+        && getAfter(rewardApprovalPath(familyId)).data == {
+          'rewardId': data.rewardId, 'requestId': requestId, 'kind': 'refund'
+        }
+        && getAfter(today).data.starBalance == get(today).data.starBalance + data.stars;
+    }
+
+    function familyOwner(familyId, uid) {
+      let member = get(/databases/$(database)/documents/memberships/$(uid)).data;
+      let role = get(/databases/$(database)/documents/families/$(familyId)/reviewers/$(uid)).data;
+      return validMembership(member) && member.active && member.familyId == familyId
+        && validReviewer(role) && role.active
+        && get(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == uid;
+    }
+
+    function validInvitation(data, email) {
+      return data.keys().hasOnly(['familyId','ownerUid','inviter','parent','createdAt','id'])
+        && validSubmissionId(data.id) && validTaskId(data.familyId)
+        && data.ownerUid == request.auth.uid && data.inviter == request.auth.token.email
+        && data.parent is bool && data.createdAt == request.time
+        && email != request.auth.token.email.lower() && email == email.lower()
+        && email.size() <= 254 && email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
+        && familyOwner(data.familyId, data.ownerUid);
+    }
+
+    function acceptsInvitation(uid, familyId, parent) {
+      let email = request.auth.token.email.lower();
+      let path = /databases/$(database)/documents/familyInvites/$(email);
+      let invite = get(path).data;
+      let membership = /databases/$(database)/documents/memberships/$(uid);
+      let reviewer = /databases/$(database)/documents/families/$(familyId)/reviewers/$(uid);
+      return request.auth.uid == uid && invite.familyId == familyId && invite.parent == parent
+        && request.time < invite.createdAt + duration.value(24, 'h')
+        && familyOwner(familyId, invite.ownerUid)
+        && !existsAfter(path) && !exists(membership) && !exists(reviewer)
+        && getAfter(membership).data == {'active':true,'familyId':familyId}
+        && (parent ? getAfter(reviewer).data == {'active':true} : !existsAfter(reviewer));
+    }
+
+    match /familyInvites/{email} {
+      allow get: if verifiedGoogle() && request.auth.token.email.lower() == email;
+      allow create: if verifiedGoogle() && validInvitation(request.resource.data, email);
+      allow update: if verifiedGoogle() && validInvitation(request.resource.data, email)
+        && (resource.data.ownerUid == request.auth.uid
+          || request.time >= resource.data.createdAt + duration.value(24, 'h'));
+      allow delete: if verifiedGoogle() && (request.auth.token.email.lower() == email
+        || (resource.data.ownerUid == request.auth.uid && familyOwner(resource.data.familyId, request.auth.uid)));
+    }
+
+    match /families/{familyId} {
+      allow get: if verifiedGoogle() && resource.data.keys().hasOnly(['ownerUid','kind'])
+        && familyOwner(familyId, request.auth.uid);
+    }
+
     match /memberships/{uid} {
+      allow create: if verifiedGoogle() && validMembership(request.resource.data)
+        && acceptsInvitation(uid, request.resource.data.familyId,
+          existsAfter(/databases/$(database)/documents/families/$(request.resource.data.familyId)/reviewers/$(uid)));
       allow get: if verifiedGoogle()
         && request.auth.uid == uid
         && (resource == null || validMembership(resource.data));
@@ -414,15 +615,33 @@ service cloud.firestore {
         && activeMember(familyId)
         && (resource == null || validToday(resource.data));
       allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
-        && (creditsApproval(familyId) || debitsReward(familyId));
+        && (creditsApproval(familyId) || approvesOrRefundsRewardBalance(familyId));
     }
 
-    // These projections are written only by the trusted publisher.
+    function clubPublisher() {
+      return request.auth != null && request.auth.uid == 'galo-club-feed'
+        && request.auth.token.firebase.sign_in_provider == 'custom'
+        && request.auth.token.publishNews == true;
+    }
+
     match /clubFeed/current {
-      allow get: if verifiedGoogle()
+      allow get: if clubPublisher() || (verifiedGoogle()
         && activeMember(get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId)
         && (resource == null || (resource.data.keys().hasOnly(['updatedAt', 'items'])
-          && resource.data.items is list && resource.data.items.size() <= 30));
+          && resource.data.items is list && resource.data.items.size() <= 30)));
+      allow create, update: if clubPublisher()
+        && request.resource.data.keys().hasOnly(['updatedAt', 'items'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30;
+    }
+
+    match /families/{familyId}/newsHistory/{articleId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(articleId);
+      allow list: if verifiedGoogle() && activeMember(familyId) && request.query.limit <= 60;
+      allow create, update: if verifiedGoogle() && activeMember(familyId) && validTaskId(articleId)
+        && request.resource.data.keys().hasOnly(['seenAt'])
+        && request.resource.data.seenAt == request.time;
     }
 
     match /families/{familyId}/views/{viewId} {
@@ -445,7 +664,10 @@ service cloud.firestore {
         && (!request.resource.data.archived
           || get(legacyRewardPath(familyId, rewardId)).data.starCost == request.resource.data.starCost);
       allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
-        && validRewardCatalog(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+        && validRewardCatalog(request.resource.data) && request.resource.data.revision == resource.data.revision + 1
+        && (resource.data.get('stock', null) == null
+          || ('stock' in request.resource.data && ((request.resource.data.stock != null && request.resource.data.stock < 1000000)
+            || canEditRewardStock(familyId, rewardId))));
     }
 
     match /families/{familyId}/rewardRequests/{rewardId} {
@@ -454,12 +676,22 @@ service cloud.firestore {
       allow list: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId);
       allow create: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
         && requestsReward(familyId, rewardId);
-      allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
-        && validRewardRequest(resource.data) && validRewardRequest(request.resource.data)
-        && (reviewsReward(resource.data, request.resource.data)
-          && (request.resource.data.status == 'declined' || newRewardLedger(familyId, resource.data.requestId)
-            && getAfter(rewardLedgerPath(familyId, resource.data.requestId)).data.rewardId == rewardId)
-          || deliversReward(resource.data, request.resource.data));
+      allow update: if verifiedGoogle() && activeMember(familyId) && validTaskId(rewardId)
+        && (request.resource.data.status == 'pending'
+          ? replacesRewardRequest(familyId, rewardId)
+          : activeReviewer(familyId) && validRewardRequest(resource.data) && validRewardRequest(request.resource.data)
+            && (reviewsReward(resource.data, request.resource.data)
+              && (request.resource.data.status == 'declined' || newRewardLedger(familyId, resource.data.requestId)
+                && getAfter(rewardLedgerPath(familyId, resource.data.requestId)).data.rewardId == rewardId)
+              || deliversReward(resource.data, request.resource.data)
+              || (refundsReward(resource.data, request.resource.data) && newRewardRefund(familyId, resource.data.requestId)
+                && getAfter(rewardRefundPath(familyId, resource.data.requestId)).data.rewardId == rewardId)));
+    }
+
+    match /families/{familyId}/rewardRequestHistory/{requestId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validSubmissionId(requestId);
+      allow list: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId);
+      allow create: if verifiedGoogle() && activeMember(familyId) && archivesRewardRequest(familyId, requestId);
     }
 
     match /families/{familyId}/rewardLedger/{requestId} {
@@ -471,10 +703,21 @@ service cloud.firestore {
 
     match /families/{familyId}/private/rewardApproval {
       allow create, update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
-        && validRewardApproval(request.resource.data) && newRewardLedger(familyId, request.resource.data.requestId);
+        && validRewardApproval(request.resource.data)
+        && (request.resource.data.get('kind', 'approve') == 'refund'
+          ? newRewardRefund(familyId, request.resource.data.requestId)
+          : newRewardLedger(familyId, request.resource.data.requestId));
+    }
+
+    match /families/{familyId}/rewardRefunds/{requestId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validSubmissionId(requestId)
+        && (resource == null || validRewardRefund(resource.data, requestId));
+      allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+        && createsRewardRefund(familyId, requestId);
     }
 
     match /families/{familyId}/reviewers/{uid} {
+      allow create: if verifiedGoogle() && acceptsInvitation(uid, familyId, true);
       allow get: if verifiedGoogle() && activeMember(familyId) && request.auth.uid == uid
         && (resource == null || validReviewer(resource.data));
     }
@@ -504,11 +747,16 @@ service cloud.firestore {
             && validSubmissionId(submissionId)
             && (resource == null || validReceipt(resource.data) && resource.data.submittedBy == request.auth.uid);
           allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
-            && validSubmissionId(submissionId)
-            && request.resource.data == {'submittedBy': request.auth.uid, 'createdAt': request.time}
-            && getAfter(completionPath(familyId, dayId, taskId)).data == {
-              'status': 'pending', 'submittedBy': request.auth.uid, 'submissionId': submissionId, 'submittedAt': request.time
-            };
+            && validSubmissionId(submissionId) && createsReceiptFor(familyId, dayId, taskId, submissionId);
+
+          match /private/proof {
+            allow get: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+              && validDayId(dayId) && validTaskId(taskId) && validSubmissionId(submissionId)
+              && reviewsTaskProof(familyId, dayId, taskId, submissionId);
+            allow create: if verifiedGoogle() && activeMember(familyId)
+              && validDayId(dayId) && validTaskId(taskId) && validSubmissionId(submissionId)
+              && attachesTaskProof(familyId, dayId, taskId, submissionId);
+          }
         }
       }
 

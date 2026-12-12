@@ -9,7 +9,7 @@ export function mountOfficial(container: HTMLElement, dispatch: (action: Officia
   const root = createRoot(container);
   return (snapshot: OfficialSnapshot) => {
     document.title = snapshot.labels?.appTitle || 'Galo Stars';
-    // A revoked, signed-out, or offline session must leave no personal content mounted.
+    // The host chooses the authenticated snapshot and removes it when access ends.
     flushSync(() => root.render(<App snapshot={snapshot} dispatch={dispatch} />));
   };
 }

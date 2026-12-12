@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.9"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.11"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,9 +20,15 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.9)
-2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. A new account needs enrollment before it can open a private household. [Enrollment guide](firebase/README.md)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.11)
+2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. The operator enrolls the first owner. To add a family member, the owner opens **Área dos pais → Convidar para a família** on Android, enters the Google email and selects **Filho** or **Responsável**. The person has 24 hours to sign in and accept on Android or the web. No email is sent. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
+4. On Android Spark.11, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
+
+<p align="center">
+  <a href="screenshots/spark/convidar-spark10.png"><img src="screenshots/spark/convidar-spark10.png" width="250" alt="The household owner creates a child invitation in Painel dos Pais"></a>
+  <a href="screenshots/spark/aceitar-spark10.png"><img src="screenshots/spark/aceitar-spark10.png" width="250" alt="The recipient can accept, decline or switch Google accounts"></a>
+</p>
 
 ## Set up the weekly routine
 
@@ -45,6 +51,17 @@ Tap a task and confirm with **Fiz sim!**. Once Firebase receives the submission,
   <a href="screenshots/spark/manchete-spark6.png"><img src="screenshots/spark/manchete-spark6.png" width="235" alt="Notícias do Galo sheet with an Itatiaia headline about Hulk's contract and Ler artigo completo"></a>
 </p>
 
+Sent the wrong task? While connected, choose your own pending task and confirm **Retirar envio**. You can submit it again while it remains available. If the parent has already reviewed it, their decision stands.
+
+### Share a note or photo with a parent
+
+On Android, use **Adicionar comprovante** while online to attach a note, one photo or both before confirming. A parent can open **Ver comprovante** during review. Once the submission leaves the pending queue, the app can no longer retrieve the attachment. Firestore retains it until operator removal.
+
+<p align="center">
+  <a href="screenshots/spark/comprovante-tarefa-spark11.png"><img src="screenshots/spark/comprovante-tarefa-spark11.png" width="250" alt="Optional note and photo on the Android task confirmation sheet"></a>
+  <a href="screenshots/spark/comprovante-revisao-spark11.png"><img src="screenshots/spark/comprovante-revisao-spark11.png" width="250" alt="Unlocked review of a sample note and photo"></a>
+</p>
+
 ## Approve a task on your phone
 
 On the adult’s Android phone, sign in with the Google account enrolled as the family reviewer. Tap the crest at the top of **Hoje**, choose **Área dos pais**, and unlock with the phone’s PIN, pattern, or password. Choose a date to see the tasks awaiting review that day.
@@ -61,7 +78,7 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 1. On the adult’s Android phone, unlock **Área dos pais** and open **Gerenciar prêmios → Catálogo → Novo prêmio**. Enter a name and cost in stars, choose an emoji, and tap **Criar prêmio**. Open a prize in the catalog to edit or archive it.
 2. On Android or the companion website, the child opens **Prêmios** and taps **Resgatar** on a prize they can afford. The request records the price shown. The child keeps their stars while waiting for approval.
 3. In **Gerenciar prêmios → Pedidos**, tap **Aprovar** to approve and spend the saved cost once, or **Recusar** to decline. Approval requires enough stars in the current balance. When you give the child the prize, tap **Marcar como entregue** under **Aguardando entrega**.
-4. The child can follow the request in **Prêmios**: **Pedido!** while it waits, **Aprovado** until delivery, then **Prêmio entregue**, or **Pedido recusado**. On Android, tap the crest and **Atualizar** to check for a parent's decision. Each catalog item accepts one request.
+4. The child can follow the request in **Prêmios**: **Pedido!** while it waits, **Aprovado** until delivery, then **Prêmio entregue**, or **Pedido recusado**. On Android, tap the crest and **Atualizar** to check for a parent's decision. Each prize can have one open request. The optional **Quantidade em estoque** sets a limit. Approval uses one unit. Before delivery, **Estornar pedido** and **Confirmar estorno** return the original stars and any stock used. After delivery, refusal or a refund, the child can request an available prize again at its current price. Update all devices before using stock or refunds.
 
 <p align="center">
   <a href="screenshots/spark/pedidos-spark6.png"><img src="screenshots/spark/pedidos-spark6.png" width="270" alt="Gerenciar prêmios on Pedidos, with a request awaiting Recusar or Aprovar and a prize awaiting delivery"></a>
@@ -72,12 +89,14 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 
 The bottom menu opens **Hoje**, **Prêmios** and **Notícias**. In **Notícias**, the child can revisit the club headline between tasks, pick another story under **Mais notícias** and open the full story at the publisher.
 
+Galo Stars checks for new headlines hourly. After a task, the most recent story your family hasn’t seen comes first. Android and the website remember which stories appeared, even after a restart. If you’ve seen them all, the least recently shown story comes back with **Já lida**. When a source is unavailable, the last successful edition stays available.
+
 <p align="center">
   <a href="screenshots/spark/premios-spark6.png"><img src="screenshots/spark/premios-spark6.png" width="250" alt="Prêmios with Resgatar on affordable prizes, a locked prize with its progress, and requests marked Pedido!, Aprovado and Pedido recusado"></a>
   <a href="screenshots/spark/noticias-spark6.png"><img src="screenshots/spark/noticias-spark6.png" width="250" alt="Notícias tab with a featured O Tempo story, Ler artigo completo and two more stories under Mais notícias"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.6/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.11/official-design.html)
 
 ## Build from source
 
@@ -96,7 +115,7 @@ The default build produces `android/spark/build/outputs/apk/debug/spark-debug.ap
 
 ## Existing installations
 
-The self-hosted Node/SQLite server, React PWA and paired Android release candidate are **deprecated**. Keep the existing app and its pending queue when trying Spark, which installs alongside it. Moving a household's history and pending actions requires a separate migration. [Legacy installation, backups and operations](docs/legacy-self-hosting.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
+The self-hosted Node/SQLite server, React PWA and paired Android release candidate are **deprecated**. Keep the existing app and its pending queue when trying Spark, which installs alongside it. Moving a household's history and pending actions requires a separate migration. [Read-only history preview](docs/spark-history-preview.md) · [Legacy installation, backups and operations](docs/legacy-self-hosting.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
 
 ## License and source
 

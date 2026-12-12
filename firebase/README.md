@@ -11,7 +11,15 @@ Firebase Authentication handles Google sign-in. Firestore stores the family’s 
 
 Family and task IDs use 1–80 ASCII letters, digits, underscores or hyphens. `childName` has 1–80 characters. `starBalance` is an integer from 0 to 1,000,000. `tasks` holds up to 12 entries with `id`, `name` (1–120 characters), `starValue` (integer from 0 to 1,000), and optional `status` (`pending` or `done`, with `pending` as the default).
 
-Memberships are managed by the operator. A reviewer’s atomic task or reward approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+An operator establishes the household. An owner can then invite additional verified Google accounts. A reviewer’s atomic task or reward approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+
+## Joining a household
+
+The owner must also have an active reviewer grant. In the unlocked Android parent panel, create or cancel an invitation using an exact Google email address. No email is sent. An invite reveals the inviting account’s email and requested role to the recipient. The recipient can accept or decline on Android or the companion site.
+
+Firestore stores a single pending document at `familyInvites/{lowercaseEmail}`. Only the recipient can read it. No client may enumerate invitations. Acceptance consumes it atomically with a new membership and, for a parent invitation only, a reviewer grant. The server verifies the inviting owner still has access. Both acceptance and decline check the currently displayed invitation ID in a transaction. An existing membership, including a revoked one, blocks joining. An operator must resolve those cases. Cancelling a pending invitation does not revoke an accepted membership.
+
+Invitations expire for access purposes after 24 hours. The document stays until declined, cancelled, replaced or removed by an operator. Treat email paths and invitation documents as private. No invitation contents belong in logs, screenshots or a public backup.
 
 ## Task submission and review
 
@@ -26,24 +34,34 @@ In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM
 | `D/scheduledSnapshots/{taskId}` | The first submission of a recurring task captures its `name`, `emoji`, `startTime`, `starValue` and `revision` atomically with its completion and receipt. Members can read the snapshot. It stays immutable through edits, archival and withdrawal. |
 | `D/completions/{taskId}` | A member can submit an active recurring task due today or an available legacy assignment, and can withdraw their own pending request. An active reviewer can approve or reject pending requests after the day closes, and can query a day with `status == "pending"`. A rejected task can be resubmitted with a fresh ID while the assignment is eligible. |
 | `D/tasks/{taskId}/submissions/{submissionId}` | The submitter can read their own immutable receipt. Withdrawing a request preserves its receipt so a delayed retry cannot recreate it. |
-| `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator controls the grant. |
+| `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator can manage the grant. Parent invitation acceptance can create it once. |
 | `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the captured value or, for a legacy completion, the original published assignment’s value. |
 | `F/private/taskApproval` | The rules use this private document to tie a balance increase to exactly one newly approved task in the same commit. |
 
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. A submission can pass `expectedName` and `expectedStars` from the confirmation prompt so a concurrent edit returns `assignment-changed`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
-Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Account-bound offline replay, private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Spark.8 Android can save child submissions locally, then recheck membership and retry the original receipt ID. It verifies current assignment details before writing a new submission. A receipt can acknowledge a previous commit after the task day closes. A new submission still needs an eligible day and assignment. Server-issued unlocks for shared accounts remain open. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+
+## Private task attachments on Android
+
+Spark.11 supports an optional note of up to 500 characters and one JPEG of at most 200 KiB. Android uses the system photo picker, limits the source to 20 MiB and 60 megapixels, scales the long side to at most 960 pixels and re-encodes pixels without the original metadata. Submissions with attachments need a connection. The encrypted offline queue carries standard completions only.
+
+An atomic transaction creates `D/tasks/{taskId}/submissions/{submissionId}/private/proof`, the receipt and the pending completion. Only the last two have a `hasProof` flag. Rules reject independent attachment writes and client listing. An active reviewer can get a proof while its matching submission is pending. The Android parent screen loads the content on demand after the local device unlock. The phone credential protects the interface. Firestore authorizes the Google account, so a reviewer account on a shared device retains reviewer privileges at the API level.
+
+Approval, refusal and withdrawal end client read access to that proof. The separate document remains in Firestore and consumes storage until operator removal. Do not put photos, notes or private paths in public screenshots, logs or issue reports. Use synthetic material for tests.
 
 ## Family prizes
 
-In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one request. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
+In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one open request. A new request archives the previous delivered, declined or refunded receipt atomically. Optional stock decreases at approval. A refund returns the original stars and any stock used before delivery. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
 
 | Document | Who can use it |
 | --- | --- |
 | `F/rewardCatalog/{rewardId}` | Members can read managed prizes. Active reviewers can set `name`, `emoji`, `description`, `starCost` (integer 1–1,000,000), `archived` and `revision` (starts at 1 and increments on updates). |
-| `F/rewardRequests/{rewardId}` | Members can read an individual request and create it when an active prize is affordable. Managed requests capture `offer` with the name, emoji, description and cost. Only an active reviewer can list requests, approve or decline a pending request, or mark an approved request delivered. |
+| `F/rewardRequests/{rewardId}` | Members can read an individual request and create it when an active prize is affordable. Managed requests capture `offer` with the name, emoji, description and cost. Only an active reviewer can list requests, approve or decline a pending request, or record delivery or a refund for an approved request. |
 | `F/rewardLedger/{requestId}` | Members can get an individual debit. Each approval creates one immutable entry and updates the balance in the same commit. |
-| `F/private/rewardApproval` | The rules use this private document to tie a balance decrease to one newly approved reward request in the same commit. |
+| `F/rewardRequestHistory/{requestId}` | Immutable copy of a closed request with its original offer. Members can get an individual receipt. Only reviewers can list history. |
+| `F/rewardRefunds/{requestId}` | Reviewers can return the stars of an approved, undelivered prize once. The original debit determines the amount and whether to restore a stock unit. |
+| `F/private/rewardApproval` | The rules tie a balance change to one new debit or refund in the same commit. |
 | `F/views/rewards` and `F/rewardOffers/{rewardId}` | The trusted publisher’s original catalog and prices remain available to members. Managed entries replace the catalog item with the same ID. Requests already created in Spark.4 use the original published price even after a parent edits or archives the prize. |
 
 ## Verify locally
@@ -114,3 +132,11 @@ node firebase/initialize-routine-templates.mjs --project "$GALO_SPARK_PROJECT_ID
 ```
 
 The initializer checks the linked Google identity, active membership, owner and known demo routine. It leaves dated assignments, submissions, balances and historical credits intact.
+
+### Hourly headlines on Spark
+
+The [club news workflow](../.github/workflows/club-news.yml) runs at minute 21 of each hour and supports manual runs on `master`. The job reads RSS sources, merges stories by stable ID and title, and keeps the newest 30. It uses the current Firestore document version to handle overlapping updates. Empty feeds and failed downloads leave the previous edition available.
+
+The workflow uses `GALO_NEWS_PUBLISHER`, a GitHub Actions secret containing a dedicated Firebase Auth refresh token. To enroll or rotate it, use the project's trusted Admin SDK to create a custom token for UID `galo-club-feed` with claim `publishNews: true`, sign in with that custom token, and set the same persistent custom claim on that user. Pass the resulting refresh token through standard input to `gh secret set GALO_NEWS_PUBLISHER`. Keep service account keys and personal credentials out of the repository and workflow. To retire this job, disable the publisher user and revoke its sessions.
+
+The publisher has access only to `clubFeed/current`. Family members store a server timestamp at `families/{familyId}/newsHistory/{articleId}` when a story appears in the celebration sheet or as the featured story. The clients read the 60 latest entries in descending order. Listing a story under **Mais notícias** leaves it unread.

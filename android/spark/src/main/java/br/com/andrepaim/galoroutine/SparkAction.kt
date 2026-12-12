@@ -15,6 +15,10 @@ internal sealed interface SparkAction {
     data object OpenTaskReview : SparkAction
     data object CloseTaskReview : SparkAction
     data class LoadTaskReview(val day: LocalDate) : SparkAction
+    data class LoadTaskProof(val day: LocalDate, val taskId: String, val submissionId: String, val requestId: String) : SparkAction
+    data object ClearReviewProof : SparkAction
+    data class PickTaskProof(val taskId: String, val day: String, val scope: String, val requestId: String) : SparkAction
+    data class ClearTaskProof(val taskId: String, val day: String, val scope: String, val requestId: String) : SparkAction
     data class ReviewTask(
         val day: LocalDate,
         val taskId: String,
@@ -23,6 +27,9 @@ internal sealed interface SparkAction {
         val requestId: String,
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
+    data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
+    data class Invite(val email: String, val parent: Boolean, val cancel: Boolean, val requestId: String) : SparkAction
+    data class AnswerInvite(val id: String, val accept: Boolean) : SparkAction
     data object OpenRoutineManager : SparkAction
     data object CloseRoutineManager : SparkAction
     data object LoadRoutineManager : SparkAction
@@ -44,6 +51,8 @@ internal sealed interface SparkAction {
         override val revision: Int,
         val details: SparkRewardDetails,
         override val requestId: String,
+        val stock: Int? = null,
+        val updatesStock: Boolean = false,
     ) : EditReward
 
     data class ArchiveReward(
@@ -86,11 +95,21 @@ internal sealed interface SparkAction {
 
     data class CompleteTask(
         val taskId: String, val day: String, override val requestId: String, val expectation: TaskExpectation? = null,
+        val revision: Int? = null,
     ) : Change {
         override val resultKey = "completion"
     }
 
     data class TaskExpectation(val name: String, val stars: Int)
+
+    class CompleteTaskWithProof(
+        val completion: CompleteTask, val scope: String, val note: String?, val photoId: String?,
+    ) : SparkAction
+    data class WithdrawTask(
+        val taskId: String, val submission: SparkPendingSubmission, override val requestId: String,
+    ) : Change {
+        override val resultKey = "withdrawal"
+    }
 
     data class RequestReward(val rewardId: String, override val requestId: String) : Change {
         override val resultKey = "redemption"
@@ -110,7 +129,7 @@ internal sealed interface SparkAction {
             }
             val type = envelope.opt("type") as? String ?: return null
             if (type !in setOf("saveRoutineTask", "completeTask", "saveReward") && data.length > 512) return null
-            if (type != "saveReward" && data.length > 2_048) return null
+            if (type !in setOf("saveReward", "completeTask") && data.length > 2_048) return null
             return when (type) {
                 "ready" -> Ready.onlyWithType(envelope)
                 "login" -> Login.onlyWithType(envelope)
@@ -119,6 +138,14 @@ internal sealed interface SparkAction {
                 "switchAccount" -> SwitchAccount.onlyWithType(envelope)
                 "openTaskReview" -> OpenTaskReview.onlyWithType(envelope)
                 "closeTaskReview" -> CloseTaskReview.onlyWithType(envelope)
+                "invite" -> {
+                    val email = (envelope.opt("email") as? String)?.trim()?.lowercase() ?: return null
+                    if (email.length > 254 || !email.matches(Regex("[^@/ ]+@[^@/ ]+[.][^@/ ]+"))) return null
+                    Invite(email, envelope.opt("parent") as? Boolean ?: return null,
+                        envelope.opt("cancel") as? Boolean ?: return null, envelope.uuid("requestId") ?: return null)
+                }
+                "answerInvite" -> AnswerInvite(envelope.uuid("id") ?: return null,
+                    envelope.opt("accept") as? Boolean ?: return null)
                 "openRoutineManager" -> OpenRoutineManager.onlyWithType(envelope)
                 "closeRoutineManager" -> CloseRoutineManager.onlyWithType(envelope)
                 "loadRoutineManager" -> LoadRoutineManager.onlyWithType(envelope)
@@ -156,6 +183,25 @@ internal sealed interface SparkAction {
                     if (envelope.length() != 2) return null
                     LoadTaskReview(envelope.reviewDay() ?: return null)
                 }
+                "pickTaskProof", "clearTaskProof" -> {
+                    if (envelope.length() != 5) return null
+                    val taskId = envelope.id("taskId") ?: return null
+                    val day = envelope.reviewDay()?.toString() ?: return null
+                    val scope = envelope.uuid("scope") ?: return null
+                    val requestId = envelope.uuid("requestId") ?: return null
+                    if (type == "pickTaskProof") PickTaskProof(taskId, day, scope, requestId)
+                    else ClearTaskProof(taskId, day, scope, requestId)
+                }
+                "loadTaskProof" -> {
+                    if (envelope.length() != 5) return null
+                    LoadTaskProof(
+                        envelope.reviewDay() ?: return null,
+                        envelope.id("taskId") ?: return null,
+                        envelope.uuid("submissionId") ?: return null,
+                        envelope.uuid("requestId") ?: return null,
+                    )
+                }
+                "clearReviewProof" -> ClearReviewProof.onlyWithType(envelope)
                 "reviewTask" -> {
                     if (envelope.length() != 6) return null
                     ReviewTask(
@@ -170,20 +216,20 @@ internal sealed interface SparkAction {
                     if (envelope.length() != 2) return null
                     OpenArticle(envelope.id("articleId") ?: return null)
                 }
-                "completeTask" -> {
-                    if (envelope.length() != 4 && envelope.length() != 6) return null
-                    val day = (envelope.opt("day") as? String)?.takeIf(dayPattern::matches) ?: return null
-                    val expected = if (envelope.length() == 6) {
-                        val name = envelope.opt("expectedName") as? String ?: return null
-                        if (name.codePointCount(0, name.length) !in 1..120) return null
-                        val stars = envelope.opt("expectedStars").scheduleInteger()?.takeIf { it in 0..1_000 } ?: return null
-                        TaskExpectation(name, stars)
-                    } else null
-                    CompleteTask(envelope.id("taskId") ?: return null, day, envelope.uuid("requestId") ?: return null, expected)
+                "markArticleSeen" -> {
+                    if (envelope.length() != 3) return null
+                    MarkArticleSeen(envelope.id("articleId") ?: return null, envelope.uuid("scope") ?: return null)
                 }
+                "completeTask" -> envelope.parseCompleteTask()
                 "requestReward" -> {
                     if (envelope.length() != 3) return null
                     RequestReward(envelope.id("rewardId") ?: return null, envelope.uuid("requestId") ?: return null)
+                }
+                "withdrawTask" -> {
+                    if (envelope.length() != 5) return null
+                    val day = envelope.reviewDay()?.toString() ?: return null
+                    val submission = SparkPendingSubmission(day, envelope.uuid("submissionId") ?: return null)
+                    WithdrawTask(envelope.id("taskId") ?: return null, submission, envelope.uuid("requestId") ?: return null)
                 }
                 else -> null
             }
@@ -193,14 +239,40 @@ internal sealed interface SparkAction {
 
         private fun JSONObject.uuid(key: String) = (opt(key) as? String)?.takeIf(requestPattern::matches)
 
-        private fun JSONObject.revision() = opt("revision").scheduleInteger()?.takeIf { it >= 0 }
+        private fun JSONObject.revision(key: String = "revision") = opt(key).scheduleInteger()?.takeIf { it >= 0 }
+
+        private fun JSONObject.parseCompleteTask(): SparkAction? {
+            val proofFields = listOf("proofNote", "proofPhotoId", "scope").count(::has)
+            val expectedSize = length() - proofFields - if (has("expectedRevision")) 1 else 0
+            if (expectedSize != 4 && expectedSize != 6) return null
+            val day = reviewDay()?.toString() ?: return null
+            val expected = if (expectedSize == 6) {
+                val name = opt("expectedName") as? String ?: return null
+                if (name.codePointCount(0, name.length) !in 1..120) return null
+                val stars = opt("expectedStars").scheduleInteger()?.takeIf { it in 0..1_000 } ?: return null
+                TaskExpectation(name, stars)
+            } else null
+            val revision = if (has("expectedRevision")) {
+                revision("expectedRevision")?.takeIf { it > 0 } ?: return null
+            } else null
+            val command = CompleteTask(id("taskId") ?: return null, day, uuid("requestId") ?: return null, expected, revision)
+            if (proofFields == 0) return command
+            val scope = uuid("scope") ?: return null
+            val note = if (has("proofNote")) (opt("proofNote") as? String)?.trim()?.takeIf(::validSparkProofNote) ?: return null else null
+            val photoId = if (has("proofPhotoId")) uuid("proofPhotoId") ?: return null else null
+            if (note == null && photoId == null) return null
+            return CompleteTaskWithProof(command, scope, note, photoId)
+        }
 
         private fun JSONObject.parseSaveReward(): SaveReward? {
-            if (length() != 8 || !has("rewardId")) return null
+            val updatesStock = has("stock")
+            if (length() != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
             val rewardId = if (isNull("rewardId")) null else id("rewardId") ?: return null
             val revision = revision() ?: return null
             if (rewardId == null && revision != 0) return null
             val requestId = uuid("requestId") ?: return null
+            val stock = if (isNull("stock")) null else
+                opt("stock").scheduleInteger()?.takeIf { it in 0..SPARK_REWARD_STOCK_LIMIT } ?: return null
             val details = try {
                 SparkRewardDetails.fromFields(mapOf(
                     "name" to (opt("name") as? String)?.trim(),
@@ -211,7 +283,7 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveReward(rewardId, revision, details, requestId)
+            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock)
         }
 
         private fun JSONObject.parseSaveRoutineTask(): SaveRoutineTask? {

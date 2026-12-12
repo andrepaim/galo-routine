@@ -56,3 +56,59 @@ jobs:
       - name: Assemble and lint the original design preview
         working-directory: android
         run: ./gradlew -PgaloOriginal=true :original:assembleRelease :original:lintDebug
+
+  spark-device:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            firebase/package-lock.json
+            frontend/package-lock.json
+      - name: Prepare the disposable phone and Firebase emulators
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sdkmanager 'platforms;android-36' 'build-tools;35.0.0' emulator 'system-images;android-35;google_apis;x86_64'
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd --name GaloQA --package 'system-images;android-35;google_apis;x86_64' --device pixel_6 --force <<< no
+          test -f "$ANDROID_AVD_HOME/GaloQA.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx GaloQA
+          "$ANDROID_HOME/emulator/emulator" -avd GaloQA -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/avd.log" 2>&1 &
+          avd_pid=$!
+          sleep 4
+          kill -0 "$avd_pid"
+          npm --prefix frontend ci
+          npm --prefix firebase ci
+          android/prepare-omnishell
+          android/gradlew -p android -PgaloSpark=true -PgaloSparkEmulatorTest=true :spark:assembleDebug :spark:assembleDebugAndroidTest
+      - name: Exercise child and parent sessions against synthetic households
+        run: |
+          timeout 180 adb wait-for-device
+          timeout 180 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard
+          adb shell locksettings set-pin 2468
+          adb reverse tcp:9099 tcp:9099
+          adb reverse tcp:8085 tcp:8085
+          adb install -t android/spark/build/outputs/apk/debug/spark-debug.apk
+          adb install -t android/spark/build/outputs/apk/androidTest/debug/spark-debug-androidTest.apk
+          firebase/node_modules/.bin/firebase emulators:exec --only auth,firestore --project demo-galo-spark \
+            'adb shell am instrument -w -e sparkDevicePin 2468 -e class br.com.andrepaim.galoroutine.SparkFirebaseEmulatorTest br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/device.log"'
+          grep -E '^OK \([0-9]+ tests\)' "$RUNNER_TEMP/device.log"
+      - if: failure()
+        run: tail -50 "$RUNNER_TEMP/avd.log"

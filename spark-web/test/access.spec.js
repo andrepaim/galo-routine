@@ -36,6 +36,113 @@ async function chooseAccount(page, email) {
   await popup.locator('#sign-in').click();
 }
 
+async function inviteFamily(db) {
+  const ownerUid = randomUUID();
+  const family = db.collection('families').doc(randomUUID());
+  const inviter = 'responsavel@example.invalid';
+  await Promise.all([
+    family.set({ ownerUid, kind: 'spark-demo-v1' }),
+    family.collection('views').doc('today').set({ childName: 'Pessoa convidada', starBalance: 5, tasks: [] }),
+    family.collection('reviewers').doc(ownerUid).set({ active: true }),
+    db.doc(`memberships/${ownerUid}`).set({ familyId: family.id, active: true }),
+  ]);
+  return {
+    family,
+    inviter,
+    async send(address, parent, createdAt = new Date()) {
+      const invite = db.doc(`familyInvites/${address}`);
+      await invite.set({ familyId: family.id, ownerUid, inviter, parent, createdAt, id: randomUUID() });
+      return invite;
+    },
+  };
+}
+
+async function openInviteBrowser(page, context) {
+  await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+  await context.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+}
+
+for (const parent of [false, true]) {
+  test(`the invited browser account can join as ${parent ? 'a parent' : 'a child'}`, async ({ page, context }) => {
+    const admin = initializeApp({ projectId: project });
+    try {
+      const db = getFirestore(admin);
+      const { family, inviter, send } = await inviteFamily(db);
+      const address = `guest-${randomUUID()}@example.invalid`;
+      const invite = await send(address, parent);
+      await openInviteBrowser(page, context);
+      await chooseAccount(page, address);
+
+      await expect(page.getByText(inviter, { exact: false })).toBeVisible();
+      const accept = page.getByRole('button', { name: 'Aceitar convite' });
+      await expect(accept).toBeVisible();
+      await expect(page.getByText('Oi, Pessoa!')).toHaveCount(0);
+      await accept.click();
+      await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+
+      const { uid } = await getAuth(admin).getUserByEmail(address);
+      expect((await db.doc(`memberships/${uid}`).get()).data()).toEqual({ active: true, familyId: family.id });
+      const reviewer = await family.collection('reviewers').doc(uid).get();
+      expect(reviewer.data()).toEqual(parent ? { active: true } : undefined);
+      expect((await invite.get()).exists).toBe(false);
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+      await expect(accept).toHaveCount(0);
+    } finally {
+      await deleteApp(admin);
+    }
+  });
+}
+
+test('a different account cannot see the invitation and declining grants no access', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, inviter, send } = await inviteFamily(db);
+    const address = `decline-${randomUUID()}@example.invalid`;
+    const otherAddress = `other-${randomUUID()}@example.invalid`;
+    const accept = page.getByRole('button', { name: 'Aceitar convite' });
+    const switchAccount = page.getByRole('button', { name: 'Usar outra conta' });
+    const denied = page.getByRole('heading', { name: 'Conta sem acesso' });
+    await openInviteBrowser(page, context);
+    const invite = await send(address, true, new Date(0));
+    await chooseAccount(page, address);
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+
+    await send(address, true);
+    await expect(accept).toBeVisible();
+    await invite.delete();
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    await send(address, true);
+    await expect(accept).toBeVisible();
+    await switchAccount.click();
+    await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+    await chooseAccount(page, otherAddress);
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    await expect(page.getByText(inviter, { exact: false })).toHaveCount(0);
+    expect((await invite.get()).exists).toBe(true);
+
+    await switchAccount.click();
+    await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+    await chooseAccount(page, address);
+    await expect(accept).toBeVisible();
+    await page.getByRole('button', { name: 'Recusar', exact: true }).click();
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    const { uid } = await getAuth(admin).getUserByEmail(address);
+    expect((await invite.get()).exists).toBe(false);
+    expect((await db.doc(`memberships/${uid}`).get()).exists).toBe(false);
+    expect((await family.collection('reviewers').doc(uid).get()).exists).toBe(false);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
 test('the official routine writes real requests and clears its screens on access loss', async ({ page, context }, testInfo) => {
   const admin = initializeApp({ projectId: project });
   const email = 'family-' + randomUUID() + '@example.invalid';
@@ -138,6 +245,9 @@ test('the official routine writes real requests and clears its screens on access
     const shownTitle = await newsDialog.getByRole('heading').textContent();
     const visibleHeadline = articles.find(item => item.title === shownTitle);
     expect(visibleHeadline).toBeDefined();
+    const history = family.collection('newsHistory');
+    const recordedArticles = async () => (await history.get()).docs.map(doc => doc.id).sort();
+    await expect.poll(recordedArticles).toEqual([visibleHeadline.id]);
     await context.route(visibleHeadline.url, route => route.fulfill({ body: 'Fonte da notícia' }));
     const popupEvent = context.waitForEvent('page');
     await read.click();
@@ -145,8 +255,8 @@ test('the official routine writes real requests and clears its screens on access
     await expect(brandPage).toHaveURL(new URL(visibleHeadline.url).href);
     await brandPage.close();
     await page.getByRole('button', { name: 'Fechar' }).click();
-    await expect(actor).toBeDisabled();
-    await expect(actor).toHaveAccessibleName(/Aguardando aprovação/);
+    await expect(actor).toBeEnabled();
+    await expect(actor).toHaveAccessibleName(/Aguardando aprovação.*Retirar envio/);
     await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
 
     await navigation.getByRole('link', { name: 'Meus prêmios' }).click();
@@ -158,6 +268,7 @@ test('the official routine writes real requests and clears its screens on access
     await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('premios.png') });
 
+    await page.reload();
     await navigation.getByRole('link', { name: 'Notícias do Galo' }).click();
     await expect(read).toBeVisible();
     await expect(page.getByRole('link', { name: 'Notícias do Galo' })).toHaveAttribute('aria-current', 'page');
@@ -165,15 +276,40 @@ test('the official routine writes real requests and clears its screens on access
     if (articles.length > 1) {
       await expect(featured).not.toHaveText(visibleHeadline.title);
       const articleText = await featured.textContent();
+      const featuredArticle = articles.find(item => item.title === articleText);
+      expect(featuredArticle).toBeDefined();
+      await expect.poll(recordedArticles).toEqual([visibleHeadline.id, featuredArticle.id].sort());
       await page.getByRole('region', { name: 'Mais notícias' }).getByRole('button').first().click();
       await expect(featured).not.toHaveText(articleText);
+    } else {
+      await expect(page.getByRole('article')).toContainText('Já lida');
     }
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('noticias.png') });
     await navigation.getByRole('link', { name: 'Hoje' }).click();
     const account = await openAccount(page);
     await account.getByRole('button', { name: 'Atualizar' }).click();
     await expect(account).toBeHidden();
-    await expect(actor).toBeDisabled();
+    await expect(actor).toHaveAccessibleName(/Aguardando aprovação.*Retirar envio/);
+
+    const dayDocument = family.collection('taskDays').doc(day);
+    const completion = dayDocument.collection('completions').doc(task.id);
+    await actor.click();
+    const withdrawal = page.getByRole('dialog', { name: 'Retirar envio?' });
+    await withdrawal.getByRole('button', { name: 'Manter envio' }).click();
+    expect((await completion.get()).data().submissionId).toBe(submitted.submissionId);
+    await actor.click();
+    await withdrawal.getByRole('button', { name: 'Retirar envio' }).click();
+    await expect(page.getByText('Envio retirado.')).toBeVisible();
+    await expect(actor).not.toHaveAccessibleName(/Aguardando aprovação/);
+    expect((await completion.get()).exists).toBe(false);
+    expect((await receipt.ref.get()).data()).toEqual(receipt.data());
+    expect((await family.collection('taskLedger').doc(`${day}_${task.id}`).get()).exists).toBe(false);
+    await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
+    await actor.click();
+    await confirmation.getByRole('button', { name: /Fiz sim!/ }).click();
+    await expect(celebrationOf(page)).toBeVisible();
+    expect((await completion.get()).data().submissionId).not.toBe(submitted.submissionId);
+    await page.getByRole('dialog', { name: 'Notícias do Galo' }).getByRole('button', { name: 'Fechar' }).click();
 
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -262,6 +398,60 @@ test('a managed prize shows its saved cost and live approval and delivery status
   }
 });
 
+test('a refunded prize can be requested again and preserves the first receipt', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  const email = `repeat-${randomUUID()}@example.invalid`;
+  try {
+    await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+    await context.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.goto('/');
+    await chooseAccount(page, email);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+
+    const { uid } = await getAuth(admin).getUserByEmail(email);
+    const db = getFirestore(admin);
+    const family = db.collection('families').doc(randomUUID());
+    const today = family.collection('views').doc('today');
+    const catalog = family.collection('rewardCatalog').doc('film');
+    const request = family.collection('rewardRequests').doc(catalog.id);
+    const offer = { name: 'Escolher um filme', emoji: '🎬', description: '', starCost: 3 };
+    await Promise.all([
+      db.doc(`memberships/${uid}`).set({ active: true, familyId: family.id }),
+      today.set({ childName: 'Galo', starBalance: 5, tasks: [] }),
+      catalog.set({ ...offer, archived: false, revision: 1, stock: 1 }),
+    ]);
+
+    await page.getByRole('link', { name: 'Meus prêmios' }).click();
+    const redeem = page.getByRole('button', { name: 'Resgatar' });
+    await expect(page.getByText('1 disponível')).toBeVisible();
+    await redeem.click();
+    await expect(page.getByText('Aguardando aprovação')).toBeVisible();
+    await expect(redeem).toHaveCount(0);
+    const first = (await request.get()).data();
+    const reviewer = 'test-reviewer';
+    await db.batch().update(request, { status: 'approved', reviewedBy: reviewer, reviewedAt: new Date() })
+      .update(today, { starBalance: 2 }).update(catalog, { stock: 0, revision: 2 }).commit();
+    await expect(page.getByText('Aguardando entrega')).toBeVisible();
+    await expect(redeem).toHaveCount(0);
+
+    await db.batch().update(request, { status: 'refunded', refundedBy: reviewer, refundedAt: new Date() })
+      .update(today, { starBalance: 5 }).update(catalog, { stock: 1, revision: 3, starCost: 4 }).commit();
+    const refunded = (await request.get()).data();
+    await expect(page.getByText('Pedido estornado')).toBeVisible();
+    await expect(page.getByText('4 estrelas', { exact: true })).toBeVisible();
+    await redeem.click();
+    await expect(page.getByText('Aguardando aprovação')).toBeVisible();
+    const second = (await request.get()).data();
+    expect(second).toMatchObject({ status: 'pending', requestedBy: uid, offer: { ...offer, starCost: 4 } });
+    expect(second.requestId).not.toBe(first.requestId);
+    const history = family.collection('rewardRequestHistory');
+    expect((await history.doc(first.requestId).get()).data()).toEqual({ ...refunded, rewardId: catalog.id });
+    expect((await history.get()).size).toBe(1);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
 test('a recurring task can be submitted without publishing a day and preserves the confirmed details', async ({ page, context }) => {
   const admin = initializeApp({ projectId: project });
   const email = `scheduled-${randomUUID()}@example.invalid`;
@@ -313,8 +503,8 @@ test('a recurring task can be submitted without publishing a day and preserves t
 
     await template.update({ archived: true, name: 'Editada depois', revision: 3 });
     await page.reload();
-    await expect(actor).toBeDisabled();
-    await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação/);
+    await expect(actor).toBeEnabled();
+    await expect(actor).toHaveAccessibleName(/Alongar e caminhar.*Aguardando aprovação.*Retirar envio/);
     await expect(page.getByText('Editada depois')).toHaveCount(0);
   } finally {
     await deleteApp(admin);

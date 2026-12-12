@@ -19,6 +19,20 @@ import org.junit.Assert.assertTrue
 internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
+    fun awaitWindowFocus() {
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        do {
+            var focused = false
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            if (focused) {
+                instrumentation.waitForIdleSync()
+                return
+            }
+            SystemClock.sleep(80)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Android did not return input focus to the app")
+    }
+
     fun awaitText(expected: String): String {
         val deadline = SystemClock.elapsedRealtime() + 20_000
         var labels: String
@@ -54,6 +68,11 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
         awaitCondition(condition, present, "selector '$selector'")
     }
 
+    fun awaitElementText(selector: String, expected: String) {
+        val condition = "document.querySelector(${JSONObject.quote(selector)})?.innerText.trim() === ${JSONObject.quote(expected)}"
+        awaitCondition(condition, true, "text '$expected' in '$selector'")
+    }
+
     fun awaitEnabledButton(text: String) {
         val condition = """[...document.querySelectorAll('button:enabled')].some(
             node => node.innerText.trim() === ${JSONObject.quote(text)} && !node.closest('[inert]'))"""
@@ -75,7 +94,8 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
                 const input = document.getElementById(${JSONObject.quote(id)});
                 if (!input || input.disabled) return false;
                 // React tracks programmatic value changes. Use the browser's setter to model typing.
-                Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSONObject.quote(value)});
+                const prototype = input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+                Object.getOwnPropertyDescriptor(prototype, 'value').set.call(input, ${JSONObject.quote(value)});
                 input.dispatchEvent(new Event('input', { bubbles: true }));
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 return true;

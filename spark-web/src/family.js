@@ -1,15 +1,18 @@
 import { isRoutineTaskDue, parseRoutineTask, routineDayId, scheduledFields } from '../../firebase/routine-schedule.mjs';
 
 const documentId = /^[A-Za-z0-9_-]{1,80}$/;
+const submissionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const loading = { status: 'loading', items: [] };
 const failed = { status: 'error', items: [] };
 
 export const currentDay = routineDayId;
+export const canRepeatReward = status => ['declined', 'delivered', 'refunded'].includes(status);
 const validId = value => typeof value === 'string' && documentId.test(value);
 const string = (value, max) => typeof value === 'string' && value.trim().length > 0 && [...value].length <= max;
 const stars = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 const online = snapshot => !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites;
 const ready = (items = []) => ({ status: 'ready', items });
+const invitationLifetime = 24 * 60 * 60 * 1000;
 
 function parseToday(data) {
   if (!string(data?.childName, 80) || !stars(data.starBalance, 1_000_000) ||
@@ -44,9 +47,10 @@ function parseManagedRewards(rows) {
     const data = row.data();
     if (!validId(row.id) || !string(data?.name, 120) || !string(data.emoji, 16) ||
         typeof data.description !== 'string' || [...data.description].length > 280 ||
-        !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean') return [];
-    const { name, emoji, description, starCost, archived } = data;
-    return [{ id: row.id, name, emoji, description, starCost, archived }];
+        !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean' ||
+        (data.stock != null && !stars(data.stock, 1_000_000))) return [];
+    const { name, emoji, description, starCost, archived, stock } = data;
+    return [{ id: row.id, name, emoji, description, starCost, archived, stock: stock ?? undefined }];
   });
 }
 
@@ -85,11 +89,51 @@ function reconcileWatches(watches, ids, watch) {
   }
 }
 
+function watchInvitation(store, address, isCurrent, show) {
+  let watching = true;
+  let expiration;
+  const awaitingServer = setTimeout(() => publish(), 8_000);
+
+  function publish(invitation) {
+    if (watching && isCurrent()) show('denied', undefined, invitation);
+  }
+
+  const stop = store.watch(['familyInvites', address], snapshot => {
+    if (!watching || !isCurrent() || !online(snapshot)) return;
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+    const { id, inviter, parent, createdAt } = snapshot.data() ?? {};
+    const remaining = createdAt?.toMillis?.() + invitationLifetime - Date.now();
+    if (!validId(id) || !string(inviter, 254) || typeof parent !== 'boolean' || !Number.isFinite(remaining) || remaining <= 0) {
+      publish();
+      return;
+    }
+    publish({ id, inviter, parent });
+    expiration = setTimeout(() => publish(), Math.min(remaining, 2_147_483_647));
+  }, () => {
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+    publish();
+  });
+
+  return () => {
+    watching = false;
+    stop();
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+  };
+}
+
 // Every listener and its queued callbacks belong to one online family and one login session.
-export function watchFamily(store, uid, isCurrent, show) {
+export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
   let open = true;
   let family = null;
+  let stopInvite;
   const current = () => open && isCurrent();
+  const clearInvitation = () => {
+    stopInvite?.();
+    stopInvite = undefined;
+  };
   const clearFamily = () => {
     const previous = family;
     family = null;
@@ -98,6 +142,7 @@ export function watchFamily(store, uid, isCurrent, show) {
   const failure = error => {
     if (!current()) return;
     clearFamily();
+    clearInvitation();
     show(error.code === 'permission-denied' || error.code === 'unauthenticated' ? 'denied' : 'error');
   };
   const stopMember = store.watch(['memberships', uid], snapshot => {
@@ -105,24 +150,34 @@ export function watchFamily(store, uid, isCurrent, show) {
     const membership = snapshot.data();
     if (!online(snapshot) || membership?.active !== true || !validId(membership.familyId)) {
       clearFamily();
-      show(!online(snapshot) ? 'connecting' : 'denied');
+      if (online(snapshot) && !snapshot.exists() && invitationEmail) {
+        if (!stopInvite) {
+          show('checking');
+          stopInvite = watchInvitation(store, invitationEmail, current, show);
+        }
+      } else {
+        clearInvitation();
+        show(!online(snapshot) ? 'connecting' : 'denied');
+      }
       return;
     }
+    clearInvitation();
     if (family?.id === membership.familyId) return;
     clearFamily();
     show('checking');
     const access = { id: membership.familyId, scope: crypto.randomUUID(), stop: () => {} };
     family = access;
-    access.stop = watchRoutine(store, access, () => current() && family === access, show, failure);
+    access.stop = watchRoutine(store, uid, access, () => current() && family === access, show, failure);
   }, failure);
   return () => {
     open = false;
     stopMember();
     clearFamily();
+    clearInvitation();
   };
 }
 
-function watchRoutine(store, access, attached, show, failure) {
+function watchRoutine(store, uid, access, attached, show, failure) {
   const base = ['families', access.id];
   const dayId = currentDay();
   const dayPath = [...base, 'taskDays', dayId];
@@ -138,6 +193,7 @@ function watchRoutine(store, access, attached, show, failure) {
   let managedCatalog = loading;
   let catalog = loading;
   let news = loading;
+  let newsHistory = loading;
   let details = new Map();
   let templatesReady = false;
   let snapshotsReady = false;
@@ -172,19 +228,21 @@ function watchRoutine(store, access, attached, show, failure) {
       const opens = hasTemplate ? due && snapshotsReady && (!legacyRetry || legacyAvailable) : legacyAvailable;
       const canSubmit = templatesReady && isToday && opens && completions.has(id) && !['done', 'submitted'].includes(status);
       tasks.push({ id, name, starValue, status, day: canSubmit ? dayId : undefined, completionId: completion?.id,
+        ...(isToday && completion?.withdrawal ? { withdrawal: completion.withdrawal } : {}),
         ...(scheduled ? { emoji, startTime } : details.get(id)) });
     }
     const rewards = catalog.status !== 'ready' ? catalog
       : catalog.items.some(item => requests.get(item.id) === 'error') ? failed
       : catalog.items.some(item => !requests.has(item.id)) ? loading
-      : ready(catalog.items.flatMap(({ archived, ...item }) => {
+      : ready(catalog.items.flatMap(item => {
         const request = requests.get(item.id);
-        if (archived && !request) return [];
-        const legacy = request && legacyCatalog.items.find(offer => offer.id === item.id);
-        return [{ ...item, ...(request?.offer ?? legacy), requested: !!request, requestStatus: request?.status }];
+        if (item.archived && !request) return [];
+        const useReceipt = request && (item.archived || !canRepeatReward(request.status));
+        const receipt = useReceipt && (request.offer ?? legacyCatalog.items.find(offer => offer.id === item.id));
+        return [{ ...item, ...receipt, requested: !!request, requestStatus: request?.status, requestId: request?.requestId }];
       }));
     show('today', {
-      scope: access.scope, familyId: access.id, rewards, news,
+      scope: access.scope, familyId: access.id, rewards, news, newsHistory,
       today: { ...routine, tasks }
     });
   }
@@ -232,8 +290,10 @@ function watchRoutine(store, access, attached, show, failure) {
       } else {
         const completion = snapshot.data();
         const status = completion?.status;
+        const withdrawal = status === 'pending' && completion.submittedBy === uid && submissionId.test(completion.submissionId)
+          ? { day: dayId, submissionId: completion.submissionId } : undefined;
         completions.set(id, { id: completion?.submissionId,
-          status: status === 'approved' ? 'done' : status === 'pending' ? 'submitted' : status });
+          status: status === 'approved' ? 'done' : status === 'pending' ? 'submitted' : status, withdrawal });
       }
       publish();
     }, () => {
@@ -346,6 +406,24 @@ function watchRoutine(store, access, attached, show, failure) {
     news = failed;
     publish();
   });
+  const historyUnavailable = () => {
+    if (!attached()) return;
+    clearTimeout(historyTimer);
+    newsHistory = { ...newsHistory, status: 'error' };
+    publish();
+  };
+  const historyTimer = setTimeout(historyUnavailable, 8_000);
+  const stopNewsHistory = store.watchNewsHistory(access.id, snapshot => {
+    if (!attached() || !online(snapshot)) return;
+    clearTimeout(historyTimer);
+    const rows = snapshot.docs.flatMap(row => {
+      const time = row.data().seenAt;
+      return validId(row.id) && Number.isInteger(time?.seconds) && Number.isInteger(time?.nanoseconds)
+        ? [[row.id, `${time.seconds}:${time.nanoseconds}`]] : [];
+    });
+    newsHistory = { ...ready(rows.map(([id]) => id)), seenAt: Object.fromEntries(rows) };
+    publish();
+  }, historyUnavailable);
   const stopDetails = store.watch([...base, 'views', 'taskDetails'], snapshot => {
     if (!attached()) return;
     details = online(snapshot) ? parseDetails(snapshot.data()) : new Map();
@@ -357,8 +435,9 @@ function watchRoutine(store, access, attached, show, failure) {
 
   return () => {
     clearTimeout(dayTimer);
+    clearTimeout(historyTimer);
     for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopManagedRewards,
-      stopNews, stopDetails]) stop();
+      stopNews, stopNewsHistory, stopDetails]) stop();
     reconcileWatches(requestWatches, [], watchRequest);
     reconcileWatches(completionWatches, [], watchCompletion);
   };

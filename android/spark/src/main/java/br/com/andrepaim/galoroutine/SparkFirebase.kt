@@ -9,19 +9,25 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
 
 internal class SparkFirebase private constructor(app: FirebaseApp, private val webClientId: String) {
+    val projectId = checkNotNull(app.options.projectId)
     val auth: FirebaseAuth = FirebaseAuth.getInstance(app)
     private val firestore = FirebaseFirestore.getInstance(app).apply {
         firestoreSettings = FirebaseFirestoreSettings.Builder()
@@ -33,6 +39,8 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         get() = auth.currentUser?.takeIf { user ->
             user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
         }?.uid
+
+    val signedInAt: Long? get() = auth.currentUser?.metadata?.lastSignInTimestamp?.takeIf { it > 0 }
 
     suspend fun signIn(activity: Activity, manager: CredentialManager) {
         val google = GetSignInWithGoogleOption.Builder(webClientId).build()
@@ -53,15 +61,60 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
             .collection("views").document("today").get(Source.SERVER).await()
         val base = snapshot.data?.let(SparkToday::parse) ?: return FamilyView(familyId, null)
         while (true) {
-            val result = readSparkRoutine(firestore, familyId, base)
+            val result = readSparkRoutine(firestore, uid, familyId, base)
             check(this.uid == uid)
             if (result.date == sparkDay()) return result
         }
     }
 
-    suspend fun completeTask(uid: String, familyId: String, action: SparkAction.CompleteTask): SparkSubmission {
+    fun watchClubFeed(onArticles: (List<SparkArticle>?) -> Unit): ListenerRegistration =
+        firestore.collection("clubFeed").document("current").addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null) {
+                onArticles(null)
+            } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                onArticles(runCatching { snapshot.sparkArticles() }.getOrNull())
+            }
+        }
+
+    fun watchNewsHistory(familyId: String, onHistory: (List<SparkSeenArticle>?) -> Unit): ListenerRegistration =
+        newsHistory(familyId).orderBy("seenAt", Query.Direction.DESCENDING).limit(60)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    onHistory(null)
+                } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                    onHistory(snapshot.documents.mapNotNull { document ->
+                        val timestamp = document.get("seenAt") as? Timestamp ?: return@mapNotNull null
+                        SparkSeenArticle(document.id, timestamp)
+                    })
+                }
+            }
+
+    suspend fun markArticleSeen(uid: String, familyId: String, articleId: String) {
         check(this.uid == uid)
-        return submitSparkTask(firestore, uid, familyId, action)
+        val operation = checkNotNull(currentCoroutineContext()[Job])
+        val article = newsHistory(familyId).document(articleId)
+        firestore.runTransaction { transaction ->
+            check(operation.isActive && this.uid == uid)
+            if (sparkFamilyId(transaction.get(membership(uid)).data) == familyId && operation.isActive && this.uid == uid) {
+                transaction.set(article, mapOf("seenAt" to FieldValue.serverTimestamp()))
+            }
+        }.await()
+    }
+
+    private fun newsHistory(familyId: String) = firestore.collection("families").document(familyId).collection("newsHistory")
+
+    suspend fun completeTask(
+        uid: String, familyId: String, command: SparkAction.CompleteTask, proof: SparkTaskProof? = null,
+    ): SparkSubmission {
+        check(this.uid == uid)
+        val operation = currentCoroutineContext()[Job]
+        return submitSparkTask(firestore, uid, familyId, command, proof) { operation?.isActive == true && this.uid == uid }
+    }
+
+    suspend fun withdrawTask(uid: String, familyId: String, command: SparkAction.WithdrawTask): SparkWithdrawal {
+        check(this.uid == uid)
+        val operation = checkNotNull(currentCoroutineContext()[Job])
+        return withdrawSparkTask(firestore, uid, familyId, command) { operation.isActive && this.uid == uid }
     }
 
     suspend fun requestReward(
@@ -87,6 +140,16 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     suspend fun readTaskReview(uid: String, familyId: String, day: LocalDate): List<SparkTaskReviewItem> {
         check(this.uid == uid)
         return readSparkTaskReview(firestore, familyId, day)
+    }
+
+    suspend fun readTaskProof(uid: String, familyId: String, action: SparkAction.LoadTaskProof): SparkTaskProof? {
+        check(this.uid == uid)
+        val proof = firestore.collection("families").document(familyId)
+            .collection("taskDays").document(action.day.toString()).collection("tasks").document(action.taskId)
+            .collection("submissions").document(action.submissionId).proofDocument().get(Source.SERVER).await()
+        check(this.uid == uid)
+        if (!proof.exists()) return null
+        return SparkTaskProof(proof.getString("note"), proof.getBlob("photo"))
     }
 
     suspend fun reviewTask(
@@ -188,7 +251,8 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     fun watchAccess(
         uid: String,
         familyId: String,
-        onAccessChanged: () -> Unit,
+        onMembershipChanged: () -> Unit,
+        onConnectionLost: () -> Unit,
         onFailure: (Throwable) -> Unit,
     ): ListenerRegistration {
         var sawServer = false
@@ -196,14 +260,16 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
             when {
                 error != null -> onFailure(error)
                 snapshot == null -> Unit
-                snapshot.metadata.isFromCache -> if (sawServer) onAccessChanged()
+                snapshot.metadata.isFromCache -> if (sawServer) onConnectionLost()
                 else -> {
                     sawServer = true
-                    if (sparkFamilyId(snapshot.data) != familyId) onAccessChanged()
+                    if (sparkFamilyId(snapshot.data) != familyId) onMembershipChanged()
                 }
             }
         }
     }
+
+    val invitations = SparkInvitations(auth, firestore)
 
     private fun membership(uid: String) = firestore.collection("memberships").document(uid)
 

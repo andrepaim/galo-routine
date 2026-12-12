@@ -3,7 +3,7 @@ import test from 'node:test';
 import { routineWeekday } from '../../firebase/routine-schedule.mjs';
 import { currentDay, watchFamily } from '../src/family.js';
 
-function setup() {
+function setup(invitationEmail) {
   const streams = [];
   const screen = [];
   let signedIn = true;
@@ -21,8 +21,11 @@ function setup() {
   }
   const stop = watchFamily({
     watch(path, next, fail) { return createWatch(path, next, fail, false); },
-    watchList(path, next, fail) { return createWatch(path, next, fail, true); }
-  }, 'adult-a', () => signedIn, (state, data) => screen.push([state, data]));
+    watchList(path, next, fail) { return createWatch(path, next, fail, true); },
+    watchNewsHistory(familyId, next, fail) { return createWatch(['families', familyId, 'newsHistory'], next, fail, true); }
+  }, 'adult-a', () => signedIn, (state, data, invitation) => {
+    screen.push(invitation ? [state, data, invitation] : [state, data]);
+  }, invitationEmail);
   const stream = (...path) => streams.findLast(item => item.path.join('/') === path.join('/'));
   return { streams, stream, screen, stop, expire: () => { signedIn = false; } };
 }
@@ -39,6 +42,30 @@ test('the date and weekday change at midnight in São Paulo', () => {
   assert.equal(routineWeekday(sunday), 7);
   assert.equal(monday, '2026-12-14');
   assert.equal(routineWeekday(monday), 1);
+});
+
+test('only the owner of a live pending submission gets a withdrawal target', () => {
+  const { stream, screen, stop } = setup();
+  const day = currentDay();
+  const dayPath = [...family, 'taskDays', day];
+  const id = '5bb7a3be-1247-4d8b-9eb0-7a848a7d95f3';
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    stream(...dayPath, 'tasks').push([{ id: 'task', data: () => ({ name: 'Ler', starValue: 2 }) }]);
+    const completion = stream(...dayPath, 'completions', 'task');
+    const row = () => screen.at(-1)[1].today.tasks[0];
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'adult-a' });
+    assert.deepEqual(row().withdrawal, { day, submissionId: id });
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'another-member' });
+    assert.equal(row().withdrawal, undefined);
+    completion.push({ status: 'approved', submissionId: id, submittedBy: 'adult-a' });
+    assert.equal(row().withdrawal, undefined);
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'adult-a' }, true);
+    assert.equal(row().withdrawal, undefined);
+  } finally {
+    stop();
+  }
 });
 
 test('only online active membership opens its one family and only a server view can be shown', () => {
@@ -67,21 +94,57 @@ test('only online active membership opens its one family and only a server view 
   }
 });
 
+test('only an unenrolled verified account can see its live server invitation', () => {
+  const email = 'guest@example.invalid';
+  const { stream, screen, stop } = setup(email);
+  try {
+    const memberStream = stream('memberships', 'adult-a');
+    const invitation = () => stream('familyInvites', email);
+    const details = { id: 'invite', inviter: 'owner@example.invalid', parent: true };
+    const invite = age => ({ ...details, familyId: 'private', createdAt: { toMillis: () => Date.now() - age } });
+
+    memberStream.push(undefined, true);
+    assert.equal(invitation(), undefined);
+    memberStream.push({ ...member, active: false });
+    assert.equal(invitation(), undefined);
+    memberStream.push(undefined);
+    const watching = invitation();
+    assert.deepEqual(screen.at(-1), ['checking', undefined]);
+    watching.push(invite(0), true);
+    assert.deepEqual(screen.at(-1), ['checking', undefined]);
+    watching.push(invite(25 * 60 * 60 * 1000));
+    assert.deepEqual(screen.at(-1), ['denied', undefined]);
+    watching.push(invite(0));
+    assert.deepEqual(screen.at(-1), ['denied', undefined, details]);
+
+    memberStream.push(member);
+    assert.ok(watching.stopped);
+    watching.push(invite(0));
+    stream(...todayPath).push(routine);
+    assert.equal(screen.at(-1)[0], 'today');
+  } finally {
+    stop();
+  }
+});
+
 test('switches, revocation and delayed callbacks discard the old routine', () => {
   const { streams, stream, screen, stop } = setup();
   const membership = stream('memberships', 'adult-a');
   membership.push(member);
   const oldView = stream(...todayPath);
   const oldNews = stream('clubFeed', 'current');
+  const oldHistory = stream(...family, 'newsHistory');
   oldView.push(routine);
   membership.push({ ...member, familyId: 'family-b' });
   assert.ok(oldView.stopped);
   assert.ok(oldNews.stopped);
+  assert.ok(oldHistory.stopped);
   assert.deepEqual(screen.at(-1), ['checking', undefined]);
   membership.push(member);
   oldView.push(routine);
   oldView.fail({ code: 'permission-denied' });
   oldNews.push({});
+  oldHistory.push([]);
   assert.deepEqual(screen.at(-1), ['checking', undefined]);
   const newView = stream(...todayPath);
   membership.push({ ...member, active: false });
@@ -93,6 +156,30 @@ test('switches, revocation and delayed callbacks discard the old routine', () =>
   membership.push(member);
   assert.ok(membership.stopped);
   assert.equal(streams.length, count);
+});
+
+test('news history uses confirmed family rows and retains the last known results on failure', () => {
+  const { stream, screen, stop } = setup();
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    const history = stream(...family, 'newsHistory');
+    const current = () => screen.at(-1)[1].newsHistory;
+    const row = (id, seenAt) => ({ id, data: () => ({ seenAt }) });
+    const cached = [row('cached', { seconds: 50, nanoseconds: 0 })];
+    history.push(cached, true);
+    assert.deepEqual(current(), { status: 'loading', items: [] });
+    history.push([row('newer', { seconds: 42, nanoseconds: 5 }), row('wrong/id', { seconds: 42, nanoseconds: 0 }),
+      row('older', { seconds: 39, nanoseconds: 100 }), row('badTimestamp', '2026-12-10')]);
+    const confirmed = { status: 'ready', items: ['newer', 'older'], seenAt: { newer: '42:5', older: '39:100' } };
+    assert.deepEqual(current(), confirmed);
+    history.push(cached, false, true);
+    assert.deepEqual(current(), confirmed);
+    history.fail({ code: 'unavailable' });
+    assert.deepEqual(current(), { ...confirmed, status: 'error' });
+  } finally {
+    stop();
+  }
 });
 
 test('permission loss hides the current view and an auth change suppresses even queued server data', () => {
@@ -161,7 +248,7 @@ test('published assignments and requests are actionable only after their online 
   }
 });
 
-test('the web catalog shows saved requests at their original price after edits and archival', () => {
+test('the web catalog keeps archived receipts and uses the current offer for repeat orders', () => {
   const { stream, screen, stop } = setup();
   try {
     stream('memberships', 'adult-a').push(member);
@@ -175,11 +262,12 @@ test('the web catalog shows saved requests at their original price after edits a
     const request = stream(...family, 'rewardRequests', 'film');
     request.push({ status: 'pending', offer: original });
     stream(...family, 'rewardRequests', 'hidden').push(undefined);
-    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3 }), managed('film', { archived: true, starCost: 8 })]);
+    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3, stock: 1 }), managed('film', { archived: true, starCost: 8 })]);
     request.push({ status: 'delivered', offer: original });
     const rewards = screen.at(-1)[1].rewards;
-    assert.deepEqual(rewards.items.map(({ id, name, starCost, requestStatus }) => [id, name, starCost, requestStatus]), [
-      ['classic', 'Sorvete', 2, 'declined'], ['film', 'Filme em família', 4, 'delivered'],
+    assert.deepEqual(rewards.items.map(({ id, name, starCost, stock, archived, requestStatus }) =>
+      [id, name, starCost, stock, archived, requestStatus]), [
+      ['classic', 'Sorvete novo', 3, 1, false, 'declined'], ['film', 'Filme em família', 4, undefined, true, 'delivered'],
     ]);
   } finally {
     stop();

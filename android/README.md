@@ -10,7 +10,7 @@ cd android
 
 ## Firebase Spark
 
-O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.9` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.11` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
@@ -22,11 +22,11 @@ npm --prefix ../frontend ci
 
 Também é possível informar o arquivo usando `GALO_SPARK_FIREBASE_CONFIG`. O APK de release precisa da configuração do Firebase e fica em `spark/build/outputs/apk/release/spark-release-unsigned.apk` para assinatura externa. Um APK de debug sem o arquivo exibe o aviso de configuração. Para testar o login de um APK de debug configurado, registre também o SHA-1 desse certificado no projeto de teste.
 
-O host Kotlin mantém a sessão de Credential Manager/Google e Firebase, consulta a associação da conta ao abrir, atualizar ou reconectar e monitora alterações enquanto a atividade está visível. A interface usa os rótulos do [programa Pronto do Spark](../pronto/spark.cue) e recebe somente os dados necessários após uma leitura autorizada. Ao perder o acesso, sair ou ir para o plano de fundo, a atividade remove a rotina da interface. O cache do Firestore fica em memória.
+O host Kotlin mantém a sessão de Credential Manager/Google e Firebase, consulta a associação da conta ao abrir, atualizar ou reconectar e monitora alterações enquanto a atividade está visível. A interface usa os rótulos do [programa Pronto do Spark](../pronto/spark.cue). O cache do Firestore fica em memória. O Android salva a rotina infantil, as notícias e os envios pendentes em um arquivo cifrado com uma chave do Android Keystore. A rotina salva pode ser aberta na mesma sessão autenticada por até 12 horas, até meia-noite em São Paulo ou até reiniciar o aparelho, o que ocorrer primeiro. Ao sair ou perder acesso, o aplicativo apaga o arquivo associado à conta.
 
 O WebView abre os arquivos locais empacotados sob `https://appassets.androidplatform.net/official/`. A ponte `SparkNative` aceita ações específicas do documento principal. A interface recebe o estado da sessão e o modelo de apresentação, enquanto as credenciais e as operações do Firebase ficam no Kotlin. A ação de abrir uma notícia envia seu identificador. O Kotlin resolve a URL HTTPS a partir do artigo publicado e a entrega ao navegador do Android.
 
-O documento envia `ready` após instalar o receptor `onmessage` e recebe um novo estado completo a cada atualização. As ações `completeTask` e `requestReward` incluem um UUID que pode ser reutilizado em uma tentativa. O cliente comemora quando o servidor confirma um novo envio. A aprovação e o crédito de estrelas seguem as regras do Firestore.
+O documento envia `ready` após instalar o receptor `onmessage` e recebe um novo estado completo a cada atualização. O Android grava a conclusão e seu UUID antes do envio. Quando a conexão volta, verifica a associação à família e tenta a transação com o mesmo UUID. A comemoração offline indica **Tarefa salva · aguardando sincronização**. O saldo muda após a aprovação no Firestore. Ações de prêmios e da área dos pais exigem conexão.
 
 Na área dos responsáveis, a conta com permissão de revisão usa a credencial do Android para gerenciar o catálogo e os pedidos de prêmio. A aprovação debita as estrelas do pedido uma vez. A recusa encerra o pedido, e o registro da entrega preserva o saldo. A criança acompanha o estado do pedido em **Prêmios**.
 

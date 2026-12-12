@@ -7,15 +7,18 @@ import { ConfirmCard, Field, FormActions } from './ui/parent/Form';
 import { ManagerRow } from './ui/parent/ManagerRow';
 import { EmptyCard, ManagerTopBar, ParentClosing, ParentPage, SectionTitle } from './ui/parent/ParentPage';
 import { inputField, togglePill } from './ui/parent/styles';
+import { isTerminalRewardStatus, terminalRewardLabels } from './ui/rewardStatus';
 
 type Command = Extract<OfficialAction, { type: 'saveReward' | 'archiveReward' | 'reviewReward' }>;
 type Input<T> = T extends Command ? Omit<T, 'requestId'> : never;
-type Draft = Omit<RewardFields, 'starCost'> & { id: string | null; revision: number; cost: string };
+type Draft = Omit<RewardFields, 'starCost'> & { id: string | null; revision: number; cost: string; stock: string };
 type Feedback = { ok: boolean; text: string };
+const orderDate = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
 
 function catalogRow(item: ManagedReward) {
   return { emoji: item.emoji, fallback: 'gift' as const, tile: 52 as const, name: item.name,
-    description: item.description, stars: item.starCost, archived: item.archived };
+    description: item.description, stars: item.starCost, archived: item.archived,
+    meta: item.stock === undefined ? 'Estoque ilimitado' : `${item.stock} em estoque` };
 }
 
 export function RewardManager({ manager, dispatch }: {
@@ -24,6 +27,7 @@ export function RewardManager({ manager, dispatch }: {
   const [section, setSection] = useState<'requests' | 'catalog'>('requests');
   const [draft, setDraft] = useState<Draft>();
   const [archiving, setArchiving] = useState(false);
+  const [refunding, setRefunding] = useState<string>();
   const [closing, setClosing] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
   const [pending, setPending] = useState<{ id: string; success: string; prior?: RewardManagerState['result'] }>();
@@ -42,6 +46,7 @@ export function RewardManager({ manager, dispatch }: {
     if (result.ok) {
       setDraft(undefined);
       setArchiving(false);
+      setRefunding(undefined);
     }
   }
 
@@ -78,7 +83,7 @@ export function RewardManager({ manager, dispatch }: {
     setFeedback(undefined);
     retry.current = undefined;
     setDraft({ id: item?.id ?? null, revision: item?.revision ?? 0, name: item?.name ?? '', emoji: item?.emoji ?? '🎁',
-      description: item?.description ?? '', cost: String(item?.starCost ?? 10) });
+      description: item?.description ?? '', cost: String(item?.starCost ?? 10), stock: item?.stock?.toString() ?? '' });
   }
 
   function submit(action: Input<Command>, success: string) {
@@ -92,8 +97,8 @@ export function RewardManager({ manager, dispatch }: {
     dispatch({ ...action, requestId: id });
   }
 
-  function decide(request: FamilyRewardRequest, decision: 'approve' | 'decline' | 'deliver') {
-    const success = { approve: 'Pedido aprovado.', decline: 'Pedido recusado.', deliver: 'Entrega registrada.' };
+  function decide(request: FamilyRewardRequest, decision: Extract<Command, { type: 'reviewReward' }>['decision']) {
+    const success = { approve: 'Pedido aprovado.', decline: 'Pedido recusado.', deliver: 'Entrega registrada.', refund: 'Estorno registrado.' };
     submit({ type: 'reviewReward', rewardId: request.id, rewardRequestId: request.requestId, decision }, success[decision]);
   }
 
@@ -101,10 +106,13 @@ export function RewardManager({ manager, dispatch }: {
     if (!draft) return;
     const { name, emoji, description, cost, id, revision } = draft;
     const starCost = Number(cost);
+    const stock = draft.stock === '' ? null : Number(draft.stock);
     let invalid: [string, string] | undefined;
     if (!name.trim() || [...name.trim()].length > 120) invalid = ['reward-name', 'Informe um nome de até 120 caracteres.'];
     else if (!Number.isSafeInteger(starCost) || starCost < 1 || starCost > 1000000)
       invalid = ['reward-cost', 'Escolha um custo inteiro de 1 a 1.000.000 de estrelas.'];
+    else if (stock !== null && (!Number.isSafeInteger(stock) || stock < 0 || stock > 1000000))
+      invalid = ['reward-stock', 'Informe uma quantidade inteira de 0 a 1.000.000.'];
     else if (!emoji.trim() || [...emoji.trim()].length > 16) invalid = ['reward-emoji', 'Informe um ícone de até 16 caracteres.'];
     else if ([...description.trim()].length > 280) invalid = ['reward-description', 'Use até 280 caracteres na descrição.'];
     if (invalid) {
@@ -113,12 +121,14 @@ export function RewardManager({ manager, dispatch }: {
       return;
     }
     submit({ type: 'saveReward', rewardId: id, revision, name: name.trim(), emoji: emoji.trim(),
-      description: description.trim(), starCost }, 'Prêmio salvo.');
+      description: description.trim(), starCost, stock }, 'Prêmio salvo.');
   }
 
   if (closing) return <ParentClosing>Voltando…</ParentClosing>;
   const pendingRequests = manager.requests.filter(request => request.status === 'pending');
   const approvedRequests = manager.requests.filter(request => request.status === 'approved');
+  const terminalRequests = manager.requests.flatMap(request => isTerminalRewardStatus(request.status)
+    ? [{ ...request, label: terminalRewardLabels[request.status] }] : []);
   const active = manager.items.filter(item => !item.archived);
   const archived = manager.items.filter(item => item.archived);
   return <ParentPage>
@@ -152,6 +162,14 @@ export function RewardManager({ manager, dispatch }: {
                   required value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} />
               </Field>
             </div>
+            <Field id="reward-stock" label="Quantidade em estoque">
+              <input id="reward-stock" className={inputField} type="number" inputMode="numeric" min="0" max="1000000" step="1"
+                value={draft.stock} placeholder="Ilimitado" aria-describedby="reward-stock-help"
+                onChange={event => setDraft({ ...draft, stock: event.target.value })} />
+              <p id="reward-stock-help" className="m-0 text-[.8125rem] leading-[1.125rem] text-mist">
+                Deixe em branco para estoque ilimitado.
+              </p>
+            </Field>
             <Field id="reward-description" label="Descrição (opcional)">
               <textarea id="reward-description" className={`${inputField} resize-y py-3`} rows={2} value={draft.description}
                 onChange={event => setDraft({ ...draft, description: event.target.value })} />
@@ -170,7 +188,7 @@ export function RewardManager({ manager, dispatch }: {
           <div role="group" aria-label="Gerenciar prêmios" className="flex max-w-full flex-wrap gap-1 rounded-[26px] bg-surface p-1">
             {(['requests', 'catalog'] as const).map(key => <button key={key} type="button" id={`reward-${key}`} aria-pressed={section === key}
               className={`${togglePill} px-5 text-mist`}
-              disabled={busy} onClick={() => { setSection(key); setFeedback(undefined); }}>{key === 'requests' ? 'Pedidos' : 'Catálogo'}</button>)}
+              disabled={busy} onClick={() => { setSection(key); setFeedback(undefined); setRefunding(undefined); }}>{key === 'requests' ? 'Pedidos' : 'Catálogo'}</button>)}
           </div>
           <Button variant="tertiary" size="sm" icon="refresh" className="!px-1 !text-sm" disabled={busy}
             onClick={() => { setFeedback(undefined); dispatch({ type: 'loadRewardManager' }); }}>Atualizar</Button>
@@ -204,10 +222,27 @@ export function RewardManager({ manager, dispatch }: {
             {!approvedRequests.length && <EmptyCard>Nenhum prêmio para entregar.</EmptyCard>}
             {approvedRequests.map(request => <article key={request.requestId} className="flex flex-col gap-3 rounded-[20px] bg-surface p-3.5">
               <ItemSummary emoji={request.emoji} fallback="gift" name={request.name} stars={request.starCost} />
-              <Button variant="secondary" size="sm" icon="check" className="mb-1 w-full !min-h-12 !rounded-[14px]" disabled={busy}
-                aria-label={`Marcar ${request.name} como entregue`} onClick={() => decide(request, 'deliver')}>Marcar como entregue</Button>
+              {refunding === request.requestId ? <ConfirmCard question={<>Estornar “{request.name}” e devolver as estrelas?</>}>
+                <Button variant="secondary" disabled={busy} onClick={() => setRefunding(undefined)}>Cancelar</Button>
+                <Button variant="danger" disabled={busy} onClick={() => decide(request, 'refund')}>Confirmar estorno</Button>
+              </ConfirmCard> : <>
+                <Button variant="secondary" size="sm" icon="check" className="w-full !min-h-12 !rounded-[14px]" disabled={busy}
+                  aria-label={`Marcar ${request.name} como entregue`} onClick={() => decide(request, 'deliver')}>Marcar como entregue</Button>
+                <Button variant="tertiary" size="sm" disabled={busy} aria-label={`Estornar ${request.name}`}
+                  onClick={() => setRefunding(request.requestId)}>Estornar pedido</Button>
+              </>}
             </article>)}
           </section>
+          {terminalRequests.length > 0 && <section className="flex flex-col gap-3">
+            <SectionTitle>Histórico de pedidos ({terminalRequests.length})</SectionTitle>
+            {terminalRequests.map(request => <article key={request.requestId} className="flex flex-col gap-2 rounded-[20px] bg-surface p-3.5">
+              <ItemSummary emoji={request.emoji} fallback="gift" name={request.name} stars={request.starCost} />
+              <div className="flex flex-wrap gap-x-2 text-[.8125rem] leading-[1.125rem] text-mist">
+                <span>{request.label}</span>
+                {request.requestedAt && <time dateTime={request.requestedAt}>{orderDate.format(new Date(request.requestedAt))}</time>}
+              </div>
+            </article>)}
+          </section>}
         </>}
       </>}
     {busy && <StatusLine>Salvando…</StatusLine>}

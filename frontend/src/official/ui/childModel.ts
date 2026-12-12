@@ -10,12 +10,13 @@ export const childTabs = [
 
 export type ChildTab = typeof childTabs[number]['path'];
 
-export type TaskRowState = 'pending' | 'rejected' | 'submitted' | 'done' | 'unavailable';
+export type TaskRowState = 'pending' | 'rejected' | 'submitted' | 'done' | 'unavailable' | 'queued';
 
 /** Row state from the contract: a task without `day` cannot be submitted. */
 export function taskRowState(task: OfficialTask): TaskRowState {
   if (task.status === 'done') return 'done';
   if (task.status === 'submitted') return 'submitted';
+  if (task.status === 'queued') return 'queued';
   if (!task.day) return 'unavailable';
   return task.status === 'rejected' ? 'rejected' : 'pending';
 }

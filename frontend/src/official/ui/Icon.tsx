@@ -13,10 +13,12 @@ const glyphs = {
   chevron: <path d="M9 6l6 6-6 6" />,
   logout: <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9" />,
   gift: <path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1-3-5-3.5-5-1s3 1 5 1zM12 7c1-3 5-3.5 5-1s-3 1-5 1z" />,
+  invite: <><circle cx="9" cy="7" r="3.5" /><path d="M2.5 20v-1a6.5 6.5 0 0 1 13 0v1M16 9h6M19 6v6" /></>,
   plus: <path d="M12 5v14M5 12h14" />,
   close: <path d="M6 6l12 12M18 6L6 18" />,
   back: <path d="M15 6l-6 6 6 6" />,
   calendar: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4" /></>,
+  photo: <><rect x="4" y="4" width="16" height="16" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m5 17 4-4 3 3 4-5 3 4" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof glyphs;

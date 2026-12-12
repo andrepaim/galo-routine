@@ -12,7 +12,9 @@ const family = 'families/galo';
 const today = `${family}/views/today`;
 const catalog = id => `${family}/rewardCatalog/${id}`;
 const request = id => `${family}/rewardRequests/${id}`;
+const history = id => `${family}/rewardRequestHistory/${id}`;
 const ledger = id => `${family}/rewardLedger/${id}`;
+const refund = id => `${family}/rewardRefunds/${id}`;
 const pointer = `${family}/private/rewardApproval`;
 const offer = { name: 'Escolher o filme', emoji: '🎬', description: 'Para a família', starCost: 7 };
 const item = { ...offer, archived: false, revision: 1 };
@@ -37,16 +39,20 @@ function seed(documents) {
 }
 
 function redeem(db, rewardId, requestId, details = offer) {
-  return setDoc(doc(db, request(rewardId)), {
+  return setDoc(doc(db, request(rewardId)), redemption(requestId, details));
+}
+
+function redemption(requestId, details = offer) {
+  return {
     status: 'pending', requestedBy: 'child', requestId, requestedAt: serverTimestamp(), offer: details,
-  });
+  };
 }
 
 function reviewFields(uid, status) {
   return { status, reviewedBy: uid, reviewedAt: serverTimestamp() };
 }
 
-function approvals(db, uid, rewardId, requestId, { stars = 7, balance = 3, omit, ledgerFields, todayFields } = {}) {
+function approvals(db, uid, rewardId, requestId, { stars = 7, balance = 3, omit, ledgerFields, todayFields, inventory } = {}) {
   const batch = writeBatch(db);
   if (omit !== 'review') batch.update(doc(db, request(rewardId)), reviewFields(uid, 'approved'));
   if (omit !== 'ledger') batch.set(doc(db, ledger(requestId)), {
@@ -54,7 +60,29 @@ function approvals(db, uid, rewardId, requestId, { stars = 7, balance = 3, omit,
   });
   if (omit !== 'pointer') batch.set(doc(db, pointer), { rewardId, requestId });
   if (omit !== 'balance') batch.update(doc(db, today), { starBalance: balance, ...todayFields });
+  if (inventory) batch.update(doc(db, catalog(rewardId)), inventory);
   return batch;
+}
+
+function refunds(db, uid, rewardId, requestId, { stars = 7, balance = 10, omit, inventory } = {}) {
+  const batch = writeBatch(db);
+  if (omit !== 'review') batch.update(doc(db, request(rewardId)), {
+    status: 'refunded', refundedBy: uid, refundedAt: serverTimestamp(),
+  });
+  if (omit !== 'receipt') batch.set(doc(db, refund(requestId)), {
+    rewardId, requestId, stars, refundedBy: uid, createdAt: serverTimestamp(),
+  });
+  if (omit !== 'pointer') batch.set(doc(db, pointer), { rewardId, requestId, kind: 'refund' });
+  if (omit !== 'balance') batch.update(doc(db, today), { starBalance: balance });
+  if (inventory) batch.update(doc(db, catalog(rewardId)), inventory);
+  return batch;
+}
+
+function repeat(db, rewardId, prior, requestId, changes = {}) {
+  const batch = writeBatch(db);
+  batch.set(doc(db, history(prior.requestId)), { ...prior, rewardId, ...changes });
+  batch.set(doc(db, request(rewardId)), redemption(requestId));
+  return batch.commit();
 }
 
 before(async () => {
@@ -102,6 +130,9 @@ test('only active family reviewers can set prices, edit or archive catalog entri
   await assertSucceeds(updateDoc(doc(parent, catalog('ice')), { archived: true, revision: 3 }));
   await assertFails(redeem(child, 'ice', randomUUID(), { ...offer, starCost: 8 }));
   await assertSucceeds(setDoc(doc(parent, catalog('legacy')), { ...item, archived: true, starCost: 4 }));
+  await assertSucceeds(updateDoc(doc(parent, catalog('popcorn')), { stock: 2, revision: 2 }));
+  await assertFails(setDoc(doc(parent, catalog('popcorn')), { ...item, revision: 3 }));
+  await assertSucceeds(setDoc(doc(parent, catalog('popcorn')), { ...item, stock: null, revision: 3 }));
   await seed({ [`${family}/reviewers/parent`]: { active: false } });
   await assertFails(updateDoc(doc(parent, catalog('ice')), { starCost: 9, revision: 4 }));
 });
@@ -183,4 +214,106 @@ test('decline spends no stars and approval races cannot overdraw or reuse a ledg
   await assertSucceeds(updateDoc(doc(parent, request(remaining)), reviewFields('parent', 'declined')));
   assert.equal((await read(child, request(remaining))).get('status'), 'declined');
   assert.equal((await read(child, today)).get('starBalance'), 3);
+});
+
+test('only terminal requests can roll over and the exact previous request stays immutable', async () => {
+  const child = client('child');
+  const parent = client('parent');
+  const outsider = client('other');
+  const first = randomUUID();
+  const second = randomUUID();
+  await assertSucceeds(redeem(child, 'film', first));
+  const pending = (await read(child, request('film'))).data();
+  await assertFails(repeat(child, 'film', pending, second));
+  await assertSucceeds(updateDoc(doc(parent, request('film')), reviewFields('parent', 'declined')));
+  const declined = (await read(child, request('film'))).data();
+  await assertFails(redeem(child, 'film', second));
+  await assertFails(setDoc(doc(child, history(first)), { ...declined, rewardId: 'film' }));
+  await assertFails(repeat(child, 'film', declined, second, { reviewedBy: 'child' }));
+  await assertFails(repeat(child, 'film', declined, first));
+  const races = await Promise.allSettled([
+    repeat(child, 'film', declined, second),
+    repeat(child, 'film', declined, randomUUID()),
+  ]);
+  assert.equal(races.filter(result => result.status === 'fulfilled').length, 1);
+  assert.deepEqual((await read(child, history(first))).data(), { ...declined, rewardId: 'film' });
+  await assertFails(read(outsider, history(first)));
+  await assertFails(getDocsFromServer(collection(child, `${family}/rewardRequestHistory`)));
+  assert.equal((await getDocsFromServer(collection(parent, `${family}/rewardRequestHistory`))).size, 1);
+  await assertFails(updateDoc(doc(parent, history(first)), { requestedBy: 'parent' }));
+  await assertFails(redeem(child, 'popcorn', first));
+  assert.equal((await read(child, request('film'))).get('status'), 'pending');
+});
+
+test('tracked approval consumes stock and refund restores both the exact debit and one unit once', async () => {
+  const parent = client('parent');
+  const secondParent = client('second-parent');
+  const child = client('child');
+  const id = randomUUID();
+  await assertFails(updateDoc(doc(parent, catalog('film')), { stock: -1, revision: 2 }));
+  await assertSucceeds(updateDoc(doc(parent, catalog('film')), { stock: 0, revision: 2 }));
+  await assertFails(redeem(child, 'film', id));
+  await assertSucceeds(updateDoc(doc(parent, catalog('film')), { stock: 1, revision: 3 }));
+  await assertSucceeds(redeem(child, 'film', id));
+  await assertSucceeds(updateDoc(doc(parent, catalog('film')), { stock: 0, revision: 4 }));
+  await assertFails(approvals(parent, 'parent', 'film', id, {
+    ledgerFields: { stockConsumed: true }, inventory: { stock: -1, revision: 5 },
+  }).commit());
+  await assertSucceeds(updateDoc(doc(parent, catalog('film')), { stock: 1, revision: 5 }));
+  await assertFails(approvals(parent, 'parent', 'film', id, { inventory: { stock: 0, revision: 6 } }).commit());
+  await assertFails(approvals(parent, 'parent', 'film', id, { ledgerFields: { stockConsumed: true } }).commit());
+  await assertSucceeds(approvals(parent, 'parent', 'film', id, {
+    ledgerFields: { stockConsumed: true }, inventory: { stock: 0, revision: 6 },
+  }).commit());
+  const originalDebit = (await read(child, ledger(id))).data();
+  const approved = (await read(child, request('film'))).data();
+  await assertFails(repeat(child, 'film', approved, randomUUID()));
+  await assertFails(updateDoc(doc(parent, catalog('film')), { stock: null, revision: 7 }));
+  await assertFails(updateDoc(doc(parent, catalog('film')), { stock: 1_000_000, revision: 7 }));
+  await assertSucceeds(updateDoc(doc(parent, catalog('film')), { starCost: 9, revision: 7 }));
+  const inventory = { stock: 1, revision: 8 };
+  await assertFails(refunds(child, 'child', 'film', id, { inventory }).commit());
+  await assertFails(refunds(parent, 'parent', 'film', id, { stars: 9, balance: 12, inventory }).commit());
+  await assertFails(refunds(parent, 'parent', 'film', id).commit());
+  await assertFails(refunds(parent, 'parent', 'film', id, { inventory: { stock: 2, revision: 8 } }).commit());
+  for (const omit of ['review', 'receipt', 'pointer', 'balance']) {
+    await assertFails(refunds(parent, 'parent', 'film', id, { inventory, omit }).commit());
+  }
+  const results = await Promise.allSettled([
+    refunds(parent, 'parent', 'film', id, { inventory }).commit(),
+    refunds(secondParent, 'second-parent', 'film', id, { inventory }).commit(),
+  ]);
+  assert.equal(results.filter(result => result.status === 'fulfilled').length, 1);
+  assert.deepEqual((await read(child, ledger(id))).data(), originalDebit);
+  assert.equal((await read(child, refund(id))).get('stars'), 7);
+  assert.equal((await read(child, request('film'))).get('status'), 'refunded');
+  assert.equal((await read(child, catalog('film'))).get('stock'), 1);
+  assert.equal((await read(child, today)).get('starBalance'), 10);
+  await assertFails(refunds(parent, 'parent', 'film', id, { balance: 17, inventory: { stock: 2, revision: 9 } }).commit());
+});
+
+test('legacy approved requests can be refunded without allocating stock, while delivered requests cannot', async () => {
+  const parent = client('parent');
+  const child = client('child');
+  const id = randomUUID();
+  const delivered = randomUUID();
+  await seed({ [request('legacy')]: {
+    requestId: id, requestedBy: 'child', requestedAt: Timestamp.fromMillis(0), status: 'pending',
+  } });
+  await assertSucceeds(approvals(parent, 'parent', 'legacy', id, { stars: 4, balance: 6 }).commit());
+  await assertSucceeds(setDoc(doc(parent, catalog('legacy')), { ...item, stock: 3 }));
+  await assertSucceeds(refunds(parent, 'parent', 'legacy', id, { stars: 4 }).commit());
+  assert.equal((await read(child, today)).get('starBalance'), 10);
+  assert.equal((await read(child, catalog('legacy'))).get('stock'), 3);
+  await assertSucceeds(redeem(child, 'film', delivered));
+  await assertSucceeds(approvals(parent, 'parent', 'film', delivered).commit());
+  await assertSucceeds(updateDoc(doc(parent, request('film')), {
+    status: 'delivered', deliveredBy: 'parent', deliveredAt: serverTimestamp(),
+  }));
+  await assertFails(refunds(parent, 'parent', 'film', delivered).commit());
+  const completed = (await read(child, request('film'))).data();
+  await assertFails(repeat(child, 'film', completed, randomUUID()));
+  await seed({ [today]: { childName: 'Galo', starBalance: 10, tasks: [] } });
+  await assertSucceeds(repeat(child, 'film', completed, randomUUID()));
+  assert.equal((await read(child, history(delivered))).get('status'), 'delivered');
 });

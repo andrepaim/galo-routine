@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { before, after, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocFromServer, getDocsFromServer, limit, orderBy, query, serverTimestamp, setDoc } from 'firebase/firestore';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { refreshClubNews } from '../publish-routine-content.mjs';
@@ -57,4 +57,40 @@ test('a member can request a published affordable family reward once without spe
   await assertSucceeds(setDoc(doc(child,path),request()));
   await assertFails(setDoc(doc(child,path),request()));
   assert.equal((await db.doc('families/A/views/today').get()).get('starBalance'),12);
+});
+
+test('reading history is bounded and private to the family, and only stores server time', async () => {
+  const child = env.authenticatedContext('child', claims).firestore();
+  const other = env.authenticatedContext('other', claims).firestore();
+  const path = 'families/A/newsHistory/story';
+  const history = collection(child, 'families/A/newsHistory');
+  await assertSucceeds(setDoc(doc(child,path), {seenAt:serverTimestamp()}));
+  await assertSucceeds(setDoc(doc(child,path), {seenAt:serverTimestamp()}));
+  await assertFails(setDoc(doc(child,path), {seenAt:new Date(0)}));
+  await assertFails(setDoc(doc(child,path), {seenAt:serverTimestamp(), note:'private'}));
+  await assertFails(setDoc(doc(other,path), {seenAt:serverTimestamp()}));
+  await assertFails(getDocFromServer(doc(other,path)));
+  await assertFails(getDocsFromServer(history));
+  await assertFails(getDocsFromServer(query(history,limit(61))));
+  await assertSucceeds(getDocsFromServer(query(history, orderBy('seenAt','desc'), limit(60))));
+  await assertFails(deleteDoc(doc(child,path)));
+});
+
+test('the scheduled publisher can only replace the club edition, never read or write family records', async () => {
+  const custom = {firebase:{sign_in_provider:'custom'}, publishNews:true};
+  const publisher = env.authenticatedContext('galo-club-feed', custom).firestore();
+  const wrong = env.authenticatedContext('other', custom).firestore();
+  const child = env.authenticatedContext('child', claims).firestore();
+  const edition = {items:[{id:'story', title:'Galo'}], updatedAt:serverTimestamp()};
+  const feed = doc(publisher,'clubFeed/current');
+  await assertSucceeds(getDocFromServer(feed));
+  await assertSucceeds(setDoc(feed,edition));
+  await assertFails(setDoc(feed,{...edition,items:[]}));
+  await assertFails(setDoc(feed,{...edition,items:Array(31).fill({id:'story'})}));
+  await assertFails(setDoc(feed,{...edition,extra:1}));
+  await assertFails(setDoc(doc(wrong,'clubFeed/current'),edition));
+  await assertFails(setDoc(doc(child,'clubFeed/current'),edition));
+  await assertFails(getDocFromServer(doc(publisher,'families/A/views/today')));
+  await assertFails(setDoc(doc(publisher,'families/A/newsHistory/story'),{seenAt:serverTimestamp()}));
+  await assertFails(deleteDoc(feed));
 });

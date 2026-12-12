@@ -5,7 +5,7 @@ import type { OfficialAction, OfficialReview, OfficialSnapshot, RewardManagerSta
 
 Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: vi.fn(), configurable: true });
 
-const offer = { id: 'book', name: 'Livro novo', emoji: '📖', starCost: 12, description: '', revision: 1, archived: false };
+const offer = { id: 'book', name: 'Livro novo', emoji: '📖', starCost: 12, stock: 4, description: '', revision: 1, archived: false };
 const request = { ...offer, name: 'Livro escolhido', requestId: 'original', status: 'pending' as const };
 const ready: RewardManagerState = { state: 'ready', items: [offer], requests: [request] };
 const child: OfficialSnapshot = { state: 'today', scope: 'family', today: { childName: 'Vitor', starBalance: 20, tasks: [] } };
@@ -52,14 +52,22 @@ it('validates new offers, preserves revisions, and requires confirmation before 
   expect(screen.getByLabelText('Custo em estrelas')).toHaveFocus();
   expect(dispatch).not.toHaveBeenCalled();
   fireEvent.change(screen.getByLabelText('Custo em estrelas'), { target: { value: '15' } });
+  const stock = screen.getByLabelText('Quantidade em estoque');
+  expect(stock).toHaveAttribute('placeholder', 'Ilimitado');
+  fireEvent.change(stock, { target: { value: '-1' } });
+  fireEvent.click(save);
+  expect(stock).toHaveFocus();
+  expect(dispatch).not.toHaveBeenCalled();
+  fireEvent.change(stock, { target: { value: '0' } });
   fireEvent.click(save);
   const command = dispatch.mock.lastCall?.[0];
   expect(command).toEqual({ type: 'saveReward', requestId: expect.any(String), rewardId: null, revision: 0,
-    name: 'Cinema', emoji: '🎁', description: '', starCost: 15 });
+    name: 'Cinema', emoji: '🎁', description: '', starCost: 15, stock: 0 });
   if (command?.type !== 'saveReward') throw Error('Missing command');
   update({ ...ready, result: { requestId: command.requestId, ok: true } });
   expect(screen.getByRole('status')).toHaveTextContent('Prêmio salvo.');
   fireEvent.click(screen.getByRole('button', { name: 'Editar Livro novo' }));
+  expect(screen.getByLabelText('Quantidade em estoque')).toHaveValue(4);
   update({ ...ready, items: [{ ...offer, revision: 2 }] });
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
   fireEvent.click(screen.getByText('Cancelar'));
@@ -96,8 +104,31 @@ it('correlates approvals to the original order, prevents double taps, reports er
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ decision: 'deliver', rewardRequestId: 'original' }));
 });
 
-it('shows each child request status in Prêmios and prevents a second order', () => {
-  const snapshots = { ...child, rewards: { status: 'ready' as const, items: (['pending', 'approved', 'declined', 'delivered'] as const)
+it('confirms a refund of the approved request and shows its original receipt in history', () => {
+  const approved = { ...request, status: 'approved' as const };
+  const { dispatch, update } = host({ ...ready, requests: [approved] });
+  const refund = () => fireEvent.click(screen.getByRole('button', { name: 'Estornar Livro escolhido' }));
+  refund();
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(screen.getByText('Estornar “Livro escolhido” e devolver as estrelas?')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  refund();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirmar estorno' }));
+  const action = dispatch.mock.lastCall?.[0];
+  expect(action).toEqual({ type: 'reviewReward', decision: 'refund', rewardId: 'book',
+    rewardRequestId: 'original', requestId: expect.any(String) });
+  if (action?.type !== 'reviewReward') throw Error('Missing command');
+  update({ ...ready, requests: [{ ...approved, status: 'refunded', requestedAt: '2026-12-12T18:30:00Z' }],
+    result: { requestId: action.requestId, ok: true } });
+  expect(screen.getByText('Estorno registrado.')).toBeVisible();
+  expect(screen.getByText('Histórico de pedidos (1)')).toBeVisible();
+  expect(screen.getByText('Pedido estornado')).toBeVisible();
+  expect(screen.getByText('Livro escolhido')).toBeVisible();
+  expect(screen.queryByRole('button', { name: /Estornar/ })).toBeNull();
+});
+
+it('shows each child request status in Prêmios and only allows a new order after a terminal state', () => {
+  const snapshots = { ...child, rewards: { status: 'ready' as const, items: (['pending', 'approved', 'declined', 'delivered', 'refunded'] as const)
     .map(status => ({ ...offer, id: status, name: status, requestStatus: status })) } };
   render(<App snapshot={snapshots} dispatch={vi.fn()} />);
   fireEvent.click(screen.getByText('Prêmios', { selector: 'nav span' }));
@@ -107,6 +138,7 @@ it('shows each child request status in Prêmios and prevents a second order', ()
   expect(screen.getByText('Aguardando entrega')).toBeVisible();
   expect(screen.getByText('Pedido recusado')).toBeVisible();
   expect(screen.getByText('Prêmio entregue')).toBeVisible();
-  expect(screen.queryByRole('button', { name: 'Resgatar' })).toBeNull();
+  expect(screen.getByText('Pedido estornado')).toBeVisible();
+  expect(screen.getAllByRole('button', { name: 'Resgatar' })).toHaveLength(3);
   expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Hoje', 'Prêmios', 'Notícias']);
 });

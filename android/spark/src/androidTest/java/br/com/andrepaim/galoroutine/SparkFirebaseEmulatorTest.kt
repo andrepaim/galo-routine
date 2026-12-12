@@ -1,6 +1,8 @@
 package br.com.andrepaim.galoroutine
 
 import android.app.KeyguardManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
@@ -13,9 +15,11 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -38,6 +42,253 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
+    @Test
+    fun childWithdrawsOwnPendingSubmissionAndCanSendAgain() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Bruno", "Recolher o material", "Bola")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val cloud = checkNotNull(SparkFirebase.create(context))
+        try {
+            auth.signOut()
+            val parentUid = signIn(auth, parent)
+            val childUid = signIn(auth, child)
+            publish(child, childUid, listOf(DemoTask("task", child.task, "📚", "18:00", 2)))
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            publishHeadline()
+            val completion = firestore.document("${child.dayPath}/completions/task")
+            val today = firestore.document(child.todayPath)
+            val ledger = firestore.document("${child.familyPath}/taskLedger/${child.today}_task")
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun sendTask(): String {
+                    page.awaitText(child.task)
+                    page.click(child.task)
+                    page.awaitText("Completar tarefa?")
+                    page.click("Fiz sim!")
+                    awaitCelebration(page)
+                    page.awaitText(HEADLINE)
+                    page.click("Fechar")
+                    page.awaitText("Retirar envio")
+                    return checkNotNull(await(completion.get(Source.SERVER)).getString("submissionId"))
+                }
+
+                val originalId = sendTask()
+                val receipt = firestore.document("${child.dayPath}/tasks/task/submissions/$originalId")
+                val originalReceipt = checkNotNull(await(receipt.get(Source.SERVER)).data)
+                page.click(child.task)
+                page.awaitText("Retirar envio?")
+                page.click("Manter envio")
+                assertEquals(originalId, await(completion.get(Source.SERVER)).getString("submissionId"))
+                page.click(child.task)
+                page.awaitText("Retirar envio?")
+                page.click("Retirar envio", "[role=dialog] button")
+                page.awaitText("Envio retirado.")
+                assertFalse(await(completion.get(Source.SERVER)).exists())
+                assertFalse(await(ledger.get(Source.SERVER)).exists())
+                assertEquals(20L, await(today.get(Source.SERVER)).getLong("starBalance"))
+                assertEquals(originalReceipt, await(receipt.get(Source.SERVER)).data)
+
+                val stale = SparkAction.WithdrawTask("task", SparkPendingSubmission(child.today.toString(), originalId),
+                    UUID.randomUUID().toString())
+                assertEquals(SparkWithdrawal.ACKNOWLEDGED, runBlocking { cloud.withdrawTask(childUid, child.familyId, stale) })
+                val replacement = sendTask()
+                assertFalse(originalId == replacement)
+                assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, stale) })
+                assertEquals(replacement, await(completion.get(Source.SERVER)).getString("submissionId"))
+
+                assertEquals(parentUid, signIn(auth, parent))
+                page.awaitNoText("Retirar envio")
+                page.awaitText("Aguardando aprovação")
+                val current = stale.copy(submission = stale.submission.copy(submissionId = replacement))
+                assertEquals(SparkWithdrawal.DENIED, runBlocking { cloud.withdrawTask(parentUid, child.familyId, current) })
+                val approval = SparkAction.ReviewTask(child.today, "task", replacement, true, UUID.randomUUID().toString())
+                assertTrue(runBlocking { cloud.reviewTask(parentUid, child.familyId, approval) { true } })
+                assertTrue(runBlocking { cloud.reviewTask(parentUid, child.familyId, approval) { true } })
+                assertEquals(childUid, signIn(auth, child))
+                page.awaitText("Concluída")
+                assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, current) })
+                assertEquals(replacement, await(ledger.get(Source.SERVER)).getString("submissionId"))
+                assertEquals(22L, await(today.get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun savedTasksSurviveRecreationAndSyncOnceWithTheirOriginalReceipt() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Marcela", "Organizar os cadernos", "Ingressos para o jogo")
+        val archived = DemoTask("arquivar", "Guardar a camisa do Galo", "👕", "19:00", 5)
+        val reading = DemoTask("task", child.task, "📚", "18:00", 2)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            publish(child, childUid, listOf(reading, archived))
+            publishReviewer(child.familyPath, childUid, active = true)
+            publishTemplate(child, archived, revision = 1, archived = false)
+            publishHeadline()
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                checkHeadlineLoaded(page)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                openAccount(page)
+                assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
+                page.back()
+                page.awaitSelector(ACCOUNT_SHEET, present = false)
+                page.awaitSelector("button[data-state=pending]:enabled")
+                page.click(child.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                page.awaitText("Tarefa salva · aguardando sincronização")
+                page.awaitText(HEADLINE)
+                page.awaitNoText("Ler artigo completo")
+                page.click("Fechar")
+                page.awaitText("Aguardando sincronização")
+                page.click(archived.name)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+
+                scenario.recreate()
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.awaitText("Aguardando sincronização")
+                assertEquals("2", page.evaluate("document.querySelectorAll('button[data-state=queued]:disabled').length"))
+                val restored = checkNotNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(childUid))
+                assertEquals(listOf(reading.id, archived.id), restored.queue.map { it.taskId })
+                val originalId = restored.queue.first().requestId
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${reading.id}"))
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${archived.id}"))
+                publishTemplate(child, archived, revision = 2, archived = true)
+
+                await(firestore.enableNetwork())
+                page.awaitText("Aguardando aprovação")
+                page.awaitText("Esta tarefa mudou. Confira os dados e tente novamente.")
+                page.awaitNoText(archived.name)
+                val completion = firestore.document("${child.dayPath}/completions/${reading.id}")
+                val submitted = await(completion.get(Source.SERVER))
+                assertEquals(originalId, submitted.getString("submissionId"))
+                assertEquals("pending", submitted.getString("status"))
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${archived.id}"))
+                val receipt = firestore.document("${child.dayPath}/tasks/${reading.id}/submissions/$originalId")
+                assertEquals(childUid, await(receipt.get(Source.SERVER)).getString("submittedBy"))
+                assertEquals(20L, await(firestore.document(child.todayPath).get(Source.SERVER)).getLong("starBalance"))
+
+                // Replaying the operation whose response was lost identifies the prior write.
+                val cloud = checkNotNull(SparkFirebase.create(context))
+                val replayed = runBlocking { cloud.completeTask(childUid, child.familyId, restored.queue.first()) }
+                assertEquals(SparkSubmission.ACKNOWLEDGED, replayed)
+                assertEquals(submitted.data, await(completion.get(Source.SERVER)).data)
+                val approval = SparkAction.ReviewTask(child.today, reading.id, originalId, true, UUID.randomUUID().toString())
+                assertTrue(runBlocking { cloud.reviewTask(childUid, child.familyId, approval) { true } })
+                assertTrue(runBlocking { cloud.reviewTask(childUid, child.familyId, approval) { true } })
+                assertEquals(22L, await(firestore.document(child.todayPath).get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally {
+            await(firestore.enableNetwork())
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun pendingSignOutRequiresDiscardAndRevocationClearsTheSavedFamily() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Mariana", "Guardar os livros", "Camisa do Galo")
+        val other = DemoAccount("Gabriel", "Arrumar a mesa", "Assistir ao jogo")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            auth.signOut()
+            val otherUid = signIn(auth, other)
+            publish(other, otherUid)
+            val childUid = signIn(auth, child)
+            publish(child, childUid)
+            publishHeadline()
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                checkHeadlineLoaded(page)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.click(child.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                page.awaitText(HEADLINE)
+                page.click("Fechar")
+                signOut(page)
+                clickSystemButton("Cancelar")
+                page.awaitText("Aguardando sincronização")
+                signOut(page)
+                clickSystemButton("Descartar e sair")
+                assertAbsent(page.awaitText("Entrar com Google"), child, other)
+                assertNull(auth.currentUser)
+                assertNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(childUid))
+
+                assertEquals(otherUid, signIn(auth, other))
+                assertAbsent(page.awaitText("Sem conexão"), child, other)
+                await(firestore.enableNetwork())
+                page.awaitText(other.task)
+                checkHeadlineLoaded(page)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.click(other.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                page.awaitText(HEADLINE)
+                page.click("Fechar")
+                publishMembership(otherUid, other.familyId, active = false)
+                await(firestore.enableNetwork())
+                assertAbsent(page.awaitText("Conta sem acesso"), child, other)
+                assertNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(otherUid))
+                assertEquals(404, fixtureStatus("${other.dayPath}/completions/task"))
+            }
+        } finally {
+            await(firestore.enableNetwork())
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun ownerInvitesChildWhoJoinsOnceWithoutParentAccess() {
+        val (auth, db) = emulator()
+        val first = DemoAccount("Vitor", "Ler um livro", "Bicicleta")
+        val second = DemoAccount("Convidado", "Outro livro", "Passeio")
+        try {
+            auth.signOut()
+            val owner = signIn(auth, first)
+            publish(first, owner)
+            publishReviewer(first.familyPath, owner, true)
+            writeFixture(first.familyPath, JSONObject().put("kind", string("spark-demo-v1")).put("ownerUid", string(owner)))
+            val service = SparkInvitations(auth, db)
+            val action = SparkAction.Invite(second.email, false, false, UUID.randomUUID().toString())
+            kotlinx.coroutines.runBlocking {
+                assertTrue(service.isOwner(first.familyId, owner))
+                service.send(first.familyId, owner, action) { true }
+                service.send(first.familyId, owner, action.copy(cancel = true)) { true }
+                service.send(first.familyId, owner, action.copy(requestId = UUID.randomUUID().toString())) { true }
+            }
+            auth.signOut()
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText("Entrar com Google")
+                val child = signIn(auth, second)
+                page.awaitText("Aceitar convite")
+                page.awaitText(first.email)
+                page.click("Aceitar convite")
+                page.awaitText(first.task)
+                assertEquals(first.familyId, await(db.document("memberships/$child").get(Source.SERVER)).getString("familyId"))
+                assertTrue(!await(db.document("familyInvites/${second.email}").get(Source.SERVER)).exists())
+                assertTrue(!await(db.document("${first.familyPath}/reviewers/$child").get(Source.SERVER)).exists())
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
     @Test
     fun familyUsesRoutineAndLosesAccessAfterRevocation() {
         val (auth, firestore) = emulator()
@@ -124,6 +375,69 @@ class SparkFirebaseEmulatorTest {
     }
 
     @Test
+    fun remembersHeadlinesAfterRelaunchAndKeepsFamilyHistoriesSeparate() {
+        val (auth, firestore) = emulator()
+        val first = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
+        val second = DemoAccount("Rafael Alves", "Guardar os lápis", "Passeio de bicicleta")
+        val newest = DemoHeadline("sub-20", HEADLINE, 1_800)
+        val next = DemoHeadline("treino", "Galo se prepara para o próximo jogo", 3_600)
+        val older = DemoHeadline("ingressos", "Atlético abre venda de ingressos", 7_200)
+        val added = DemoHeadline("coletiva", "Atlético divulga entrevista coletiva", 900)
+        val headline = "article [data-news-headline]"
+        val sheetHeadline = "[aria-label='Notícias do Galo'][aria-modal=true] [data-news-headline]"
+        try {
+            auth.signOut()
+            publish(first, signIn(auth, first))
+            publish(second, signIn(auth, second))
+            signIn(auth, first)
+            publishHeadlines(newest, next, older)
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(first.task)
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, newest.title)
+                awaitSeen(firestore, first, newest.id)
+            }
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(first.task)
+                page.click(first.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                awaitCelebration(page)
+                page.awaitElementText(sheetHeadline, next.title)
+                awaitSeen(firestore, first, next.id)
+                page.back()
+                page.awaitSelector("[aria-modal=true]", present = false)
+
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, older.title)
+                awaitSeen(firestore, first, older.id)
+                publishHeadlines(added, newest, next, older)
+                page.awaitText(added.title)
+                page.awaitElementText(headline, older.title)
+                page.click("Hoje", "nav a")
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, added.title)
+                awaitSeen(firestore, first, added.id)
+
+                signOut(page)
+                page.awaitText("Entrar com Google")
+                signIn(auth, second)
+                page.awaitText(second.task)
+                assertPermissionDenied(firestore, "${first.familyPath}/newsHistory/${added.id}")
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, added.title)
+                awaitSeen(firestore, second, added.id)
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
     fun reviewerUnlocksAndDecidesChildSubmissions() {
         val (auth, firestore) = emulator()
         val child = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
@@ -201,7 +515,11 @@ class SparkFirebaseEmulatorTest {
 
                 page.click(REVIEW_ENTRY)
                 awaitCredentialPrompt()
-                runShell("input keyevent KEYCODE_BACK")
+                cancelCredentialPrompt()
+                // Opening the account sheet while the prompt is still closing loses
+                // the click when the host rebinds its authenticated session.
+                page.awaitWindowFocus()
+                page.awaitSelector(ACCOUNT_SHEET, present = false)
                 assertLocked(page)
                 unlock(page, pin)
                 page.awaitSelector(decisionButton("Aprovar", child.task))
@@ -259,6 +577,155 @@ class SparkFirebaseEmulatorTest {
         } finally {
             auth.signOut()
         }
+    }
+
+    @Test
+    fun submitsGeneratedPrivateProofAndOnlyReviewerCanReadIt() {
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Arrumar a mochila", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val cloud = checkNotNull(SparkFirebase.create(InstrumentationRegistry.getInstrumentation().targetContext))
+        val submission = UUID.randomUUID().toString()
+        val command = SparkAction.CompleteTask("task", child.today.toString(), submission, SparkAction.TaskExpectation(child.task, 2))
+        val note = "Comprovante sintético para o teste."
+        val proof = SparkTaskProof(note, generatedProofPhoto())
+        val path = "${child.dayPath}/tasks/task/submissions/$submission/private/proof"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val reviewerUid = signIn(auth, parent)
+            publish(child, childUid)
+            publishMembership(reviewerUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, reviewerUid, active = true)
+            signIn(auth, child)
+            assertEquals(SparkSubmission.FRESH, runBlocking {
+                cloud.completeTask(childUid, child.familyId, command, proof)
+            })
+            assertEquals(SparkSubmission.ACKNOWLEDGED, runBlocking {
+                cloud.completeTask(childUid, child.familyId, command, proof)
+            })
+            val completion = await(db.document("${child.dayPath}/completions/task").get(Source.SERVER))
+            assertEquals(true, completion.getBoolean("hasProof"))
+            assertNull(completion.get("note"))
+            assertNull(completion.get("photo"))
+            assertPermissionDenied(db, path)
+
+            signIn(auth, parent)
+            val request = SparkAction.LoadTaskProof(child.today, "task", submission, UUID.randomUUID().toString())
+            val stored = checkNotNull(runBlocking { cloud.readTaskProof(reviewerUid, child.familyId, request) })
+            assertEquals(note, stored.note)
+            assertTrue(stored.preview()?.startsWith("data:image/jpeg;base64,") == true)
+            publishReviewer(child.familyPath, reviewerUid, active = false)
+            assertPermissionDenied(db, path)
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun opensPrivateNotesAndPhotosOnlyInAnUnlockedReview() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Arrumar a mochila", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val noteTask = DemoTask("note", child.task, "🎒", "17:00", 2)
+        val photoTask = DemoTask("photo", "Guardar os lápis", "✏️", "18:00", 3)
+        val privateNote = "Separei os cadernos e guardei a mochila."
+        val photoId = UUID.randomUUID().toString()
+        val photoPreview = "img[alt='Foto anexada à tarefa'][src^='data:image/jpeg;base64,']"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            publish(child, childUid, listOf(noteTask, photoTask))
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            signIn(auth, child)
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                page.click(noteTask.name)
+                page.awaitText("Completar tarefa?")
+                page.click("Adicionar comprovante")
+                page.awaitSelector("#completion-note")
+                page.fill("completion-note", privateNote)
+                page.awaitElementText("#completion-note-limit", "${privateNote.length}/500")
+                // Record the transient celebration in the renderer, even when the
+                // emulator pauses instrumentation until after the headline opens.
+                page.evaluate("""
+                    (() => {
+                        const observer = new MutationObserver(() => {
+                            if (document.querySelector('button[aria-label="Continuar"]') &&
+                                    document.body.innerText.includes('Esperando o OK de um responsável')) {
+                                document.body.dataset.proofCelebrated = 'true';
+                                observer.disconnect();
+                            }
+                        });
+                        observer.observe(document.body, { subtree: true, childList: true });
+                    })()
+                """.trimIndent())
+                page.click("Fiz sim!")
+                page.awaitSelector("body[data-proof-celebrated=true]")
+                page.awaitNoText(privateNote)
+                val noteCompletion = await(db.document("${child.dayPath}/completions/${noteTask.id}").get(Source.SERVER))
+                val noteId = checkNotNull(noteCompletion.getString("submissionId"))
+                assertEquals(true, noteCompletion.getBoolean("hasProof"))
+                assertNull(noteCompletion.get("note"))
+                val notePath = "${child.dayPath}/tasks/${noteTask.id}/submissions/$noteId/private/proof"
+                assertPermissionDenied(db, notePath)
+                page.awaitSelector("[aria-label='Notícias do Galo'][aria-modal=true]")
+                page.back()
+
+                val cloud = checkNotNull(SparkFirebase.create(InstrumentationRegistry.getInstrumentation().targetContext))
+                val command = SparkAction.CompleteTask(photoTask.id, child.today.toString(), photoId,
+                    SparkAction.TaskExpectation(photoTask.name, photoTask.stars))
+                val proof = SparkTaskProof(null, generatedProofPhoto())
+                assertEquals(SparkSubmission.FRESH, runBlocking {
+                    cloud.completeTask(childUid, child.familyId, command, proof)
+                })
+                assertPermissionDenied(db, "${child.dayPath}/tasks/${photoTask.id}/submissions/$photoId/private/proof")
+
+                signOut(page)
+                page.awaitText("Entrar com Google")
+                signIn(auth, parent)
+                page.awaitText(child.task)
+                unlock(page, checkNotNull(pin))
+                val noteButton = decisionButton("Ver comprovante de", noteTask.name)
+                val photoButton = decisionButton("Ver comprovante de", photoTask.name)
+                page.awaitSelector(noteButton)
+                page.awaitNoText(privateNote)
+                page.awaitSelector(photoPreview, present = false)
+                page.click("", noteButton)
+                page.awaitText("Comprovante da tarefa")
+                page.awaitText(privateNote)
+                page.click("Fechar")
+                page.awaitNoText(privateNote)
+                page.click("", photoButton)
+                page.awaitSelector(photoPreview)
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                page.awaitText(child.task)
+                page.awaitSelector(photoPreview, present = false)
+                page.awaitNoText(privateNote)
+                assertLocked(page)
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    private fun generatedProofPhoto(): Blob {
+        val picture = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val jpeg = ByteArrayOutputStream()
+        try {
+            picture.eraseColor(Color.YELLOW)
+            assertTrue(picture.compress(Bitmap.CompressFormat.JPEG, 85, jpeg))
+        } finally {
+            picture.recycle()
+        }
+        return Blob.fromBytes(jpeg.toByteArray())
     }
 
     @Test
@@ -328,7 +795,7 @@ class SparkFirebaseEmulatorTest {
                 assertFalse(name in page.awaitText(child.task))
                 val familyView = SparkToday.parse(checkNotNull(await(db.document(child.todayPath).get(Source.SERVER)).data))
                 val nextMorning = child.today.plusDays(1).atTime(7, 15).atZone(ZoneId.of("America/Sao_Paulo")).toInstant()
-                val nextTask = runBlocking { readSparkRoutine(db, child.familyId, familyView, now = nextMorning) }
+                val nextTask = runBlocking { readSparkRoutine(db, childUid, child.familyId, familyView, now = nextMorning) }
                     .today!!.tasks.single { it.id == id }
                 assertEquals(name, nextTask.name)
                 assertEquals("07:15", nextTask.startTime)
@@ -490,6 +957,100 @@ class SparkFirebaseEmulatorTest {
         } finally { auth.signOut() }
     }
 
+    private fun checkHeadlineLoaded(page: SparkPage) {
+        page.click("Notícias", "nav a")
+        page.awaitText(HEADLINE)
+        page.back()
+        page.awaitSelector("main [data-state]")
+    }
+
+    @Test
+    fun trackedPrizeCanBeRefundedOnceAndRequestedAgain() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Ler um livro", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val catalogPath = "${child.familyPath}/rewardCatalog/videogame"
+        val catalog = db.document(catalogPath)
+        val request = db.document("${child.familyPath}/rewardRequests/videogame")
+        val today = db.document(child.todayPath)
+        val card = "[data-reward-id=videogame]"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            publish(child, childUid)
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            writeFixture(catalogPath, JSONObject().put("name", string(child.reward))
+                .put("emoji", string("🎮")).put("description", string("")).put("starCost", integer(10))
+                .put("archived", field("booleanValue", false)).put("revision", integer(1)).put("stock", integer(1)))
+            signIn(auth, child)
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun switchTo(account: DemoAccount) {
+                    signOut(page)
+                    page.awaitText("Entrar com Google")
+                    signIn(auth, account)
+                    page.awaitText(child.task)
+                }
+                fun balance() = await(today.get(Source.SERVER)).getLong("starBalance")
+                fun stock() = await(catalog.get(Source.SERVER)).getLong("stock")
+                page.awaitText(child.task)
+                page.click("Prêmios", "nav a")
+                page.awaitText("1 disponível")
+                page.click("Resgatar", "$card button")
+                page.awaitSelector("$card[data-state=pending]")
+                val firstId = requireNotNull(await(request.get(Source.SERVER)).getString("requestId"))
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+
+                switchTo(parent)
+                unlock(page, checkNotNull(pin))
+                page.awaitEnabledButton("Gerenciar prêmios")
+                page.click("", "#manage-rewards")
+                page.awaitSelector(decisionButton("Aprovar", child.reward))
+                page.click("", decisionButton("Aprovar", child.reward))
+                page.awaitText("Pedido aprovado.")
+                assertEquals(0L, stock())
+                assertEquals(10L, balance())
+                val debit = db.document("${child.familyPath}/rewardLedger/$firstId")
+                val approved = await(debit.get(Source.SERVER)).data
+                assertEquals(true, approved?.get("stockConsumed"))
+                page.click("", decisionButton("Estornar", child.reward))
+                page.click("Confirmar estorno", times = 2)
+                page.awaitText("Pedido estornado. Estrelas devolvidas.")
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+                assertEquals(3L, await(catalog.get(Source.SERVER)).getLong("revision"))
+                val receipt = db.document("${child.familyPath}/rewardRefunds/$firstId")
+                assertEquals(10L, await(receipt.get(Source.SERVER)).getLong("stars"))
+                assertEquals(approved, await(debit.get(Source.SERVER)).data)
+                val retry = SparkAction.ReviewReward("videogame", firstId, SparkRewardDecision.REFUND, UUID.randomUUID().toString())
+                assertEquals(SparkRewardChange.ACKNOWLEDGED, runBlocking {
+                    reviewSparkReward(db, parentUid, child.familyId, retry) { true }
+                })
+
+                page.click("", "#reward-lock")
+                switchTo(child)
+                page.click("Prêmios", "nav a")
+                page.awaitText("Pedido estornado")
+                page.click("Resgatar", "$card button")
+                page.awaitSelector("$card[data-state=pending]")
+                val replacement = await(request.get(Source.SERVER))
+                assertEquals("pending", replacement.getString("status"))
+                assertFalse(firstId == replacement.getString("requestId"))
+                val archived = await(db.document("${child.familyPath}/rewardRequestHistory/$firstId").get(Source.SERVER))
+                assertEquals("refunded", archived.getString("status"))
+                assertEquals("videogame", archived.getString("rewardId"))
+                assertEquals(parentUid, archived.getString("refundedBy"))
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+            }
+        } finally { auth.signOut() }
+    }
+
     /** Opens "Conta e opções" from the crest unless it is already open; "Área dos pais" and "Sair" live there. */
     private fun openAccount(page: SparkPage) {
         if (page.evaluate("document.querySelector(${JSONObject.quote(ACCOUNT_SHEET)}) !== null") != "true") {
@@ -526,7 +1087,21 @@ class SparkFirebaseEmulatorTest {
         awaitCredentialPrompt()
         val keys = pin.map { "KEYCODE_$it" } + "KEYCODE_ENTER"
         runShell("input keyevent ${keys.joinToString(" ")}")
+        page.awaitWindowFocus()
         page.awaitText("Painel dos Pais")
+    }
+
+    private fun cancelCredentialPrompt() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Back may dismiss just the keyboard. Only send another Back when
+        // Android still owns the same credential prompt after the transition.
+        repeat(2) {
+            val root = automation.rootInActiveWindow
+            if (root?.packageName?.toString() !in setOf("com.android.systemui", "com.android.settings") ||
+                !containsText(root, "Desbloquear área do responsável")) return
+            check(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            automation.waitForIdle(750, 5_000)
+        }
     }
 
     private fun awaitCredentialPrompt() {
@@ -537,7 +1112,13 @@ class SparkFirebaseEmulatorTest {
             val owner = root?.packageName?.toString()
             val titleVisible = owner in setOf("com.android.systemui", "com.android.settings") &&
                 containsText(root, "Desbloquear área do responsável")
-            if (titleVisible) return
+            if (titleVisible) {
+                // The prompt title precedes input focus during Android's window transition.
+                automation.waitForIdle(500, 5_000)
+                val settled = automation.rootInActiveWindow
+                if (settled?.packageName?.toString() == owner &&
+                    containsText(settled, "Desbloquear área do responsável")) return
+            }
             SystemClock.sleep(100)
         } while (SystemClock.elapsedRealtime() < deadline)
         throw AssertionError("Android's device credential prompt did not open")
@@ -547,6 +1128,17 @@ class SparkFirebaseEmulatorTest {
         if (node == null) return false
         if (node.text?.toString() == text || node.contentDescription?.toString() == text) return true
         return (0 until node.childCount).any { containsText(node.getChild(it), text) }
+    }
+
+    private fun clickSystemButton(text: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            val nodes = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).orEmpty()
+            if (nodes.any { it.isClickable && it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }) return
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Could not click system button '$text'")
     }
 
     private fun runShell(command: String) {
@@ -623,12 +1215,48 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun publishHeadline() {
-        val article = JSONObject().put("id", string("copa-do-brasil-sub-20-2026")).put("title", string(HEADLINE))
-            .put("source", string("Clube Atlético Mineiro"))
-            .put("publishedAt", string("2026-12-05T02:27:00Z"))
-            .put("summary", string("O Atlético empatou no fim e derrotou o Palmeiras por 5 a 3 nos pênaltis. O Galo terminou o torneio invicto."))
-            .put("url", string("https://atletico.com.br/e-bicampeao-galo-conquista-a-copa-do-brasil-sub-20/"))
-        writeFixture("clubFeed/current", JSONObject().put("items", rows(listOf(article))))
+        publishHeadlines(DemoHeadline(
+            id = "copa-do-brasil-sub-20-2026",
+            title = HEADLINE,
+            ageSeconds = 3_600,
+            summary = "O Atlético empatou no fim e derrotou o Palmeiras por 5 a 3 nos pênaltis. O Galo terminou o torneio invicto.",
+            url = "https://atletico.com.br/e-bicampeao-galo-conquista-a-copa-do-brasil-sub-20/",
+        ))
+    }
+
+    private fun publishHeadlines(vararg articles: DemoHeadline) {
+        val now = Instant.now()
+        val items = articles.map { article ->
+            JSONObject().put("id", string(article.id)).put("title", string(article.title))
+                .put("source", string("Clube Atlético Mineiro"))
+                .put("publishedAt", string(now.minusSeconds(article.ageSeconds).toString()))
+                .put("summary", string(article.summary))
+                .put("url", string(article.url))
+        }
+        writeFixture("clubFeed/current", JSONObject().put("items", rows(items)))
+    }
+
+    private fun awaitSeen(firestore: FirebaseFirestore, family: DemoAccount, articleId: String) {
+        val document = firestore.document("${family.familyPath}/newsHistory/$articleId")
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            val seen = await(document.get(Source.SERVER))
+            if (seen.exists() && !seen.metadata.hasPendingWrites()) {
+                assertEquals(setOf("seenAt"), seen.data?.keys)
+                assertTrue(seen.getTimestamp("seenAt") != null)
+                return
+            }
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Expected a saved reading record for $articleId in ${family.familyPath}")
+    }
+
+    private fun publishTemplate(account: DemoAccount, task: DemoTask, revision: Int, archived: Boolean) {
+        writeFixture("${account.familyPath}/routineTasks/${task.id}", JSONObject()
+            .put("name", string(task.name)).put("emoji", string(task.emoji)).put("starValue", integer(task.stars))
+            .put("startTime", string(task.startTime)).put("revision", integer(revision))
+            .put("archived", field("booleanValue", archived))
+            .put("weekdays", field("arrayValue", field("values", JSONArray(listOf(integer(account.today.dayOfWeek.value)))))))
     }
 
     private fun rows(data: List<JSONObject>): JSONObject {
@@ -665,20 +1293,40 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun writeFixture(path: String, fields: JSONObject) {
+        // After disableNetwork, the emulator can fail a seed PATCH with HTTP 500 while
+        // removing a closed listen stream. Retry only this idempotent, emulator-only write.
+        val body = field("fields", fields).toString().toByteArray()
+        for (attempt in 1..3) {
+            val request = fixtureRequest(path)
+            val code = try {
+                request.requestMethod = "PATCH"
+                request.setRequestProperty("Content-Type", "application/json")
+                request.doOutput = true
+                request.outputStream.use { it.write(body) }
+                request.responseCode
+            } finally {
+                request.disconnect()
+            }
+            if (code != 500 || attempt == 3) {
+                assertEquals("Firestore fixture write for $path", 200, code)
+                return
+            }
+            SystemClock.sleep(250L * attempt)
+        }
+    }
+
+    private fun fixtureStatus(path: String): Int {
+        val request = fixtureRequest(path)
+        return try { request.responseCode } finally { request.disconnect() }
+    }
+
+    private fun fixtureRequest(path: String): HttpURLConnection {
         val endpoint = "http://$HOST:$FIRESTORE_PORT/v1/projects/$PROJECT_ID/databases/(default)/documents/$path"
-        val request = URL(endpoint).openConnection() as HttpURLConnection
-        try {
-            request.requestMethod = "PATCH"
-            request.connectTimeout = 5_000
-            request.readTimeout = 15_000
-            // This emulator-only owner credential seeds documents outside the client access rules.
-            request.setRequestProperty("Authorization", "Bearer owner")
-            request.setRequestProperty("Content-Type", "application/json")
-            request.doOutput = true
-            request.outputStream.use { it.write(field("fields", fields).toString().toByteArray()) }
-            assertEquals("Firestore fixture write for $path", 200, request.responseCode)
-        } finally {
-            request.disconnect()
+        return (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5_000
+            readTimeout = 15_000
+            // The emulator-only owner credential seeds documents outside the client access rules.
+            setRequestProperty("Authorization", "Bearer owner")
         }
     }
 
@@ -703,6 +1351,12 @@ class SparkFirebaseEmulatorTest {
 
     private fun <T> await(task: Task<T>): T = Tasks.await(task, 15, TimeUnit.SECONDS)
 
+    private data class DemoHeadline(
+        val id: String, val title: String, val ageSeconds: Long,
+        val summary: String = "Confira as últimas notícias do Galo.",
+        val url: String = "https://atletico.com.br/$id/",
+    )
+
     private data class DemoTask(val id: String, val name: String, val emoji: String, val startTime: String,
         val stars: Int, val done: Boolean = false)
 
@@ -715,7 +1369,8 @@ class SparkFirebaseEmulatorTest {
         val todayPath = "$familyPath/views/today"
         val today = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
         val dayPath = dayPath(today)
-        val token = JSONObject().put("sub", subject).put("email", "$subject@example.test")
+        val email = "$subject@example.test"
+        val token = JSONObject().put("sub", subject).put("email", email)
             .put("email_verified", true).toString()
 
         fun dayPath(day: LocalDate) = "$familyPath/taskDays/$day"

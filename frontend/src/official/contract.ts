@@ -8,14 +8,16 @@ export interface OfficialTask {
   id: string;
   name: string;
   starValue: number;
-  status?: 'pending' | 'done' | 'submitted' | 'rejected';
+  status?: 'pending' | 'done' | 'submitted' | 'rejected' | 'queued';
   day?: string;
   emoji?: string;
   description?: string;
   startTime?: string;
+  revision?: number;
+  withdrawal?: { day: string; submissionId: string };
 }
 
-export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered';
+export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered' | 'refunded';
 
 export interface OfficialReward {
   id: string;
@@ -25,6 +27,8 @@ export interface OfficialReward {
   emoji?: string;
   availability?: 'limited' | 'unlimited';
   quantity?: number;
+  stock?: number;
+  archived?: boolean;
   requested?: boolean;
   requestStatus?: RewardRequestStatus;
 }
@@ -34,9 +38,36 @@ interface Collection<T> {
   items: T[];
 }
 
+export interface OfficialNewsHistory extends Collection<string> {
+  /** IDs in most recently seen order, with tokens to identify newly confirmed views. */
+  seenAt?: Record<string, string>;
+}
+
 interface CommandResult {
   requestId: string;
   ok: boolean;
+  message?: string;
+}
+
+export interface TaskProofFields {
+  proofNote?: string;
+  proofPhotoId?: string;
+}
+
+export interface TaskProofAttachment {
+  requestId: string;
+  taskId: string;
+  day: string;
+  status: 'picking' | 'ready' | 'error';
+  photoId?: string;
+  message?: string;
+}
+
+export interface ReviewProof {
+  requestId: string;
+  status: 'loading' | 'ready' | 'empty' | 'error';
+  note?: string;
+  preview?: string;
   message?: string;
 }
 
@@ -47,6 +78,7 @@ export interface ReviewItem {
   starValue: number;
   emoji?: string;
   submittedAt?: string;
+  hasProof?: boolean;
 }
 
 export interface RoutineTaskFields {
@@ -82,6 +114,7 @@ export interface ManagedReward extends RewardFields {
   id: string;
   archived: boolean;
   revision: number;
+  stock?: number;
 }
 
 export interface FamilyRewardRequest extends RewardFields {
@@ -101,6 +134,8 @@ export interface RewardManagerState {
 }
 
 export interface OfficialReview {
+  canInvite?: boolean;
+  inviteResult?: CommandResult;
   canManageRewards?: boolean;
   rewardManager?: RewardManagerState;
   canManageRoutine?: boolean;
@@ -111,6 +146,7 @@ export interface OfficialReview {
   busy?: boolean;
   message?: string;
   result?: CommandResult;
+  proof?: ReviewProof;
 }
 
 export interface OfficialSnapshot {
@@ -118,28 +154,43 @@ export interface OfficialSnapshot {
   detail?: string;
   authenticated?: boolean;
   canRetry?: boolean;
+  offline?: boolean;
+  proofEnabled?: boolean;
+  proofAttachment?: TaskProofAttachment;
+  taskSyncNotice?: string;
   scope?: string;
   labels?: { appTitle?: string; todayTitle?: string; todayHeadline?: string; todayBalance?: string; todayTasks?: string };
   today?: { childName: string; starBalance: number; tasks: OfficialTask[] };
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
+  newsHistory?: OfficialNewsHistory;
   completion?: CommandResult & { celebrate?: boolean };
+  withdrawal?: CommandResult;
   redemption?: CommandResult;
   review?: OfficialReview;
+  invitation?: { id: string; inviter: string; parent: boolean };
 }
 
 export type OfficialAction =
+  | { type: 'invite'; email: string; parent: boolean; cancel: boolean; requestId: string }
+  | { type: 'answerInvite'; id: string; accept: boolean }
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
-  | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string; expectedStars?: number }
+  | ({ type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
+      expectedStars?: number; expectedRevision?: number; scope?: string } & TaskProofFields)
+  | { type: 'pickTaskProof' | 'clearTaskProof'; taskId: string; day: string; scope: string; requestId: string }
+  | { type: 'loadTaskProof'; day: string; taskId: string; submissionId: string; requestId: string }
+  | { type: 'clearReviewProof' }
+  | { type: 'withdrawTask'; taskId: string; day: string; submissionId: string; requestId: string }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }
   | ({ type: 'saveRoutineTask'; taskId: string | null; revision: number; requestId: string } & RoutineTaskFields)
   | { type: 'archiveRoutineTask'; taskId: string; revision: number; requestId: string }
-  | ({ type: 'saveReward'; rewardId: string | null; revision: number; requestId: string } & RewardFields)
+  | ({ type: 'saveReward'; rewardId: string | null; revision: number; requestId: string; stock?: number | null } & RewardFields)
   | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
   | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
-      decision: 'approve' | 'decline' | 'deliver'; requestId: string }
-  | { type: 'openArticle'; articleId: string };
+      decision: 'approve' | 'decline' | 'deliver' | 'refund'; requestId: string }
+  | { type: 'openArticle'; articleId: string }
+  | { type: 'markArticleSeen'; articleId: string; scope: string };
