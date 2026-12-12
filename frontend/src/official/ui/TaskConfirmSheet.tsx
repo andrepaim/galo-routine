@@ -108,7 +108,7 @@ export function TaskConfirmSheet({ task, busy, onCancel, onConfirm, proof, error
   );
 }
 
-export function TaskWithdrawSheet({ task, busy, onCancel, onConfirm }: TaskConfirmSheetProps) {
+export function TaskWithdrawSheet({ task, busy, onCancel, onConfirm }: Pick<TaskConfirmSheetProps, 'task' | 'busy' | 'onCancel'> & { onConfirm: () => void }) {
   return (
     <Sheet labelledBy="withdrawal-title" onClose={onCancel}
       className="flex flex-col items-center gap-3.5 px-5 pt-0 text-center">
