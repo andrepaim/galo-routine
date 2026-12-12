@@ -28,8 +28,11 @@ it('requires a reviewer unlock for the reward manager and clears a draft on lock
   fireEvent.click(screen.getByText('Gerenciar prêmios'));
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'openRewardManager' });
   update(ready);
+  expect(screen.getByRole('button', { name: 'Pedidos' })).toHaveAttribute('aria-pressed', 'true');
   fireEvent.click(screen.getByText('Catálogo'));
-  fireEvent.click(screen.getByText('+ Novo prêmio'));
+  expect(screen.getByRole('button', { name: 'Catálogo' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Pedidos' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Novo prêmio' }));
   fireEvent.change(screen.getByLabelText('Nome do prêmio'), { target: { value: 'Segredo' } });
   fireEvent(window, new Event('galo-official-back', { cancelable: true }));
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'closeTaskReview' });
@@ -39,7 +42,7 @@ it('requires a reviewer unlock for the reward manager and clears a draft on lock
 it('validates new offers, preserves revisions, and requires confirmation before archiving', () => {
   const { dispatch, update } = host(ready);
   fireEvent.click(screen.getByText('Catálogo'));
-  fireEvent.click(screen.getByText('+ Novo prêmio'));
+  fireEvent.click(screen.getByRole('button', { name: 'Novo prêmio' }));
   const save = screen.getByRole('button', { name: 'Criar prêmio' });
   fireEvent.click(save);
   expect(screen.getByLabelText('Nome do prêmio')).toHaveFocus();
@@ -55,6 +58,7 @@ it('validates new offers, preserves revisions, and requires confirmation before 
     name: 'Cinema', emoji: '🎁', description: '', starCost: 15 });
   if (command?.type !== 'saveReward') throw Error('Missing command');
   update({ ...ready, result: { requestId: command.requestId, ok: true } });
+  expect(screen.getByRole('status')).toHaveTextContent('Prêmio salvo.');
   fireEvent.click(screen.getByRole('button', { name: 'Editar Livro novo' }));
   update({ ...ready, items: [{ ...offer, revision: 2 }] });
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
@@ -69,6 +73,9 @@ it('validates new offers, preserves revisions, and requires confirmation before 
 it('correlates approvals to the original order, prevents double taps, reports errors and completes delivery', () => {
   const { dispatch, update } = host(ready);
   const approve = screen.getByRole('button', { name: 'Aprovar Livro escolhido' });
+  expect(approve).toHaveTextContent(/^Aprovar$/);
+  expect(screen.getByRole('button', { name: 'Recusar Livro escolhido' })).toHaveTextContent(/^Recusar$/);
+  expect(screen.getByText('O custo sai do saldo ao aprovar.')).toBeVisible();
   act(() => { approve.click(); approve.click(); });
   expect(dispatch).toHaveBeenCalledTimes(1);
   const command = dispatch.mock.lastCall?.[0];
@@ -83,7 +90,9 @@ it('correlates approvals to the original order, prevents double taps, reports er
   const next = dispatch.mock.lastCall?.[0];
   if (next?.type !== 'reviewReward') throw Error('Missing command');
   update({ ...ready, requests: [{ ...request, status: 'approved' }], result: { requestId: next.requestId, ok: false } });
-  fireEvent.click(screen.getByRole('button', { name: 'Marcar Livro escolhido como entregue' }));
+  const deliver = screen.getByRole('button', { name: 'Marcar Livro escolhido como entregue' });
+  expect(deliver).toHaveTextContent(/^Marcar como entregue$/);
+  fireEvent.click(deliver);
   expect(dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ decision: 'deliver', rewardRequestId: 'original' }));
 });
 
@@ -92,8 +101,10 @@ it('shows each child request status in Prêmios and prevents a second order', ()
     .map(status => ({ ...offer, id: status, name: status, requestStatus: status })) } };
   render(<App snapshot={snapshots} dispatch={vi.fn()} />);
   fireEvent.click(screen.getByText('Prêmios', { selector: 'nav span' }));
-  expect(screen.getByText(/Pedido! Aguardando aprovação/)).toBeVisible();
-  expect(screen.getByText('Aprovado · Aguardando entrega')).toBeVisible();
+  expect(screen.getByText('Pedido!')).toBeVisible();
+  expect(screen.getByText('Aguardando aprovação')).toBeVisible();
+  expect(screen.getByText('Aprovado')).toBeVisible();
+  expect(screen.getByText('Aguardando entrega')).toBeVisible();
   expect(screen.getByText('Pedido recusado')).toBeVisible();
   expect(screen.getByText('Prêmio entregue')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Resgatar' })).toBeNull();

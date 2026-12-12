@@ -55,10 +55,11 @@ it('opens and retries loading errors, goes back to review, and locks directly fr
   click('Tentar novamente');
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'loadRoutineManager' });
   update(withCatalog());
+  expect(screen.getByRole('button', { name: 'Nova tarefa' })).toHaveTextContent(/^Nova tarefa$/);
   click(/Nova tarefa/);
-  click('← Voltar');
+  click('Voltar');
   expect(screen.getByRole('heading', { name: 'Gerenciar tarefas' })).toBeVisible();
-  click('← Voltar');
+  click('Voltar');
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'closeRoutineManager' });
   update(enabled);
   update(withCatalog());
@@ -88,7 +89,9 @@ it('validates text, stars and selected days, emits ISO weekdays, and reuses the 
   click('Criar tarefa');
   expect(screen.getByRole('alert')).toHaveTextContent('pelo menos um dia');
   expect(dispatch).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Domingo' })).toHaveAttribute('aria-pressed', 'false');
   click('Domingo');
+  expect(screen.getByRole('button', { name: 'Domingo' })).toHaveAttribute('aria-pressed', 'true');
   const save = screen.getByRole('button', { name: 'Criar tarefa' });
   act(() => { save.click(); save.click(); });
   expect(dispatch).toHaveBeenCalledTimes(1);
@@ -146,7 +149,7 @@ it('protects another parent’s updated revision while a task form is open', () 
   update(withCatalog({ ...catalog, items: [{ ...task, revision: 5, name: 'Nome atualizado' }] }));
   expect(screen.getByRole('alert')).toHaveTextContent('A tarefa mudou');
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled();
-  click('← Voltar');
+  click('Voltar');
   click(/Nome atualizado/);
   expect(screen.getByLabelText('Nome da tarefa')).toHaveValue('Nome atualizado');
   click('Voltar para o filho');

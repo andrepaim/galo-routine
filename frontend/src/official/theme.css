@@ -1,0 +1,166 @@
+/* Bundled because the Android WebView blocks network loads. Latin subsets only. */
+@font-face {
+  font-family: 'Nunito Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  src: url('@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 600;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 700;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}
+
+/* Only the official entry imports this file; index.css keeps the legacy ground. */
+body {
+  background-color: theme('colors.pitch');
+  color: theme('colors.chalk.DEFAULT');
+  font-family: theme('fontFamily.display');
+  font-weight: 700;
+}
+
+:is(a, button, input, select, textarea, summary):focus-visible {
+  outline: 3px solid theme('colors.gold.DEFAULT');
+  outline-offset: 2px;
+}
+
+/* Pressable key: a 4px bottom edge in --gs-edge that sinks on press. */
+.gs-press {
+  box-shadow: 0 4px 0 var(--gs-edge, transparent);
+  transition: transform 0.08s, box-shadow 0.08s;
+}
+
+.gs-press:active:not(:disabled, [aria-disabled='true']) {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 var(--gs-edge, transparent);
+}
+
+.gs-edge-gold {
+  --gs-edge: theme('colors.gold.edge');
+}
+
+.gs-edge-secondary {
+  --gs-edge: theme('colors.secondary.edge');
+}
+
+/* Jersey stripes: --gs-stripe wide, --gs-stripe-a then --gs-stripe-b. */
+.gs-stripes {
+  background: repeating-linear-gradient(
+    90deg,
+    var(--gs-stripe-a, theme('colors.chalk.DEFAULT')) 0 var(--gs-stripe, 10px),
+    var(--gs-stripe-b, theme('colors.pitch')) var(--gs-stripe, 10px) calc(2 * var(--gs-stripe, 10px))
+  );
+}
+
+.gs-no-scrollbar {
+  scrollbar-width: none;
+}
+
+.gs-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes gs-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes gs-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes gs-pop {
+  0% { transform: scale(0.4); opacity: 0; }
+  60% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+@keyframes gs-rise {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes gs-ring {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.3); opacity: 0; }
+}
+
+@keyframes gs-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes gs-fly-a {
+  0% { transform: translateY(0) scale(0.2); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-130px) scale(1); opacity: 1; }
+}
+
+@keyframes gs-fly-b {
+  0% { transform: translateY(0) scale(0.2); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-200px) scale(1); opacity: 1; }
+}
+
+@keyframes gs-fly-c {
+  0% { transform: translateY(0) scale(0.2); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translateY(-285px) scale(1); opacity: 1; }
+}
+
+.gs-sheet { animation: gs-sheet 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both; }
+.gs-fade { animation: gs-fade 0.2s both; }
+.gs-pop { animation: gs-pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both; }
+.gs-rise { animation: gs-rise 0.35s both; }
+.gs-ring { animation: gs-ring 1.6s ease-out infinite both; }
+/* Needs pathLength="1" on the path. */
+.gs-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: gs-draw 0.35s ease-out both;
+}
+.gs-fly-a { animation: gs-fly-a 0.7s cubic-bezier(0.12, 0.8, 0.2, 1) both; }
+.gs-fly-b { animation: gs-fly-b 0.8s cubic-bezier(0.12, 0.8, 0.2, 1) both; }
+.gs-fly-c { animation: gs-fly-c 0.9s cubic-bezier(0.12, 0.8, 0.2, 1) both; }
+
+/* Show the final state with a fade only. */
+@media (prefers-reduced-motion: reduce) {
+  .gs-sheet,
+  .gs-pop,
+  .gs-rise,
+  .gs-fly-a,
+  .gs-fly-b,
+  .gs-fly-c {
+    animation-name: gs-fade;
+  }
+
+  .gs-fly-a { transform: translateY(-130px); }
+  .gs-fly-b { transform: translateY(-200px); }
+  .gs-fly-c { transform: translateY(-285px); }
+
+  .gs-ring {
+    animation: none;
+    visibility: hidden;
+  }
+
+  .gs-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .gs-press {
+    transition: none;
+  }
+}

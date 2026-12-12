@@ -10,7 +10,7 @@ cd android
 
 ## Firebase Spark
 
-O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.5` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias e a comemoração usam a interface original compartilhada com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.6` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
@@ -62,7 +62,7 @@ O APK de teste legado fica em `app/build/outputs/apk/debug/app-debug.apk`. Para 
 
 ## Visual oficial
 
-O APK inclui os componentes React da versão web original. Firebase Authentication e Cloud Firestore continuam no Android nativo. As telas Hoje, Prêmios e Notícias compartilham a mesma barra inferior. [Referência visual](../docs/android/official-design.md)
+O APK inclui os componentes React de `frontend/src/official/ui/`, os mesmos do site, com as fontes Nunito e Barlow Condensed empacotadas e ícones desenhados no lugar dos emojis da interface. Os emojis das tarefas e dos prêmios continuam. Firebase Authentication e Cloud Firestore continuam no Android nativo. As telas Hoje, Prêmios e Notícias compartilham a mesma barra inferior. O brasão no topo abre **Área dos pais**, **Atualizar** e **Sair**. A janela, as barras do sistema e a abertura usam o fundo `#0C0C0D`, e o ícone do aplicativo é adaptável: o brasão sobre dourado, com camada monocromática. [Referência visual](../docs/android/official-design.md)
 
 ## Código-fonte e licenças
 

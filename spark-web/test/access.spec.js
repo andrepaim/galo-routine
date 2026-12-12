@@ -14,6 +14,17 @@ const project = 'demo-galo-spark';
 process.env.FIREBASE_AUTH_EMULATOR_HOST = '127.0.0.1:9099';
 process.env.FIRESTORE_EMULATOR_HOST = '127.0.0.1:8085';
 
+// The celebration's word follows the tasks finished today; the last task of the day is "Dia completo!".
+const cheers = ['Arrasou!', 'Golaço!', 'Que jogada!', 'É Galo!'];
+const celebrationOf = page => page.getByRole('status').filter({ hasText: /Arrasou!|Golaço!|Que jogada!|É Galo!|Dia completo!/ });
+
+async function openAccount(page) {
+  await page.getByRole('button', { name: 'Conta e opções' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Conta e opções' });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
 async function chooseAccount(page, email) {
   const opening = page.waitForEvent('popup');
   await page.getByRole('button', { name: 'Entrar com Google' }).click();
@@ -83,8 +94,8 @@ test('the official routine writes real requests and clears its screens on access
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('hoje.png') });
     const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
     const size = await navigation.boundingBox();
-    expect(size.height).toBe(71);
-    expect(await navigation.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(16, 17, 16)');
+    expect(size.height).toBe(76);
+    expect(await navigation.evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(12, 12, 13)');
 
     await expect(actor).toBeEnabled();
     await actor.click();
@@ -95,10 +106,15 @@ test('the official routine writes real requests and clears its screens on access
     expect((await family.collection('taskDays').doc(day).collection('completions').doc(task.id).get()).exists).toBe(false);
     await actor.click();
     await confirmation.getByRole('button', { name: /Fiz sim!/ }).click();
-    await expect(page.getByText('Arrasou!')).toBeVisible();
-    await expect(page.getByText('+' + task.starValue, { exact: true })).toBeVisible();
-    await expect(page.locator('.animate-bounce')).toHaveCount(8);
-    await expect(page.getByText('Arrasou!').locator('..')).toHaveCSS('opacity', '1');
+    const finishedBefore = routine.tasks.filter(item => item.status === 'done' || item.status === 'submitted').length;
+    const dayComplete = routine.tasks.every(item => item.id === task.id || item.status === 'done' || item.status === 'submitted');
+    const celebration = celebrationOf(page);
+    const cheer = celebration.getByText(dayComplete ? 'Dia completo!' : cheers[finishedBefore % cheers.length], { exact: true });
+    await expect(cheer).toBeVisible();
+    await expect(celebration).toContainText('+' + task.starValue);
+    await expect(celebration).toContainText('Esperando o OK de um responsável');
+    await expect(page.locator('[data-particle]')).toHaveCount(dayComplete ? 16 : Math.min(16, 8 + 2 * task.starValue));
+    await expect(cheer).toHaveCSS('opacity', '1');
     await page.screenshot({ path: testInfo.outputPath('celebracao.png') });
     const submitted = (await family.collection('taskDays').doc(day).collection('completions').doc(task.id).get()).data();
     expect(submitted).toMatchObject({ status: 'pending', submittedBy: uid });
@@ -119,7 +135,7 @@ test('the official routine writes real requests and clears its screens on access
     await expect(read).toBeInViewport();
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
     await page.setViewportSize({ width: 360, height: 800 });
-    const shownTitle = await page.locator('.line-clamp-4').textContent();
+    const shownTitle = await newsDialog.getByRole('heading').textContent();
     const visibleHeadline = articles.find(item => item.title === shownTitle);
     expect(visibleHeadline).toBeDefined();
     await context.route(visibleHeadline.url, route => route.fulfill({ body: 'Fonte da notícia' }));
@@ -136,7 +152,7 @@ test('the official routine writes real requests and clears its screens on access
     await navigation.getByRole('link', { name: 'Meus prêmios' }).click();
     await expect(page.getByText(reward.name)).toBeVisible();
     await page.getByRole('button', { name: 'Resgatar' }).click();
-    await expect(page.getByText('⏳ Pedido!')).toBeVisible();
+    await expect(page.getByText('Pedido!', { exact: true })).toBeVisible();
     expect((await family.collection('rewardRequests').doc(reward.id).get()).data())
       .toMatchObject({ requestedBy: uid, status: 'pending' });
     await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
@@ -145,15 +161,18 @@ test('the official routine writes real requests and clears its screens on access
     await navigation.getByRole('link', { name: 'Notícias do Galo' }).click();
     await expect(read).toBeVisible();
     await expect(page.getByRole('link', { name: 'Notícias do Galo' })).toHaveAttribute('aria-current', 'page');
+    const featured = page.getByRole('main').getByRole('article').getByRole('heading');
     if (articles.length > 1) {
-      await expect(page.locator('main .line-clamp-4')).not.toHaveText(visibleHeadline.title);
-      const articleText = await page.locator('main .line-clamp-4').textContent();
-      await page.getByRole('button', { name: 'Próxima notícia' }).click();
-      await expect(page.locator('main .line-clamp-4')).not.toHaveText(articleText);
+      await expect(featured).not.toHaveText(visibleHeadline.title);
+      const articleText = await featured.textContent();
+      await page.getByRole('region', { name: 'Mais notícias' }).getByRole('button').first().click();
+      await expect(featured).not.toHaveText(articleText);
     }
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('noticias.png') });
     await navigation.getByRole('link', { name: 'Hoje' }).click();
-    await page.getByRole('button', { name: 'Atualizar' }).click();
+    const account = await openAccount(page);
+    await account.getByRole('button', { name: 'Atualizar' }).click();
+    await expect(account).toBeHidden();
     await expect(actor).toBeDisabled();
 
     await page.setViewportSize({ width: 320, height: 640 });
@@ -174,6 +193,7 @@ test('the official routine writes real requests and clears its screens on access
     const secondTab = await context.newPage();
     await secondTab.goto('/');
     await expect(secondTab.getByText('Arrumar a mochila')).toBeVisible();
+    await openAccount(page);
     const visibleImmediately = await page.evaluate(() => {
       document.querySelector('#logout').click();
       return document.body.textContent.includes('Arrumar a mochila');
@@ -229,9 +249,10 @@ test('a managed prize shows its saved cost and live approval and delivery status
     approval.update(today, { starBalance: 2 });
     approval.update(request, { status: 'approved', reviewedBy: 'reviewer', reviewedAt: new Date() });
     await approval.commit();
-    await expect(page.getByText('Aprovado · Aguardando entrega')).toBeVisible();
+    await expect(page.getByText('Aprovado', { exact: true })).toBeVisible();
+    await expect(page.getByText('Aguardando entrega', { exact: true })).toBeVisible();
     await expect(page.getByText(offer.name)).toBeVisible();
-    await expect(page.getByText('⭐ 3')).toBeVisible();
+    await expect(page.getByText(`${offer.starCost} estrelas`, { exact: true })).toBeVisible();
     await expect(page.getByLabel('Saldo de estrelas: 2')).toBeVisible();
     await request.update({ status: 'delivered', deliveredBy: 'reviewer', deliveredAt: new Date() });
     await expect(page.getByText(/Prêmio entregue/)).toBeVisible();
@@ -283,8 +304,9 @@ test('a recurring task can be submitted without publishing a day and preserves t
     await actor.click();
     await expect(dialog).toContainText(replacement.name);
     await dialog.getByRole('button', { name: /Fiz sim!/ }).click();
-    await expect(page.getByText('Arrasou!')).toBeVisible();
-    await expect(page.getByText('+6', { exact: true })).toBeVisible();
+    // The only task of the day: the last one finished.
+    await expect(celebrationOf(page).getByText('Dia completo!', { exact: true })).toBeVisible();
+    await expect(celebrationOf(page)).toContainText('+6');
     expect((await snapshot.get()).data()).toEqual(replacement);
     expect((await completion.get()).data()).toMatchObject({ submittedBy: uid, status: 'pending' });
     expect((await day.get()).exists).toBe(false);

@@ -6,6 +6,7 @@
         android:allowBackup="false"
         android:dataExtractionRules="@xml/spark_data_extraction_rules"
         android:icon="@drawable/spark_launcher"
+        android:roundIcon="@drawable/spark_launcher"
         android:label="@string/spark_app_name"
         android:supportsRtl="true"
         android:theme="@style/SparkTheme"

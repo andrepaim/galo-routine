@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import '../index.css';
-import '../original/navigation.css';
+import './theme.css';
 import { App } from './App';
 import type { OfficialAction, OfficialSnapshot } from './contract';
 

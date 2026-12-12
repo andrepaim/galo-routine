@@ -1,7 +1,13 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { ApprovalCard, PendingApprovals } from '../components/parent/PendingApprovals';
 import { familyDate } from '../lib/utils/time';
 import type { OfficialAction, OfficialReview, ReviewItem } from './contract';
+import { Button } from './ui/Button';
+import { StatusLine } from './ui/StatusLine';
+import { ApprovalCard } from './ui/parent/ApprovalCard';
+import { NavTile } from './ui/parent/ManagerRow';
+import { EmptyCard, ParentClosing, ParentPage, ParentTitle, PillButton, SectionTitle } from './ui/parent/ParentPage';
+import { togglePill } from './ui/parent/styles';
+import { capsLabel } from './ui/styles';
 
 const zone = 'America/Sao_Paulo';
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: zone, hour: '2-digit', minute: '2-digit' });
@@ -80,63 +86,54 @@ export function TaskReview({ review, childName, dispatch }: {
     dispatch({ type: 'reviewTask', day: selectedDay, taskId: item.id, submissionId: item.submissionId, approve, requestId });
   }
 
-  if (closing) return <main className="p-4 text-text-secondary" role="status">Voltando para o modo filho…</main>;
+  if (closing) return <ParentClosing>Voltando para o modo filho…</ParentClosing>;
 
   return (
-    <main className="min-h-screen bg-galo-black safe-top safe-bottom">
-      <div className="p-[min(1rem,4vw)]">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-3 animate-fade-in">
-          <div>
-            <h1 className="text-xl font-bold text-text-primary">Painel dos Pais <span aria-hidden="true">👨‍👩‍👦</span></h1>
-            <p className="text-sm text-text-secondary">{childName}</p>
-          </div>
-          <button type="button" className="min-h-11 border border-star-gold text-star-gold px-3 py-1.5 rounded-lg text-sm font-semibold active:scale-95"
-            onClick={lock}>Voltar para o filho</button>
-        </header>
+    <ParentPage>
+      <PillButton icon="back" onClick={lock}>Voltar para o filho</PillButton>
+      <ParentTitle title="Painel dos Pais" subtitle={childName} />
 
-        {(review.canManageRoutine || review.canManageRewards) && <div className="mb-4 flex flex-wrap gap-2">
-          {review.canManageRoutine && <button type="button" id="manage-routine"
-            className="min-h-11 rounded-xl bg-star-gold px-4 py-2.5 text-sm font-bold text-galo-black disabled:opacity-60"
-            disabled={busy} onClick={() => dispatch({ type: 'openRoutineManager' })}>Gerenciar tarefas</button>}
-          {review.canManageRewards && <button type="button" id="manage-rewards"
-            className="min-h-11 rounded-xl bg-star-gold px-4 py-2.5 text-sm font-bold text-galo-black disabled:opacity-60"
-            disabled={busy} onClick={() => dispatch({ type: 'openRewardManager' })}>Gerenciar prêmios</button>}
-        </div>}
-
-        <div className="mb-6 bg-card-bg border border-card-border rounded-xl p-[min(1rem,4vw)]">
-          <label className="block mb-2 font-semibold text-text-primary" htmlFor="review-day">Dia da revisão</label>
-          <input id="review-day" type="date" max={today} value={selectedDay} disabled={busy || loading}
-            className="min-h-11 w-full min-w-0 max-w-full rounded-lg border border-card-border bg-galo-black px-[min(.75rem,3vw)] text-text-primary [color-scheme:dark]"
-            onChange={event => { if (event.target.validity.valid) load(event.target.value); }} />
-          <div className="mt-2 flex flex-wrap items-center gap-x-3">
-            {[['Hoje', today], ['Ontem', yesterday]].map(([label, day]) => (
-              <button key={label} type="button" disabled={busy || loading} aria-pressed={selectedDay === day}
-                className="min-h-11 px-2 text-sm font-semibold text-text-secondary aria-pressed:text-star-gold disabled:opacity-50"
-                onClick={() => load(day)}>{label}</button>
-            ))}
-            <button type="button" disabled={busy || loading} onClick={() => load(selectedDay)}
-              className="ml-auto min-h-11 text-sm text-text-secondary underline disabled:opacity-50">Atualizar</button>
-          </div>
+      {(review.canManageRoutine || review.canManageRewards) && (
+        // Two columns from 340 px; one when the text is large.
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10.5rem),1fr))] gap-3">
+          {review.canManageRoutine && <NavTile id="manage-routine" icon="today" disabled={busy}
+            onClick={() => dispatch({ type: 'openRoutineManager' })}>Gerenciar tarefas</NavTile>}
+          {review.canManageRewards && <NavTile id="manage-rewards" icon="gift" disabled={busy}
+            onClick={() => dispatch({ type: 'openRewardManager' })}>Gerenciar prêmios</NavTile>}
         </div>
+      )}
 
-        {busy && <p role="status" className="mb-4 text-text-secondary">Registrando decisão…</p>}
-        {feedback && <p role={feedback.ok ? 'status' : 'alert'} className={`mb-4 ${feedback.ok ? 'text-accent-green' : 'text-accent-red'}`}>
-          {feedback.text}
-        </p>}
-        {loading
-          ? <p role="status" className="text-text-secondary">Carregando tarefas…</p>
-          : review.status === 'error'
-            ? <p role="alert" className="text-accent-red">{review.message || 'Não foi possível carregar as tarefas. Tente atualizar.'}</p>
-            : <PendingApprovals count={items.length}>
-                {items.length === 0 && <p className="rounded-xl border border-card-border bg-card-bg p-4 text-text-secondary">
-                  Nenhuma tarefa aguardando aprovação neste dia.
-                </p>}
-                {items.map(item => <ApprovalCard key={item.id} name={item.name} stars={item.starValue}
-                  icon={item.emoji}
-                  time={submissionTime(item.submittedAt)} busy={busy}
-                  onApprove={() => decide(item, true)} onReject={() => decide(item, false)} />)}
-              </PendingApprovals>}
-      </div>
-    </main>
+      <section className="flex flex-col gap-1.5 rounded-[20px] bg-surface px-3.5 pb-3.5 pt-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3">
+          <label className={capsLabel} htmlFor="review-day">Dia da revisão</label>
+          <Button variant="tertiary" size="sm" icon="refresh" disabled={busy || loading} onClick={() => load(selectedDay)}
+            className="!px-1 !text-sm">Atualizar</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {[['Hoje', today], ['Ontem', yesterday]].map(([label, day]) => (
+            <button key={label} type="button" disabled={busy || loading} aria-pressed={selectedDay === day}
+              className={`${togglePill} bg-raised text-chalk`} onClick={() => load(day)}>{label}</button>
+          ))}
+          <input id="review-day" type="date" max={today} value={selectedDay} disabled={busy || loading}
+            className="min-h-11 min-w-0 flex-1 basis-36 rounded-[14px] border-0 bg-raised px-3 font-display text-[.9375rem] font-bold text-chalk [color-scheme:dark] focus:outline focus:outline-2 focus:outline-gold disabled:opacity-60"
+            onChange={event => { if (event.target.validity.valid) load(event.target.value); }} />
+        </div>
+      </section>
+
+      {busy && <StatusLine>Registrando decisão…</StatusLine>}
+      {feedback && <StatusLine tone={feedback.ok ? 'success' : 'error'} className="gs-rise">{feedback.text}</StatusLine>}
+      {loading
+        ? <StatusLine>Carregando tarefas…</StatusLine>
+        : review.status === 'error'
+          ? <StatusLine tone="error">{review.message || 'Não foi possível carregar as tarefas. Tente atualizar.'}</StatusLine>
+          : <section className="flex flex-col gap-3">
+              <SectionTitle icon="clock">Aguardando Aprovação ({items.length})</SectionTitle>
+              {items.length === 0 && <EmptyCard badge>Nenhuma tarefa aguardando aprovação neste dia.</EmptyCard>}
+              {items.map(item => <ApprovalCard key={item.id} name={item.name} stars={item.starValue}
+                emoji={item.emoji} fallback="today"
+                time={submissionTime(item.submittedAt)} busy={busy}
+                onApprove={() => decide(item, true)} onReject={() => decide(item, false)} />)}
+            </section>}
+    </ParentPage>
   );
 }

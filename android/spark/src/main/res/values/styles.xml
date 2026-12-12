@@ -1,5 +1,7 @@
 <resources>
-    <color name="spark_access_background">#111827</color>
+    <!-- Pitch: window, system bars, splash and the WebView before it paints. -->
+    <color name="spark_access_background">#0C0C0D</color>
+    <color name="spark_launcher_gold">#FFC72C</color>
     <style name="SparkBaseTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/spark_access_background</item>
         <item name="android:windowLightStatusBar">false</item>

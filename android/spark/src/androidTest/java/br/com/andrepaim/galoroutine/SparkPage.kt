@@ -31,6 +31,24 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
         throw AssertionError("Expected '$expected', saw $labels")
     }
 
+    /** Waits until one of [expected] is on screen and returns it. */
+    fun awaitAnyText(vararg expected: String): String {
+        val deadline = SystemClock.elapsedRealtime() + 20_000
+        var labels: String
+        do {
+            val serialized = evaluate("document.body?.innerText || ''")
+            labels = JSONArray("[$serialized]").getString(0)
+            expected.firstOrNull { it in labels }?.let { return it }
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Expected one of ${expected.toList()}, saw $labels")
+    }
+
+    fun awaitNoText(unexpected: String) {
+        val condition = "(document.body?.innerText || '').includes(${JSONObject.quote(unexpected)})"
+        awaitCondition(condition, false, "text '$unexpected'")
+    }
+
     fun awaitSelector(selector: String, present: Boolean = true) {
         val condition = "document.querySelector(${JSONObject.quote(selector)}) !== null"
         awaitCondition(condition, present, "selector '$selector'")

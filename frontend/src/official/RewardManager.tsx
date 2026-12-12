@@ -1,23 +1,21 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ApprovalCard } from '../components/parent/PendingApprovals';
-import { RewardCard } from '../components/rewards/RewardCard';
 import type { FamilyRewardRequest, ManagedReward, OfficialAction, RewardFields, RewardManagerState } from './contract';
+import { Button } from './ui/Button';
+import { StatusLine } from './ui/StatusLine';
+import { ApprovalCard, ItemSummary } from './ui/parent/ApprovalCard';
+import { ConfirmCard, Field, FormActions } from './ui/parent/Form';
+import { ManagerRow } from './ui/parent/ManagerRow';
+import { EmptyCard, ManagerTopBar, ParentClosing, ParentPage, SectionTitle } from './ui/parent/ParentPage';
+import { inputField, togglePill } from './ui/parent/styles';
 
 type Command = Extract<OfficialAction, { type: 'saveReward' | 'archiveReward' | 'reviewReward' }>;
 type Input<T> = T extends Command ? Omit<T, 'requestId'> : never;
 type Draft = Omit<RewardFields, 'starCost'> & { id: string | null; revision: number; cost: string };
 type Feedback = { ok: boolean; text: string };
 
-const primary = 'min-h-11 rounded-xl bg-star-gold px-4 py-2 font-bold text-galo-black disabled:opacity-50';
-const secondary = 'min-h-11 rounded-xl border border-card-border px-4 py-2 font-semibold text-text-secondary disabled:opacity-50';
-const danger = 'min-h-11 rounded-xl border border-accent-red px-4 py-2 font-semibold text-accent-red disabled:opacity-50';
-const field = 'mt-1 block w-full min-w-0 rounded-xl border border-card-border bg-card-bg px-4 py-3 text-text-primary focus:border-star-gold';
-const card = 'rounded-xl border border-card-border bg-card-bg p-4';
-const heading = 'mb-3 text-lg font-bold text-text-primary';
-
-function catalogCard(item: ManagedReward) {
-  return <RewardCard reward={{ ...item, icon: item.emoji, isActive: !item.archived, availability: 'unlimited',
-    requiresApproval: true }} starBalance={0} />;
+function catalogRow(item: ManagedReward) {
+  return { emoji: item.emoji, fallback: 'gift' as const, tile: 52 as const, name: item.name,
+    description: item.description, stars: item.starCost, archived: item.archived };
 }
 
 export function RewardManager({ manager, dispatch }: {
@@ -118,109 +116,100 @@ export function RewardManager({ manager, dispatch }: {
       description: description.trim(), starCost }, 'Prêmio salvo.');
   }
 
-  if (closing) return <main role="status" className="p-4 text-text-secondary">Voltando…</main>;
+  if (closing) return <ParentClosing>Voltando…</ParentClosing>;
   const pendingRequests = manager.requests.filter(request => request.status === 'pending');
   const approvedRequests = manager.requests.filter(request => request.status === 'approved');
   const active = manager.items.filter(item => !item.archived);
   const archived = manager.items.filter(item => item.archived);
-  return <main className="min-h-screen bg-galo-black safe-top safe-bottom">
-    <header className="flex flex-wrap items-center gap-x-3 border-b border-card-border px-4 py-2">
-      <button type="button" id="reward-back" className="min-h-11 text-text-secondary" disabled={busy} onClick={navigateBack}>← Voltar</button>
-      <h1 className="text-lg font-bold focus:outline-none" ref={titleRef} tabIndex={-1}>{title}</h1>
-      <button type="button" id="reward-lock" className="ml-auto min-h-11 text-sm font-semibold text-star-gold"
-        onClick={() => { setClosing(true); dispatch({ type: 'closeTaskReview' }); }}>Voltar para o filho</button>
-    </header>
-    <div className="p-[min(1rem,4vw)]">
-      {feedback && <p className={`mb-4 ${feedback.ok ? 'text-accent-green' : 'text-accent-red'}`}
-        role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</p>}
-      {manager.state === 'loading' ? <p role="status">Carregando prêmios…</p>
-        : manager.state === 'error' ? <>
-          <p role="alert" className="mb-3 text-accent-red">{manager.message || 'Não foi possível carregar os prêmios.'}</p>
-          <button type="button" className={secondary} onClick={() => dispatch({ type: 'loadRewardManager' })}>Tentar novamente</button>
-        </> : draft ? <>
-          {stale && <p role="alert" className="mb-4 text-accent-red">O prêmio mudou. Volte à lista para abrir a versão atual.</p>}
-          {archiving ? <div className={card}>
-            <p className="mb-4 break-words">Retirar “{draft.name}” do catálogo de prêmios?</p>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className={secondary} disabled={busy} onClick={navigateBack}>Cancelar</button>
-              <button type="button" id="reward-confirm-archive" className={danger} disabled={busy || stale} onClick={() => {
-                if (draft.id) submit({ type: 'archiveReward', rewardId: draft.id, revision: draft.revision }, 'Prêmio arquivado.');
-              }}>Confirmar arquivamento</button>
-            </div>
-          </div> : <form noValidate onSubmit={event => { event.preventDefault(); save(); }}>
-            <fieldset className="grid min-w-0 gap-4 text-sm text-text-secondary" disabled={busy || stale}>
-              <label>Nome do prêmio
-                <input id="reward-name" className={field} required value={draft.name} placeholder="Ex: Noite de cinema"
-                  onChange={event => setDraft({ ...draft, name: event.target.value })} />
-              </label>
-              <label>Custo em estrelas
-                <input id="reward-cost" className={field} type="number" inputMode="numeric" min="1" max="1000000" step="1"
-                  required value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} />
-              </label>
-              <label>Emoji / Ícone
-                <input id="reward-emoji" className={field} required value={draft.emoji}
+  return <ParentPage>
+    <ManagerTopBar backId="reward-back" lockId="reward-lock" backDisabled={busy} onBack={navigateBack}
+      onLock={() => { setClosing(true); dispatch({ type: 'closeTaskReview' }); }} title={title} headingRef={titleRef} />
+    {feedback && <StatusLine tone={feedback.ok ? 'success' : 'error'} className="gs-rise">{feedback.text}</StatusLine>}
+    {manager.state === 'loading' ? <StatusLine>Carregando prêmios…</StatusLine>
+      : manager.state === 'error' ? <>
+        <StatusLine tone="error">{manager.message || 'Não foi possível carregar os prêmios.'}</StatusLine>
+        <Button variant="secondary" icon="refresh" className="self-start" onClick={() => dispatch({ type: 'loadRewardManager' })}>Tentar novamente</Button>
+      </> : draft ? <>
+        {stale && <StatusLine tone="error">O prêmio mudou. Volte à lista para abrir a versão atual.</StatusLine>}
+        {archiving ? <ConfirmCard question={<>Retirar “{draft.name}” do catálogo de prêmios?</>}>
+          <Button variant="secondary" disabled={busy} onClick={navigateBack}>Cancelar</Button>
+          <Button variant="danger" id="reward-confirm-archive" disabled={busy || stale} onClick={() => {
+            if (draft.id) submit({ type: 'archiveReward', rewardId: draft.id, revision: draft.revision }, 'Prêmio arquivado.');
+          }}>Confirmar arquivamento</Button>
+        </ConfirmCard> : <form noValidate className="flex flex-col gap-6" onSubmit={event => { event.preventDefault(); save(); }}>
+          <fieldset className="grid min-w-0 gap-5" disabled={busy || stale}>
+            <Field id="reward-name" label="Nome do prêmio">
+              <input id="reward-name" className={inputField} required value={draft.name} placeholder="Ex: Noite de cinema"
+                onChange={event => setDraft({ ...draft, name: event.target.value })} />
+            </Field>
+            <div className="flex flex-wrap items-start gap-3">
+              <Field id="reward-emoji" label="Emoji / Ícone" className="shrink-0">
+                <input id="reward-emoji" className={`${inputField} !w-[72px] !px-1 text-center !text-2xl`} required value={draft.emoji}
                   onChange={event => setDraft({ ...draft, emoji: event.target.value })} />
-              </label>
-              <label>Descrição (opcional)
-                <textarea id="reward-description" className={field} rows={2} value={draft.description}
-                  onChange={event => setDraft({ ...draft, description: event.target.value })} />
-              </label>
-            </fieldset>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <button type="button" className={`${secondary} flex-1`} disabled={busy} onClick={navigateBack}>Cancelar</button>
-              <button type="submit" id="reward-save" className={`${primary} flex-1`} disabled={busy || stale}>{draft.id ? 'Salvar' : 'Criar prêmio'}</button>
+              </Field>
+              <Field id="reward-cost" label="Custo em estrelas" className="grow basis-32">
+                <input id="reward-cost" className={inputField} type="number" inputMode="numeric" min="1" max="1000000" step="1"
+                  required value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} />
+              </Field>
             </div>
-            {draft.id && <button type="button" id="reward-archive" className={`${danger} mt-4 w-full`}
-              disabled={busy || stale} onClick={() => { setArchiving(true); setFeedback(undefined); }}>Arquivar prêmio</button>}
-          </form>}
-        </> : <>
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-            <div role="group" aria-label="Gerenciar prêmios" className="flex max-w-full flex-wrap overflow-hidden rounded-xl border border-card-border bg-card-bg">
-              {(['requests', 'catalog'] as const).map(key => <button key={key} type="button" id={`reward-${key}`} aria-pressed={section === key}
-                className="min-h-11 px-4 py-2 text-sm font-semibold text-text-secondary aria-pressed:bg-star-gold aria-pressed:text-galo-black"
-                disabled={busy} onClick={() => { setSection(key); setFeedback(undefined); }}>{key === 'requests' ? 'Pedidos' : 'Catálogo'}</button>)}
-            </div>
-            <button type="button" className="min-h-11 text-sm text-text-secondary underline" disabled={busy}
-              onClick={() => { setFeedback(undefined); dispatch({ type: 'loadRewardManager' }); }}>Atualizar</button>
+            <Field id="reward-description" label="Descrição (opcional)">
+              <textarea id="reward-description" className={`${inputField} resize-y py-3`} rows={2} value={draft.description}
+                onChange={event => setDraft({ ...draft, description: event.target.value })} />
+            </Field>
+          </fieldset>
+          <div className="flex flex-col gap-4">
+            <FormActions onCancel={navigateBack} cancelDisabled={busy}>
+              <Button type="submit" id="reward-save" disabled={busy || stale}>{draft.id ? 'Salvar' : 'Criar prêmio'}</Button>
+            </FormActions>
+            {draft.id && <Button variant="danger" id="reward-archive" className="w-full"
+              disabled={busy || stale} onClick={() => { setArchiving(true); setFeedback(undefined); }}>Arquivar prêmio</Button>}
           </div>
-          {section === 'catalog' ? <>
-            <button type="button" id="reward-create" className={`${primary} mb-4 w-full`} disabled={busy} onClick={() => edit()}>+ Novo prêmio</button>
-            <h2 className={heading}>Prêmios ativos ({active.length})</h2>
-            {!active.length && <p className={`${card} text-text-secondary`}>Nenhum prêmio ativo.</p>}
+        </form>}
+      </> : <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div role="group" aria-label="Gerenciar prêmios" className="flex max-w-full flex-wrap gap-1 rounded-[26px] bg-surface p-1">
+            {(['requests', 'catalog'] as const).map(key => <button key={key} type="button" id={`reward-${key}`} aria-pressed={section === key}
+              className={`${togglePill} px-5 text-mist`}
+              disabled={busy} onClick={() => { setSection(key); setFeedback(undefined); }}>{key === 'requests' ? 'Pedidos' : 'Catálogo'}</button>)}
+          </div>
+          <Button variant="tertiary" size="sm" icon="refresh" className="!px-1 !text-sm" disabled={busy}
+            onClick={() => { setFeedback(undefined); dispatch({ type: 'loadRewardManager' }); }}>Atualizar</Button>
+        </div>
+        {section === 'catalog' ? <>
+          <Button id="reward-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Novo prêmio</Button>
+          <section className="flex flex-col gap-3">
+            <SectionTitle>Prêmios ativos ({active.length})</SectionTitle>
+            {!active.length && <EmptyCard>Nenhum prêmio ativo.</EmptyCard>}
             <ul className="grid grid-cols-1 gap-3">{active.map(item => <li key={item.id}>
-              <button type="button" className="w-full rounded-xl text-left" data-reward-id={item.id} disabled={busy}
-                aria-label={`Editar ${item.name}`} onClick={() => edit(item)}>{catalogCard(item)}</button>
+              <ManagerRow {...catalogRow(item)} data-reward-id={item.id} disabled={busy}
+                aria-label={`Editar ${item.name}`} onClick={() => edit(item)} />
             </li>)}</ul>
-            {archived.length > 0 && <><h2 className={`${heading} mt-6`}>Prêmios arquivados ({archived.length})</h2>
-              <ul className="grid grid-cols-1 gap-3">{archived.map(item => <li key={item.id}>{catalogCard(item)}</li>)}</ul></>}
-          </> : <>
-            <section className="mb-6">
-              <h2 className={heading}>⏳ Aguardando aprovação ({pendingRequests.length})</h2>
-              {!pendingRequests.length && <p className={`${card} text-text-secondary`}>Nenhum pedido para aprovar.</p>}
-              <div className="grid gap-3">{pendingRequests.map(request => <ApprovalCard key={request.requestId} name={request.name}
-                stars={request.starCost} icon={request.emoji || '🎁'} busy={busy} onApprove={() => decide(request, 'approve')}
-                onReject={() => decide(request, 'decline')}>
-                <p className="mt-3 border-t border-card-border pt-2 text-xs text-text-secondary">O custo sai do saldo ao aprovar.</p>
-              </ApprovalCard>)}</div>
-            </section>
-            <section>
-              <h2 className={heading}>🎁 Aguardando entrega ({approvedRequests.length})</h2>
-              {!approvedRequests.length && <p className={`${card} text-text-secondary`}>Nenhum prêmio para entregar.</p>}
-              <div className="grid gap-3">{approvedRequests.map(request => <article key={request.requestId} className={card}>
-                <div className="flex flex-wrap items-center gap-3">
-                  <span aria-hidden="true" className="text-2xl">{request.emoji || '🎁'}</span>
-                  <div className="min-w-0 flex-1 basis-36">
-                    <p className="break-words font-semibold">{request.name}</p>
-                    <p className="text-sm text-star-gold">⭐ {request.starCost} {request.starCost === 1 ? 'estrela' : 'estrelas'}</p>
-                  </div>
-                  <button type="button" className={secondary} disabled={busy} aria-label={`Marcar ${request.name} como entregue`}
-                    onClick={() => decide(request, 'deliver')}>Marcar como entregue</button>
-                </div>
-              </article>)}</div>
-            </section>
-          </>}
+          </section>
+          {archived.length > 0 && <section className="flex flex-col gap-3">
+            <SectionTitle>Prêmios arquivados ({archived.length})</SectionTitle>
+            <ul className="grid grid-cols-1 gap-3">{archived.map(item => <li key={item.id}><ManagerRow {...catalogRow(item)} /></li>)}</ul>
+          </section>}
+        </> : <>
+          <section className="flex flex-col gap-3">
+            <SectionTitle icon="clock">Aguardando aprovação ({pendingRequests.length})</SectionTitle>
+            {!pendingRequests.length && <EmptyCard>Nenhum pedido para aprovar.</EmptyCard>}
+            {pendingRequests.map(request => <ApprovalCard key={request.requestId} name={request.name}
+              stars={request.starCost} emoji={request.emoji} fallback="gift" busy={busy} onApprove={() => decide(request, 'approve')}
+              onReject={() => decide(request, 'decline')}>
+              <p className="text-[.8125rem] leading-[1.125rem] text-ash">O custo sai do saldo ao aprovar.</p>
+            </ApprovalCard>)}
+          </section>
+          <section className="flex flex-col gap-3">
+            <SectionTitle icon="gift">Aguardando entrega ({approvedRequests.length})</SectionTitle>
+            {!approvedRequests.length && <EmptyCard>Nenhum prêmio para entregar.</EmptyCard>}
+            {approvedRequests.map(request => <article key={request.requestId} className="flex flex-col gap-3 rounded-[20px] bg-surface p-3.5">
+              <ItemSummary emoji={request.emoji} fallback="gift" name={request.name} stars={request.starCost} />
+              <Button variant="secondary" size="sm" icon="check" className="mb-1 w-full !min-h-12 !rounded-[14px]" disabled={busy}
+                aria-label={`Marcar ${request.name} como entregue`} onClick={() => decide(request, 'deliver')}>Marcar como entregue</Button>
+            </article>)}
+          </section>
         </>}
-      {busy && <p role="status" className="mt-3 text-text-secondary">Salvando…</p>}
-    </div>
-  </main>;
+      </>}
+    {busy && <StatusLine>Salvando…</StatusLine>}
+  </ParentPage>;
 }

@@ -2,7 +2,7 @@
 
 O site e o APK oficial usam as mesmas telas de Hoje, Prêmios e Notícias. O Google autentica a conta e o Firestore confirma o vínculo ativo antes de exibir a rotina da família. Sair encerra as assinaturas e descarta o cache em memória. Ao perder a conexão, o app oculta a rotina até o servidor confirmar o vínculo novamente.
 
-Hoje aceita envios para tarefas publicadas na data de São Paulo. O envio concluído aciona a animação de estrelas e abre uma manchete do Galo. O saldo muda quando um responsável aprova a tarefa. Em Prêmios, Resgatar registra um pedido pendente no catálogo da família. O pedido fica visível como Pedido! e o saldo permanece disponível para consulta. Notícias abre os links das fontes publicadas.
+Hoje aceita envios para tarefas publicadas na data de São Paulo. O envio concluído aciona a comemoração, com o visto dourado e a explosão de estrelas, e abre uma manchete do Galo. A tarefa fica como Aguardando aprovação, e o saldo muda quando um responsável aprova. Em Prêmios, Resgatar registra um pedido pendente no catálogo da família. O cartão mostra Pedido!, Aprovado, Prêmio entregue ou Pedido recusado, e o saldo permanece disponível para consulta. Notícias destaca uma manchete, lista as demais em Mais notícias e abre os links das fontes publicadas. O brasão no topo abre Atualizar e Sair.
 
 ## Firebase Hosting
 
