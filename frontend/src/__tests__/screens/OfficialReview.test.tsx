@@ -28,6 +28,7 @@ it('requires an entitlement and a successful native unlock before showing review
   expect(screen.queryByText(/Painel dos Pais/)).toBeNull();
   update({ status: 'ready', day: '2025-01-02', items: [item] });
   expect(screen.getByText(item.name)).toBeVisible();
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/^Painel dos Pais$/);
   update();
   expect(screen.queryByText(item.name)).toBeNull();
   expect(screen.queryByText('Área dos pais')).toBeNull();
@@ -42,6 +43,8 @@ it('hides the old queue while switching days and correlates decision feedback wi
   const ready = { status: 'ready' as const, day: '2025-01-01', items: [item] };
   update(ready);
   const approve = screen.getByRole('button', { name: `Aprovar ${item.name}` });
+  expect(approve).toHaveTextContent(/^Aprovar$/);
+  expect(screen.getByRole('button', { name: `Recusar ${item.name}` })).toHaveTextContent(/^Recusar$/);
   fireEvent.click(approve);
   const command = dispatch.mock.lastCall?.[0];
   expect(command).toEqual({ type: 'reviewTask', day: ready.day, taskId: item.id,
@@ -71,7 +74,20 @@ it('sends a single decision for two taps before the next render and releases the
   if (command.type !== 'reviewTask') throw new Error('Missing decision');
   update({ ...ready, items: [], result: { requestId: command.requestId, ok: true } });
   expect(screen.getByRole('button', { name: 'Ontem' })).toBeEnabled();
-  expect(screen.getByText('Tarefa aprovada.')).toBeVisible();
+  expect(screen.getByRole('status')).toHaveTextContent('Tarefa aprovada.');
+  expect(screen.getByText('Nenhuma tarefa aguardando aprovação neste dia.')).toBeVisible();
+});
+
+it('marks the selected day and offers both managers when the reviewer may edit', () => {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const { dispatch } = host({ status: 'ready', day: today, items: [], canManageRoutine: true, canManageRewards: true });
+  expect(screen.getByRole('button', { name: 'Hoje' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Ontem' })).toHaveAttribute('aria-pressed', 'false');
+  fireEvent.click(screen.getByRole('button', { name: 'Ontem' }));
+  expect(dispatch).toHaveBeenLastCalledWith({ type: 'loadTaskReview', day: expect.any(String) });
+  expect(screen.getByRole('button', { name: 'Ontem' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'Gerenciar tarefas' })).toHaveAttribute('id', 'manage-routine');
+  expect(screen.getByRole('button', { name: 'Gerenciar prêmios' })).toHaveAttribute('id', 'manage-rewards');
 });
 
 it('clears actionable cards immediately during a refresh of the same day', () => {
