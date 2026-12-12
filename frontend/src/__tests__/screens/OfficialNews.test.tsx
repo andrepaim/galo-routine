@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { App } from '../../official/App';
 import type { OfficialAction, OfficialNewsHistory, OfficialSnapshot } from '../../official/contract';
@@ -43,15 +43,15 @@ it('waits for family history, chooses the newest unseen story and records only f
 
   update({ ...base, newsHistory: { status: 'ready', items: ['newest'], seenAt: { newest: '1:0' } } });
   expect((await featured('Treino no Mineirão')).queryByText('Já lida')).toBeNull();
-  expect(marked()).toEqual([{ type: 'markArticleSeen', articleId: 'middle', scope: 'family-a' }]);
+  await waitFor(() => expect(marked()).toEqual([{ type: 'markArticleSeen', articleId: 'middle', scope: 'family-a' }]));
 
   update({ ...base, newsHistory: { status: 'ready', items: ['middle', 'newest'], seenAt: { middle: '2:0', newest: '1:0' } } });
   expect((await featured('Treino no Mineirão')).queryByText('Já lida')).toBeNull();
-  expect(marked()).toHaveLength(1);
+  await waitFor(() => expect(marked()).toHaveLength(1));
 
   fireEvent.click(screen.getByRole('button', { name: /Vitória no clássico/ }));
   expect((await featured('Vitória no clássico')).queryByText('Já lida')).toBeNull();
-  expect(marked().map(action => action.articleId)).toEqual(['middle', 'oldest']);
+  await waitFor(() => expect(marked().map(action => action.articleId)).toEqual(['middle', 'oldest']));
 });
 
 it('rotates through the least recently seen stories after the celebration and on re-entry', async () => {
@@ -68,12 +68,12 @@ it('rotates through the least recently seen stories after the celebration and on
   const dialog = within(screen.getByRole('dialog', { name: 'Notícias do Galo' }));
   await dialog.findByRole('heading', { name: 'Treino no Mineirão' });
   expect(dialog.getByText('Já lida')).toBeVisible();
-  expect(marked().map(action => action.articleId)).toEqual(['middle']);
+  await waitFor(() => expect(marked().map(action => action.articleId)).toEqual(['middle']));
   fireEvent.click(dialog.getByRole('button', { name: 'Fechar' }));
 
   openNews();
   expect((await featured('Vitória no clássico')).getByText('Já lida')).toBeVisible();
-  expect(marked().map(action => action.articleId)).toEqual(['middle', 'oldest']);
+  await waitFor(() => expect(marked().map(action => action.articleId)).toEqual(['middle', 'oldest']));
 });
 
 it('uses confirmed ordering after another device views a story and keeps the active card stable', async () => {
@@ -85,11 +85,11 @@ it('uses confirmed ordering after another device views a story and keeps the act
   update({ ...base, newsHistory: { status: 'ready', items: ['middle', 'newest', 'oldest'],
     seenAt: { middle: '6:0', newest: '5:0', oldest: '4:0' } } });
   expect((await featured('Vitória no clássico')).getByText('Já lida')).toBeVisible();
-  expect(marked()).toHaveLength(1);
+  await waitFor(() => expect(marked()).toHaveLength(1));
   openToday();
   openNews();
   expect((await featured('Vitória no clássico')).getByText('Já lida')).toBeVisible();
-  expect(marked().map(action => action.articleId)).toEqual(['oldest', 'oldest']);
+  await waitFor(() => expect(marked().map(action => action.articleId)).toEqual(['oldest', 'oldest']));
 });
 
 it('keeps news usable after history errors and clears the local history across account scopes', async () => {

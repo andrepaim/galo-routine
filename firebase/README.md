@@ -34,7 +34,7 @@ In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM
 | `D/scheduledSnapshots/{taskId}` | The first submission of a recurring task captures its `name`, `emoji`, `startTime`, `starValue` and `revision` atomically with its completion and receipt. Members can read the snapshot. It stays immutable through edits, archival and withdrawal. |
 | `D/completions/{taskId}` | A member can submit an active recurring task due today or an available legacy assignment, and can withdraw their own pending request. An active reviewer can approve or reject pending requests after the day closes, and can query a day with `status == "pending"`. A rejected task can be resubmitted with a fresh ID while the assignment is eligible. |
 | `D/tasks/{taskId}/submissions/{submissionId}` | The submitter can read their own immutable receipt. Withdrawing a request preserves its receipt so a delayed retry cannot recreate it. |
-| `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator controls the grant. |
+| `F/reviewers/{uid}` | A member can check their own reviewer entitlement. The operator can manage the grant. Parent invitation acceptance can create it once. |
 | `F/taskLedger/{dayId}_{taskId}` | Members can get an individual credit. Approval creates one immutable entry with the captured value or, for a legacy completion, the original published assignment’s value. |
 | `F/private/taskApproval` | The rules use this private document to tie a balance increase to exactly one newly approved task in the same commit. |
 
@@ -44,14 +44,16 @@ Approval commits the review, ledger entry and balance together. A pending submis
 
 ## Family prizes
 
-In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one request. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
+In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one open request. A new request archives the previous delivered, declined or refunded receipt atomically. Optional stock decreases at approval. A refund returns the original stars and any stock used before delivery. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
 
 | Document | Who can use it |
 | --- | --- |
 | `F/rewardCatalog/{rewardId}` | Members can read managed prizes. Active reviewers can set `name`, `emoji`, `description`, `starCost` (integer 1–1,000,000), `archived` and `revision` (starts at 1 and increments on updates). |
-| `F/rewardRequests/{rewardId}` | Members can read an individual request and create it when an active prize is affordable. Managed requests capture `offer` with the name, emoji, description and cost. Only an active reviewer can list requests, approve or decline a pending request, or mark an approved request delivered. |
+| `F/rewardRequests/{rewardId}` | Members can read an individual request and create it when an active prize is affordable. Managed requests capture `offer` with the name, emoji, description and cost. Only an active reviewer can list requests, approve or decline a pending request, or record delivery or a refund for an approved request. |
 | `F/rewardLedger/{requestId}` | Members can get an individual debit. Each approval creates one immutable entry and updates the balance in the same commit. |
-| `F/private/rewardApproval` | The rules use this private document to tie a balance decrease to one newly approved reward request in the same commit. |
+| `F/rewardRequestHistory/{requestId}` | Immutable copy of a closed request with its original offer. Members can get an individual receipt. Only reviewers can list history. |
+| `F/rewardRefunds/{requestId}` | Reviewers can return the stars of an approved, undelivered prize once. The original debit determines the amount and whether to restore a stock unit. |
+| `F/private/rewardApproval` | The rules tie a balance change to one new debit or refund in the same commit. |
 | `F/views/rewards` and `F/rewardOffers/{rewardId}` | The trusted publisher’s original catalog and prices remain available to members. Managed entries replace the catalog item with the same ID. Requests already created in Spark.4 use the original published price even after a parent edits or archives the prize. |
 
 ## Verify locally
