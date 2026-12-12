@@ -39,6 +39,43 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
     @Test
+    fun ownerInvitesChildWhoJoinsOnceWithoutParentAccess() {
+        val (auth, db) = emulator()
+        val first = DemoAccount("Vitor", "Ler um livro", "Bicicleta")
+        val second = DemoAccount("Convidado", "Outro livro", "Passeio")
+        try {
+            auth.signOut()
+            val owner = signIn(auth, first)
+            publish(first, owner)
+            publishReviewer(first.familyPath, owner, true)
+            writeFixture(first.familyPath, JSONObject().put("kind", string("spark-demo-v1")).put("ownerUid", string(owner)))
+            val service = SparkInvitations(auth, db)
+            val action = SparkAction.Invite(second.email, false, false, UUID.randomUUID().toString())
+            kotlinx.coroutines.runBlocking {
+                assertTrue(service.isOwner(first.familyId, owner))
+                service.send(first.familyId, owner, action) { true }
+                service.send(first.familyId, owner, action.copy(cancel = true)) { true }
+                service.send(first.familyId, owner, action.copy(requestId = UUID.randomUUID().toString())) { true }
+            }
+            auth.signOut()
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText("Entrar com Google")
+                val child = signIn(auth, second)
+                page.awaitText("Aceitar convite")
+                page.awaitText(first.email)
+                page.click("Aceitar convite")
+                page.awaitText(first.task)
+                assertEquals(first.familyId, await(db.document("memberships/$child").get(Source.SERVER)).getString("familyId"))
+                assertTrue(!await(db.document("familyInvites/${second.email}").get(Source.SERVER)).exists())
+                assertTrue(!await(db.document("${first.familyPath}/reviewers/$child").get(Source.SERVER)).exists())
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
     fun familyUsesRoutineAndLosesAccessAfterRevocation() {
         val (auth, firestore) = emulator()
 
@@ -812,7 +849,8 @@ class SparkFirebaseEmulatorTest {
         val todayPath = "$familyPath/views/today"
         val today = LocalDate.now(ZoneId.of("America/Sao_Paulo"))
         val dayPath = dayPath(today)
-        val token = JSONObject().put("sub", subject).put("email", "$subject@example.test")
+        val email = "$subject@example.test"
+        val token = JSONObject().put("sub", subject).put("email", email)
             .put("email_verified", true).toString()
 
         fun dayPath(day: LocalDate) = "$familyPath/taskDays/$day"

@@ -11,7 +11,15 @@ Firebase Authentication handles Google sign-in. Firestore stores the family’s 
 
 Family and task IDs use 1–80 ASCII letters, digits, underscores or hyphens. `childName` has 1–80 characters. `starBalance` is an integer from 0 to 1,000,000. `tasks` holds up to 12 entries with `id`, `name` (1–120 characters), `starValue` (integer from 0 to 1,000), and optional `status` (`pending` or `done`, with `pending` as the default).
 
-Memberships are managed by the operator. A reviewer’s atomic task or reward approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+An operator establishes the household. An owner can then invite additional verified Google accounts. A reviewer’s atomic task or reward approval may update the balance in Hoje. Other client changes to Hoje are denied. Revocation takes effect on the next server read. A verified Google user can get their own missing membership document to detect that enrollment is needed. Rules reject unexpected fields at every readable level. Firestore returns the entire document, so the operator must keep the allowed text fields synthetic and omit notes, proofs, emails, roles and other private details. [Firestore field access](https://firebase.google.com/docs/firestore/security/rules-fields)
+
+## Joining a household
+
+The owner must also have an active reviewer grant. In the unlocked Android parent panel, create or cancel an invitation using an exact Google email address. No email is sent. An invite reveals the inviting account’s email and requested role to the recipient. The recipient can accept or decline on Android or the companion site.
+
+Firestore stores a single pending document at `familyInvites/{lowercaseEmail}`. Only the recipient can read it. No client may enumerate invitations. Acceptance consumes it atomically with a new membership and, for a parent invitation only, a reviewer grant. The server verifies the inviting owner still has access. Both acceptance and decline check the currently displayed invitation ID in a transaction. An existing membership, including a revoked one, blocks joining. An operator must resolve those cases. Cancelling a pending invitation does not revoke an accepted membership.
+
+Invitations expire for access purposes after 24 hours. The document stays until declined, cancelled, replaced or removed by an operator. Treat email paths and invitation documents as private. No invitation contents belong in logs, screenshots or a public backup.
 
 ## Task submission and review
 

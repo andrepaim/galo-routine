@@ -403,7 +403,57 @@ service cloud.firestore {
         && getAfter(today).data.starBalance == balance - data.stars;
     }
 
+    function familyOwner(familyId, uid) {
+      let member = get(/databases/$(database)/documents/memberships/$(uid)).data;
+      let role = get(/databases/$(database)/documents/families/$(familyId)/reviewers/$(uid)).data;
+      return validMembership(member) && member.active && member.familyId == familyId
+        && validReviewer(role) && role.active
+        && get(/databases/$(database)/documents/families/$(familyId)).data.ownerUid == uid;
+    }
+
+    function validInvitation(data, email) {
+      return data.keys().hasOnly(['familyId','ownerUid','inviter','parent','createdAt','id'])
+        && validSubmissionId(data.id) && validTaskId(data.familyId)
+        && data.ownerUid == request.auth.uid && data.inviter == request.auth.token.email
+        && data.parent is bool && data.createdAt == request.time
+        && email != request.auth.token.email.lower() && email == email.lower()
+        && email.size() <= 254 && email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
+        && familyOwner(data.familyId, data.ownerUid);
+    }
+
+    function acceptsInvitation(uid, familyId, parent) {
+      let email = request.auth.token.email.lower();
+      let path = /databases/$(database)/documents/familyInvites/$(email);
+      let invite = get(path).data;
+      let membership = /databases/$(database)/documents/memberships/$(uid);
+      let reviewer = /databases/$(database)/documents/families/$(familyId)/reviewers/$(uid);
+      return request.auth.uid == uid && invite.familyId == familyId && invite.parent == parent
+        && request.time < invite.createdAt + duration.value(24, 'h')
+        && familyOwner(familyId, invite.ownerUid)
+        && !existsAfter(path) && !exists(membership) && !exists(reviewer)
+        && getAfter(membership).data == {'active':true,'familyId':familyId}
+        && (parent ? getAfter(reviewer).data == {'active':true} : !existsAfter(reviewer));
+    }
+
+    match /familyInvites/{email} {
+      allow get: if verifiedGoogle() && request.auth.token.email.lower() == email;
+      allow create: if verifiedGoogle() && validInvitation(request.resource.data, email);
+      allow update: if verifiedGoogle() && validInvitation(request.resource.data, email)
+        && (resource.data.ownerUid == request.auth.uid
+          || request.time >= resource.data.createdAt + duration.value(24, 'h'));
+      allow delete: if verifiedGoogle() && (request.auth.token.email.lower() == email
+        || (resource.data.ownerUid == request.auth.uid && familyOwner(resource.data.familyId, request.auth.uid)));
+    }
+
+    match /families/{familyId} {
+      allow get: if verifiedGoogle() && resource.data.keys().hasOnly(['ownerUid','kind'])
+        && familyOwner(familyId, request.auth.uid);
+    }
+
     match /memberships/{uid} {
+      allow create: if verifiedGoogle() && validMembership(request.resource.data)
+        && acceptsInvitation(uid, request.resource.data.familyId,
+          existsAfter(/databases/$(database)/documents/families/$(request.resource.data.familyId)/reviewers/$(uid)));
       allow get: if verifiedGoogle()
         && request.auth.uid == uid
         && (resource == null || validMembership(resource.data));
@@ -493,6 +543,7 @@ service cloud.firestore {
     }
 
     match /families/{familyId}/reviewers/{uid} {
+      allow create: if verifiedGoogle() && acceptsInvitation(uid, familyId, true);
       allow get: if verifiedGoogle() && activeMember(familyId) && request.auth.uid == uid
         && (resource == null || validReviewer(resource.data));
     }

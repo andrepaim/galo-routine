@@ -1,3 +1,4 @@
+import { Button } from './ui/Button';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GaloNewsItem } from '../lib/types';
 import { RewardManager } from './RewardManager';
@@ -5,6 +6,7 @@ import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
 import type { OfficialAction, OfficialSnapshot, OfficialTask } from './contract';
+import { AccessScreen } from './ui/AccessScreen';
 import { AccountSheet } from './ui/AccountSheet';
 import { AppHeader } from './ui/AppHeader';
 import { BottomNav } from './ui/BottomNav';
@@ -318,9 +320,25 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
     return <FamilyRoutine key={snapshot.scope} snapshot={{ ...snapshot, today: snapshot.today, scope: snapshot.scope }} dispatch={dispatch} />;
   }
   const state = snapshot.state === 'today' ? 'error' : snapshot.state;
+  if (state === 'denied' && snapshot.invitation) {
+    const { id, inviter, parent } = snapshot.invitation;
+    return <AccessScreen title="Convite para a família"
+      description={`${inviter} convidou você para entrar como ${parent ? 'responsável' : 'filho'}. Só aceite se reconhecer essa pessoa.`}>
+      <Button className="w-full" size="lg" onClick={() => dispatch({ type: 'answerInvite', id, accept: true })}>
+        Aceitar convite
+      </Button>
+      <Button className="w-full" variant="secondary" onClick={() => dispatch({ type: 'answerInvite', id, accept: false })}>
+        Recusar
+      </Button>
+      <Button className="w-full" variant="tertiary" onClick={() => dispatch({ type: 'switchAccount' })}>
+        Usar outra conta
+      </Button>
+    </AccessScreen>;
+  }
   const primary = snapshot.canRetry === false && primaryActions[state]?.type === 'retry'
     ? undefined : primaryActions[state];
   return <AuthScreen state={state} detail={snapshot.detail} authenticated={snapshot.authenticated}
+    onCheckInvite={() => dispatch({ type: 'retry' })}
     onPrimary={primary ? () => dispatch(primary) : undefined}
     onSignOut={() => dispatch({ type: 'signOut' })}
     onSwitchAccount={() => dispatch({ type: 'switchAccount' })} />;
