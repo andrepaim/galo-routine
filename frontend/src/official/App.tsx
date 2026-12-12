@@ -61,7 +61,7 @@ const primaryActions: Partial<Record<OfficialSnapshot['state'], OfficialAction>>
 };
 
 function finished(task: OfficialTask) {
-  return task.status === 'done' || task.status === 'submitted';
+  return task.status === 'done' || task.status === 'submitted' || task.status === 'queued';
 }
 
 /** Word, burst and status line of the celebration: the celebrated task counts as finished even before the snapshot catches up. */
@@ -73,11 +73,12 @@ function celebrationProgress(tasks: OfficialTask[], celebrated: OfficialTask) {
     finishedCount: tasks.filter(done).length + (tasks.some(same) ? 0 : 1),
     dayComplete: tasks.every(done),
     approved: tasks.some(task => same(task) && task.status === 'done'),
+    queued: tasks.some(task => same(task) && task.status === 'queued'),
   };
 }
 
 function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispatch: Dispatch }) {
-  const { today, rewards, news, completion, redemption, labels } = snapshot;
+  const { today, rewards, news, completion, redemption, labels, offline, taskSyncNotice } = snapshot;
   const [tab, setTab] = useState<Tab>(todayTab);
   const [confirm, setConfirm] = useState<OfficialTask>();
   const [account, setAccount] = useState(false);
@@ -94,7 +95,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const headline = news?.status === 'ready' ? news.items.find(item => item.id === overlayArticleId) : undefined;
   const hasOverlay = Boolean(confirm || account || celebration || headlineAfterCompletion);
   const taskBusy = taskRequest?.waiting ?? false;
-  const openArticle = (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
+  const openArticle = offline ? undefined : (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
 
   useLayoutEffect(() => {
     content.current?.scrollTo(0, 0);
@@ -187,17 +188,19 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       setError('Esta tarefa não está mais disponível para envio.');
       return;
     }
-    if (task.name !== confirm.name || task.starValue !== confirm.starValue) {
+    if (task.name !== confirm.name || task.starValue !== confirm.starValue || task.revision !== confirm.revision) {
       setError('Esta tarefa mudou. Confira os dados e tente novamente.');
       return;
     }
     setError('');
     const requestId = taskRequest?.task.id === task.id && taskRequest.task.day === task.day
       && taskRequest.task.name === confirm.name && taskRequest.task.starValue === confirm.starValue
+      && taskRequest.task.revision === confirm.revision
       ? taskRequest.requestId : crypto.randomUUID();
     setTaskRequest({ task, requestId, waiting: true, priorResult: completion });
     dispatch({ type: 'completeTask', taskId: task.id, day: task.day, requestId,
-      expectedName: confirm.name, expectedStars: confirm.starValue });
+      expectedName: confirm.name, expectedStars: confirm.starValue,
+      ...(confirm.revision === undefined ? {} : { expectedRevision: confirm.revision }) });
   }
 
   function requestReward(rewardId: string) {
@@ -208,7 +211,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     dispatch({ type: 'requestReward', rewardId, requestId });
   }
 
-  const newsStatus = news?.status === 'error'
+  const newsStatus = offline && !news?.items.length
+    ? 'Nenhuma notícia salva neste aparelho.'
+    : news?.status === 'error'
     ? 'Não foi possível carregar as notícias.'
     : news?.status === 'ready' && news.items.length === 0 ? 'Nenhuma notícia disponível.' : 'Carregando notícias…';
 
@@ -232,7 +237,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
         <div className="flex flex-col gap-4">
           <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
             balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
+          {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
           {error && <StatusLine tone="error">{error}</StatusLine>}
+          {taskSyncNotice && taskSyncNotice !== error && <StatusLine tone="error">{taskSyncNotice}</StatusLine>}
           {/* An unlock that fails after the sheet closed is reported here; inside the sheet when it is open. */}
           {lockMessage && !account && <StatusLine tone="error">{lockMessage}</StatusLine>}
           {taskBusy && <p role="status" className="sr-only">Enviando tarefa…</p>}
@@ -252,11 +259,11 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                 </ul>
               </>
             ))}
-            {tab === rewardsTab && (
+            {tab === rewardsTab && (offline ? <StatusLine>Conecte-se à internet para ver os prêmios.</StatusLine> : (
               <RewardsTab rewards={rewards?.items ?? []} status={rewards?.status ?? 'loading'}
                 starBalance={today.starBalance} redeeming={rewardRequest?.waiting ?? false}
                 onRedeem={reward => requestReward(reward.id)} />
-            )}
+            ))}
             {tab === newsTab && (
               <NewsTab items={article && news ? news.items : []} featuredId={article?.id} statusMessage={newsStatus}
                 error={news?.status === 'error'} onFeature={setEmbeddedArticleId} onOpenArticle={openArticle} />

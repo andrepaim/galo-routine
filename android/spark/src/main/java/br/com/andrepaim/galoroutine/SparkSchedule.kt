@@ -80,7 +80,7 @@ internal fun sparkWeekdays(raw: List<*>?): List<Int>? {
     return weekdays.takeIf { it.distinct() == it }
 }
 
-internal data class SparkSavedTask(val status: String?, val snapshot: SparkTaskDetails?)
+internal data class SparkSavedTask(val status: String?, val snapshot: SparkTaskDetails?, val revision: Int? = null)
 
 internal fun projectSparkTasks(
     date: LocalDate,
@@ -111,9 +111,15 @@ internal fun projectSparkTasks(
             hasCompletion && saved.snapshot == null -> templateDue && legacyAvailable
             else -> templateDue
         }
+        val revision = when {
+            saved?.snapshot != null -> saved.revision
+            hasCompletion -> null
+            else -> template?.revision
+        }
         SparkTask(
             details.name, details.stars, status == "done", id, status, date.toString().takeIf { canSubmit },
             details.emoji, details.startTime?.takeIf(String::isNotEmpty),
+            revision,
         )
     }.sortedBy { it.startTime ?: "24:00" }
 }

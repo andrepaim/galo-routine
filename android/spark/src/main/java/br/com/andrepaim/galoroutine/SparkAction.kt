@@ -86,6 +86,7 @@ internal sealed interface SparkAction {
 
     data class CompleteTask(
         val taskId: String, val day: String, override val requestId: String, val expectation: TaskExpectation? = null,
+        val revision: Int? = null,
     ) : Change {
         override val resultKey = "completion"
     }
@@ -171,15 +172,19 @@ internal sealed interface SparkAction {
                     OpenArticle(envelope.id("articleId") ?: return null)
                 }
                 "completeTask" -> {
-                    if (envelope.length() != 4 && envelope.length() != 6) return null
+                    val expectedSize = envelope.length() - if (envelope.has("expectedRevision")) 1 else 0
+                    if (expectedSize != 4 && expectedSize != 6) return null
                     val day = (envelope.opt("day") as? String)?.takeIf(dayPattern::matches) ?: return null
-                    val expected = if (envelope.length() == 6) {
+                    val expected = if (expectedSize == 6) {
                         val name = envelope.opt("expectedName") as? String ?: return null
                         if (name.codePointCount(0, name.length) !in 1..120) return null
                         val stars = envelope.opt("expectedStars").scheduleInteger()?.takeIf { it in 0..1_000 } ?: return null
                         TaskExpectation(name, stars)
                     } else null
-                    CompleteTask(envelope.id("taskId") ?: return null, day, envelope.uuid("requestId") ?: return null, expected)
+                    val revision = if (envelope.has("expectedRevision")) {
+                        envelope.revision("expectedRevision")?.takeIf { it > 0 } ?: return null
+                    } else null
+                    CompleteTask(envelope.id("taskId") ?: return null, day, envelope.uuid("requestId") ?: return null, expected, revision)
                 }
                 "requestReward" -> {
                     if (envelope.length() != 3) return null
@@ -193,7 +198,7 @@ internal sealed interface SparkAction {
 
         private fun JSONObject.uuid(key: String) = (opt(key) as? String)?.takeIf(requestPattern::matches)
 
-        private fun JSONObject.revision() = opt("revision").scheduleInteger()?.takeIf { it >= 0 }
+        private fun JSONObject.revision(key: String = "revision") = opt(key).scheduleInteger()?.takeIf { it >= 0 }
 
         private fun JSONObject.parseSaveReward(): SaveReward? {
             if (length() != 8 || !has("rewardId")) return null

@@ -20,6 +20,7 @@ internal data class SparkTask(
     val name: String, val stars: Int, val done: Boolean, val id: String = "",
     val status: String = if (done) "done" else "pending",
     val day: String? = null, val emoji: String? = null, val startTime: String? = null,
+    val revision: Int? = null,
 ) {
     companion object {
         fun parse(value: Any?): SparkTask {

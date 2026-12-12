@@ -8,11 +8,12 @@ export interface OfficialTask {
   id: string;
   name: string;
   starValue: number;
-  status?: 'pending' | 'done' | 'submitted' | 'rejected';
+  status?: 'pending' | 'done' | 'submitted' | 'rejected' | 'queued';
   day?: string;
   emoji?: string;
   description?: string;
   startTime?: string;
+  revision?: number;
 }
 
 export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered';
@@ -118,6 +119,8 @@ export interface OfficialSnapshot {
   detail?: string;
   authenticated?: boolean;
   canRetry?: boolean;
+  offline?: boolean;
+  taskSyncNotice?: string;
   scope?: string;
   labels?: { appTitle?: string; todayTitle?: string; todayHeadline?: string; todayBalance?: string; todayTasks?: string };
   today?: { childName: string; starBalance: number; tasks: OfficialTask[] };
@@ -132,7 +135,8 @@ export type OfficialAction =
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
-  | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string; expectedStars?: number }
+  | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
+      expectedStars?: number; expectedRevision?: number }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }

@@ -81,7 +81,7 @@ internal suspend fun readSparkRoutine(
         task.copy(emoji = row?.get("emoji") as? String, startTime = row?.get("startTime") as? String)
     }
     val scheduled = templates.await()
-    val frozen = frozenRows.await().associate { it.id to SparkTaskDetails.fromRoutineFields(checkNotNull(it.data)) }
+    val frozen = frozenRows.await().associateBy { it.id }
     val dueIds = scheduled.filter { it.isDue(date) }.map { it.id }
     val saved = (legacy.map { it.id } + dueIds + frozen.keys).distinct().map { id ->
         async {
@@ -94,9 +94,11 @@ internal suspend fun readSparkRoutine(
             }
             // A completion can arrive between the collection and document reads.
             val submitted = frozen[id] ?: if (status != null && id in dueIds) {
-                snapshots.document(id).get(Source.SERVER).await().data?.let(SparkTaskDetails::fromRoutineFields)
+                snapshots.document(id).get(Source.SERVER).await().takeIf(DocumentSnapshot::exists)
             } else null
-            if (status != null || submitted != null) id to SparkSavedTask(status, submitted) else null
+            if (status != null || submitted != null) id to SparkSavedTask(
+                status, submitted?.data?.let(SparkTaskDetails::fromRoutineFields), submitted?.getLong("revision")?.toInt(),
+            ) else null
         }
     }.awaitAll().filterNotNull().toMap()
     val assignments = assignmentRows.await().associate { assignment ->
@@ -125,10 +127,10 @@ private fun opensFor(window: DocumentSnapshot, now: Instant): Boolean {
     return open != null && close != null && now >= open && now < close
 }
 
-internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED }
+internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED, CLOSED, UNAVAILABLE, DENIED }
 
 internal suspend fun submitSparkTask(
-    db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.CompleteTask,
+    db: FirebaseFirestore, uid: String, familyId: String, action: SparkAction.CompleteTask, isCurrent: () -> Boolean,
 ): SparkSubmission {
     val (taskId, dayId, requestId, expectation) = action
     require(documentId.matches(familyId) && documentId.matches(taskId) && LocalDate.parse(dayId).toString() == dayId)
@@ -140,27 +142,35 @@ internal suspend fun submitSparkTask(
     val completion = day.collection("completions").document(taskId)
     val snapshot = day.collection("scheduledSnapshots").document(taskId)
     val template = family.collection("routineTasks").document(taskId)
+    val member = db.collection("memberships").document(uid)
     return db.runTransaction { transaction ->
+        check(isCurrent())
+        if (sparkFamilyId(transaction.get(member).data) != familyId) return@runTransaction SparkSubmission.DENIED
+        // Check the receipt even after the task day closes or the assignment changes.
         if (transaction.get(receipt).getString("submittedBy") == uid) return@runTransaction SparkSubmission.ACKNOWLEDGED
-        val previous = transaction.get(completion)
-        check(!previous.exists() || previous.getString("status") == "rejected")
         val now = Instant.now()
         val date = sparkDay(now)
-        check(date.toString() == dayId)
+        if (date.toString() != dayId) return@runTransaction SparkSubmission.CLOSED
+        val previous = transaction.get(completion)
+        if (previous.exists() && previous.getString("status") != "rejected") return@runTransaction SparkSubmission.UNAVAILABLE
         val scheduled = transaction.get(template).data?.let { SparkRoutineTask.fromFields(taskId, it) }
-        check(scheduled == null || scheduled.isDue(date))
-        val frozen = if (scheduled != null) transaction.get(snapshot).data?.let(SparkTaskDetails::fromRoutineFields) else null
+        if (scheduled != null && !scheduled.isDue(date)) return@runTransaction SparkSubmission.CHANGED
+        val frozen = if (scheduled != null) transaction.get(snapshot).takeIf(DocumentSnapshot::exists) else null
         val useLegacy = scheduled == null || (previous.exists() && frozen == null)
         val effective = if (useLegacy) {
-            check(opensFor(transaction.get(day), now))
+            if (!opensFor(transaction.get(day), now)) return@runTransaction SparkSubmission.CLOSED
             val saved = transaction.get(assignment)
+            if (!saved.exists()) return@runTransaction SparkSubmission.UNAVAILABLE
             SparkTaskDetails(checkNotNull(saved.getString("name")), checkNotNull(saved.getLong("starValue")).toInt())
         } else {
-            frozen ?: checkNotNull(scheduled).details
+            frozen?.data?.let(SparkTaskDetails::fromRoutineFields) ?: checkNotNull(scheduled).details
         }
-        if (expectation != null && (expectation.name != effective.name || expectation.stars != effective.stars)) {
+        val revision = if (useLegacy) null else frozen?.getLong("revision")?.toInt() ?: scheduled.revision
+        if (action.revision != revision ||
+            (expectation != null && (expectation.name != effective.name || expectation.stars != effective.stars))) {
             return@runTransaction SparkSubmission.CHANGED
         }
+        check(isCurrent())
         if (!useLegacy && frozen == null) {
             transaction.set(snapshot, checkNotNull(scheduled).snapshotFields())
         }

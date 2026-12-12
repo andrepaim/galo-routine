@@ -18,10 +18,13 @@ import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
 import com.google.firebase.firestore.Source
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
 
 internal class SparkFirebase private constructor(app: FirebaseApp, private val webClientId: String) {
+    val projectId = checkNotNull(app.options.projectId)
     val auth: FirebaseAuth = FirebaseAuth.getInstance(app)
     private val firestore = FirebaseFirestore.getInstance(app).apply {
         firestoreSettings = FirebaseFirestoreSettings.Builder()
@@ -33,6 +36,8 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         get() = auth.currentUser?.takeIf { user ->
             user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID }
         }?.uid
+
+    val signedInAt: Long? get() = auth.currentUser?.metadata?.lastSignInTimestamp?.takeIf { it > 0 }
 
     suspend fun signIn(activity: Activity, manager: CredentialManager) {
         val google = GetSignInWithGoogleOption.Builder(webClientId).build()
@@ -59,9 +64,10 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         }
     }
 
-    suspend fun completeTask(uid: String, familyId: String, action: SparkAction.CompleteTask): SparkSubmission {
+    suspend fun completeTask(uid: String, familyId: String, command: SparkAction.CompleteTask): SparkSubmission {
         check(this.uid == uid)
-        return submitSparkTask(firestore, uid, familyId, action)
+        val operation = currentCoroutineContext()[Job]
+        return submitSparkTask(firestore, uid, familyId, command) { operation?.isActive == true && this.uid == uid }
     }
 
     suspend fun requestReward(
@@ -188,7 +194,8 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     fun watchAccess(
         uid: String,
         familyId: String,
-        onAccessChanged: () -> Unit,
+        onMembershipChanged: () -> Unit,
+        onConnectionLost: () -> Unit,
         onFailure: (Throwable) -> Unit,
     ): ListenerRegistration {
         var sawServer = false
@@ -196,10 +203,10 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
             when {
                 error != null -> onFailure(error)
                 snapshot == null -> Unit
-                snapshot.metadata.isFromCache -> if (sawServer) onAccessChanged()
+                snapshot.metadata.isFromCache -> if (sawServer) onConnectionLost()
                 else -> {
                     sawServer = true
-                    if (sparkFamilyId(snapshot.data) != familyId) onAccessChanged()
+                    if (sparkFamilyId(snapshot.data) != familyId) onMembershipChanged()
                 }
             }
         }

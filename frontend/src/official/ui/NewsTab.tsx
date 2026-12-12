@@ -16,7 +16,7 @@ interface NewsTabProps {
   error?: boolean;
   /** A "Mais notícias" row was tapped. */
   onFeature: (id: string) => void;
-  onOpenArticle: (item: GaloNewsItem) => void;
+  onOpenArticle?: (item: GaloNewsItem) => void;
 }
 
 /** Content of the Notícias tab: the featured story, then the other stories. */

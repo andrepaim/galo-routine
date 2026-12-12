@@ -8,6 +8,7 @@ import './today.css';
 const statusText: Record<Exclude<TaskRowState, 'pending'>, { icon?: IconName; text: string; className: string }> = {
   rejected: { icon: 'refresh', text: 'Pode enviar novamente', className: 'text-chalk' },
   submitted: { icon: 'clock', text: 'Aguardando aprovação', className: 'text-mist' },
+  queued: { icon: 'clock', text: 'Aguardando sincronização', className: 'text-mist' },
   done: { icon: 'check', text: 'Concluída', className: 'text-ash' },
   unavailable: { text: 'Envio indisponível', className: 'text-ash' },
 };
@@ -16,6 +17,7 @@ const rowClass: Record<TaskRowState, string> = {
   pending: 'bg-surface border-transparent',
   rejected: 'bg-surface border-transparent',
   submitted: 'bg-surface border-transparent',
+  queued: 'bg-surface border-transparent',
   done: 'bg-transparent border-raised',
   unavailable: 'bg-surface border-transparent opacity-60',
 };
@@ -24,6 +26,7 @@ const coinClass: Record<TaskRowState, string> = {
   pending: 'border-2 border-gold text-gold',
   rejected: 'border-2 border-gold text-gold',
   submitted: 'border-2 border-dashed border-gold-soft-border text-gold-soft',
+  queued: 'border-2 border-dashed border-gold-soft-border text-gold-soft',
   done: 'bg-gold text-gold-ink',
   unavailable: 'border-2 border-ash text-ash',
 };

@@ -9,7 +9,7 @@ interface NewsSheetProps {
   statusMessage: string;
   /** Present on error: "Tentar novamente" becomes the primary. */
   onRetry?: () => void;
-  onOpenArticle: (item: GaloNewsItem) => void;
+  onOpenArticle?: (item: GaloNewsItem) => void;
   /** "Fechar" and the scrim. */
   onClose: () => void;
 }

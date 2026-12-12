@@ -39,6 +39,132 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SparkFirebaseEmulatorTest {
     @Test
+    fun savedTasksSurviveRecreationAndSyncOnceWithTheirOriginalReceipt() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Marcela", "Organizar os cadernos", "Ingressos para o jogo")
+        val archived = DemoTask("arquivar", "Guardar a camisa do Galo", "👕", "19:00", 5)
+        val reading = DemoTask("task", child.task, "📚", "18:00", 2)
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            publish(child, childUid, listOf(reading, archived))
+            publishReviewer(child.familyPath, childUid, active = true)
+            publishTemplate(child, archived, revision = 1, archived = false)
+            publishHeadline()
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                openAccount(page)
+                assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
+                page.back()
+                page.click(child.task)
+                page.click("Fiz sim!")
+                page.awaitText("Tarefa salva · aguardando sincronização")
+                page.awaitText(HEADLINE)
+                page.awaitNoText("Ler artigo completo")
+                page.click("Fechar")
+                page.awaitText("Aguardando sincronização")
+                page.click(archived.name)
+                page.click("Fiz sim!")
+
+                scenario.recreate()
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.awaitText("Aguardando sincronização")
+                assertEquals("2", page.evaluate("document.querySelectorAll('button[data-state=queued]:disabled').length"))
+                val restored = checkNotNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(childUid))
+                assertEquals(listOf(reading.id, archived.id), restored.queue.map { it.taskId })
+                val originalId = restored.queue.first().requestId
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${reading.id}"))
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${archived.id}"))
+                publishTemplate(child, archived, revision = 2, archived = true)
+
+                await(firestore.enableNetwork())
+                page.awaitText("Aguardando aprovação")
+                page.awaitText("Esta tarefa mudou. Confira os dados e tente novamente.")
+                page.awaitNoText(archived.name)
+                val completion = firestore.document("${child.dayPath}/completions/${reading.id}")
+                val submitted = await(completion.get(Source.SERVER))
+                assertEquals(originalId, submitted.getString("submissionId"))
+                assertEquals("pending", submitted.getString("status"))
+                assertEquals(404, fixtureStatus("${child.dayPath}/completions/${archived.id}"))
+                val receipt = firestore.document("${child.dayPath}/tasks/${reading.id}/submissions/$originalId")
+                assertEquals(childUid, await(receipt.get(Source.SERVER)).getString("submittedBy"))
+                assertEquals(20L, await(firestore.document(child.todayPath).get(Source.SERVER)).getLong("starBalance"))
+
+                // Replaying the operation whose response was lost identifies the prior write.
+                val cloud = checkNotNull(SparkFirebase.create(context))
+                val replayed = runBlocking { cloud.completeTask(childUid, child.familyId, restored.queue.first()) }
+                assertEquals(SparkSubmission.ACKNOWLEDGED, replayed)
+                assertEquals(submitted.data, await(completion.get(Source.SERVER)).data)
+                val approval = SparkAction.ReviewTask(child.today, reading.id, originalId, true, UUID.randomUUID().toString())
+                assertTrue(runBlocking { cloud.reviewTask(childUid, child.familyId, approval) { true } })
+                assertTrue(runBlocking { cloud.reviewTask(childUid, child.familyId, approval) { true } })
+                assertEquals(22L, await(firestore.document(child.todayPath).get(Source.SERVER)).getLong("starBalance"))
+            }
+        } finally {
+            await(firestore.enableNetwork())
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun pendingSignOutRequiresDiscardAndRevocationClearsTheSavedFamily() {
+        val (auth, firestore) = emulator()
+        val child = DemoAccount("Mariana", "Guardar os livros", "Camisa do Galo")
+        val other = DemoAccount("Gabriel", "Arrumar a mesa", "Assistir ao jogo")
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        try {
+            auth.signOut()
+            val otherUid = signIn(auth, other)
+            publish(other, otherUid)
+            val childUid = signIn(auth, child)
+            publish(child, childUid)
+            publishHeadline()
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.click(child.task)
+                page.click("Fiz sim!")
+                page.awaitText(HEADLINE)
+                page.click("Fechar")
+                signOut(page)
+                clickSystemButton("Cancelar")
+                page.awaitText("Aguardando sincronização")
+                signOut(page)
+                clickSystemButton("Descartar e sair")
+                assertAbsent(page.awaitText("Entrar com Google"), child, other)
+                assertNull(auth.currentUser)
+                assertNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(childUid))
+
+                assertEquals(otherUid, signIn(auth, other))
+                assertAbsent(page.awaitText("Sem conexão"), child, other)
+                await(firestore.enableNetwork())
+                page.awaitText(other.task)
+                await(firestore.disableNetwork())
+                page.awaitText("Sem conexão · mostrando o que está salvo")
+                page.click(other.task)
+                page.click("Fiz sim!")
+                page.awaitText(HEADLINE)
+                page.click("Fechar")
+                publishMembership(otherUid, other.familyId, active = false)
+                await(firestore.enableNetwork())
+                assertAbsent(page.awaitText("Conta sem acesso"), child, other)
+                assertNull(SparkOfflineStore(context, PROJECT_ID).ownedBy(otherUid))
+                assertEquals(404, fixtureStatus("${other.dayPath}/completions/task"))
+            }
+        } finally {
+            await(firestore.enableNetwork())
+            auth.signOut()
+        }
+    }
+
+    @Test
     fun familyUsesRoutineAndLosesAccessAfterRevocation() {
         val (auth, firestore) = emulator()
 
@@ -549,6 +675,17 @@ class SparkFirebaseEmulatorTest {
         return (0 until node.childCount).any { containsText(node.getChild(it), text) }
     }
 
+    private fun clickSystemButton(text: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            val nodes = automation.rootInActiveWindow?.findAccessibilityNodeInfosByText(text).orEmpty()
+            if (nodes.any { it.isClickable && it.performAction(AccessibilityNodeInfo.ACTION_CLICK) }) return
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Could not click system button '$text'")
+    }
+
     private fun runShell(command: String) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
         ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use { it.readBytes() }
@@ -631,6 +768,14 @@ class SparkFirebaseEmulatorTest {
         writeFixture("clubFeed/current", JSONObject().put("items", rows(listOf(article))))
     }
 
+    private fun publishTemplate(account: DemoAccount, task: DemoTask, revision: Int, archived: Boolean) {
+        writeFixture("${account.familyPath}/routineTasks/${task.id}", JSONObject()
+            .put("name", string(task.name)).put("emoji", string(task.emoji)).put("starValue", integer(task.stars))
+            .put("startTime", string(task.startTime)).put("revision", integer(revision))
+            .put("archived", field("booleanValue", archived))
+            .put("weekdays", field("arrayValue", field("values", JSONArray(listOf(integer(account.today.dayOfWeek.value)))))))
+    }
+
     private fun rows(data: List<JSONObject>): JSONObject {
         val values = data.map { field("mapValue", field("fields", it)) }
         return field("arrayValue", field("values", JSONArray(values)))
@@ -665,20 +810,30 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun writeFixture(path: String, fields: JSONObject) {
-        val endpoint = "http://$HOST:$FIRESTORE_PORT/v1/projects/$PROJECT_ID/databases/(default)/documents/$path"
-        val request = URL(endpoint).openConnection() as HttpURLConnection
+        val request = fixtureRequest(path)
         try {
             request.requestMethod = "PATCH"
-            request.connectTimeout = 5_000
-            request.readTimeout = 15_000
-            // This emulator-only owner credential seeds documents outside the client access rules.
-            request.setRequestProperty("Authorization", "Bearer owner")
             request.setRequestProperty("Content-Type", "application/json")
             request.doOutput = true
             request.outputStream.use { it.write(field("fields", fields).toString().toByteArray()) }
             assertEquals("Firestore fixture write for $path", 200, request.responseCode)
         } finally {
             request.disconnect()
+        }
+    }
+
+    private fun fixtureStatus(path: String): Int {
+        val request = fixtureRequest(path)
+        return try { request.responseCode } finally { request.disconnect() }
+    }
+
+    private fun fixtureRequest(path: String): HttpURLConnection {
+        val endpoint = "http://$HOST:$FIRESTORE_PORT/v1/projects/$PROJECT_ID/databases/(default)/documents/$path"
+        return (URL(endpoint).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 5_000
+            readTimeout = 15_000
+            // The emulator-only owner credential seeds documents outside the client access rules.
+            setRequestProperty("Authorization", "Bearer owner")
         }
     }
 
