@@ -9,7 +9,8 @@ service cloud.firestore {
     }
 
     function validMembership(data) {
-      return data.keys().hasOnly(['active', 'familyId'])
+      return (data.keys().hasOnly(['active', 'familyId'])
+          || (!data.active && data.keys().hasOnly(['active', 'familyId', 'removedAt']) && data.removedAt is timestamp))
         && data.active is bool
         && data.familyId is string
         && data.familyId.matches('[A-Za-z0-9_-]{1,80}');
@@ -581,9 +582,12 @@ service cloud.firestore {
       return request.auth.uid == uid && invite.familyId == familyId && invite.parent == parent
         && request.time < invite.createdAt + duration.value(24, 'h')
         && familyOwner(familyId, invite.ownerUid)
-        && !existsAfter(path) && !exists(membership) && !exists(reviewer)
+        && !existsAfter(path) && !exists(reviewer)
+        && (!exists(membership) || (get(membership).data.active == false
+          && get(membership).data.familyId == familyId
+          && get(membership).data.removedAt < invite.createdAt))
         && getAfter(membership).data == {'active':true,'familyId':familyId}
-        && (parent ? getAfter(reviewer).data == {'active':true} : !existsAfter(reviewer));
+        && ((parent == true && getAfter(reviewer).data == {'active':true}) || (parent == false && !existsAfter(reviewer)));
     }
 
     match /familyInvites/{email} {
@@ -601,8 +605,55 @@ service cloud.firestore {
         && familyOwner(familyId, request.auth.uid);
     }
 
+    // Keep operator revocations final. Only a new invitation issued after an in-app
+    // removal can replace that removal, and only within the original household.
+    function removesMember(familyId, uid) {
+      let membership = /databases/$(database)/documents/memberships/$(uid);
+      return uid != request.auth.uid && familyOwner(familyId, request.auth.uid)
+        && get(membership).data == {'active':true, 'familyId':familyId}
+        && getAfter(membership).data == {'active':false, 'familyId':familyId, 'removedAt':request.time}
+        && !existsAfter(/databases/$(database)/documents/families/$(familyId)/reviewers/$(uid))
+        && !existsAfter(/databases/$(database)/documents/families/$(familyId)/memberDirectory/$(uid));
+    }
+
+    function ownRoster() {
+      let id = get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId;
+      return resource.data.familyId == id && resource.data.active == true && familyOwner(id, request.auth.uid);
+    }
+
+    match /families/{familyId}/memberDirectory/{uid} {
+      allow get, list: if verifiedGoogle() && familyOwner(familyId, request.auth.uid);
+      allow create: if verifiedGoogle() && request.auth.uid == uid && activeMemberAfter(familyId)
+        && request.resource.data == {'email': request.auth.token.email.lower()};
+      allow delete: if verifiedGoogle() && removesMember(familyId, uid);
+    }
+
+    function activeMemberAfter(familyId) {
+      let path = /databases/$(database)/documents/memberships/$(request.auth.uid);
+      return getAfter(path).data == {'active':true,'familyId':familyId};
+    }
+
+    function validPlayer(data) {
+      return data.keys().hasOnly(['name','nickname','avatar','revision'])
+        && data.name is string && data.name.size() <= 80 && data.name.trim().size() > 0
+        && data.nickname is string && data.nickname.size() <= 24
+        && data.avatar in ['⚽','🐓','⭐','🏆','🦅','🥅']
+        && data.revision is int && data.revision > 0 && data.revision <= 1000000;
+    }
+
+    match /families/{familyId}/views/player {
+      allow get: if verifiedGoogle() && activeMember(familyId) && (resource == null || validPlayer(resource.data));
+      allow create: if verifiedGoogle() && familyOwner(familyId, request.auth.uid)
+        && validPlayer(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if verifiedGoogle() && familyOwner(familyId, request.auth.uid)
+        && validPlayer(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+    }
+
     match /memberships/{uid} {
-      allow create: if verifiedGoogle() && validMembership(request.resource.data)
+      allow list: if verifiedGoogle() && ownRoster();
+      allow update: if verifiedGoogle() && uid != request.auth.uid && removesMember(resource.data.familyId, uid);
+      allow create, update: if verifiedGoogle() && uid == request.auth.uid
+        && validMembership(request.resource.data) && request.resource.data.active
         && acceptsInvitation(uid, request.resource.data.familyId,
           existsAfter(/databases/$(database)/documents/families/$(request.resource.data.familyId)/reviewers/$(uid)));
       allow get: if verifiedGoogle()
@@ -718,6 +769,8 @@ service cloud.firestore {
 
     match /families/{familyId}/reviewers/{uid} {
       allow create: if verifiedGoogle() && acceptsInvitation(uid, familyId, true);
+      allow get, list: if verifiedGoogle() && familyOwner(familyId, request.auth.uid);
+      allow delete: if verifiedGoogle() && removesMember(familyId, uid);
       allow get: if verifiedGoogle() && activeMember(familyId) && request.auth.uid == uid
         && (resource == null || validReviewer(resource.data));
     }

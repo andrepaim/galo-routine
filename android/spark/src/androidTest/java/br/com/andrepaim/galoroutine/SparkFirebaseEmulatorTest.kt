@@ -272,7 +272,7 @@ class SparkFirebaseEmulatorTest {
                 service.send(first.familyId, owner, action.copy(requestId = UUID.randomUUID().toString())) { true }
             }
             auth.signOut()
-            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+            val child = ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
                 val page = SparkPage(scenario)
                 page.awaitText("Entrar com Google")
                 val child = signIn(auth, second)
@@ -283,7 +283,22 @@ class SparkFirebaseEmulatorTest {
                 assertEquals(first.familyId, await(db.document("memberships/$child").get(Source.SERVER)).getString("familyId"))
                 assertTrue(!await(db.document("familyInvites/${second.email}").get(Source.SERVER)).exists())
                 assertTrue(!await(db.document("${first.familyPath}/reviewers/$child").get(Source.SERVER)).exists())
+                child
             }
+            assertEquals(owner, signIn(auth, first))
+            runBlocking {
+                val roster = service.family(first.familyId, owner).getJSONArray("members")
+                assertEquals(2, roster.length())
+                assertEquals(second.email.lowercase(), roster.getJSONObject(1).getString("email"))
+                val player = SparkAction.SavePlayer("Vitor", "Vitinho", "⚽", 0)
+                service.change(first.familyId, owner, player) { true }
+                val profile = service.family(first.familyId, owner).getJSONObject("player")
+                assertEquals("Vitinho", profile.getString("nickname"))
+                service.change(first.familyId, owner, SparkAction.RemoveMember(child)) { true }
+                assertEquals(1, service.family(first.familyId, owner).getJSONArray("members").length())
+            }
+            assertEquals(child, signIn(auth, second))
+            assertEquals(false, await(db.document("memberships/$child").get(Source.SERVER)).getBoolean("active"))
         } finally {
             auth.signOut()
         }

@@ -84,6 +84,7 @@ for (const parent of [false, true]) {
 
       const { uid } = await getAuth(admin).getUserByEmail(address);
       expect((await db.doc(`memberships/${uid}`).get()).data()).toEqual({ active: true, familyId: family.id });
+      expect((await family.collection('memberDirectory').doc(uid).get()).data()).toEqual({ email: address });
       const reviewer = await family.collection('reviewers').doc(uid).get();
       expect(reviewer.data()).toEqual(parent ? { active: true } : undefined);
       expect((await invite.get()).exists).toBe(false);

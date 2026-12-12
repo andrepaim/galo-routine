@@ -320,3 +320,22 @@ test('recurring tasks override legacy rows and retain the frozen assignment afte
     stop();
   }
 });
+
+test('profile updates replace the fallback greeting without changing balances, and stop on sign-out', () => {
+  const { stream, stop, screen } = setup();
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    const player = stream(...family, 'views', 'player');
+    player.push({ name: 'Ana', nickname: 'Aninha', avatar: '⚽' });
+    assert.deepEqual(screen.at(-1)[1].today, { ...routine, childName: 'Aninha', avatar: '⚽' });
+    player.push({ name: 'Ana', nickname: '', avatar: '🏆' });
+    assert.deepEqual(screen.at(-1)[1].today, { ...routine, childName: 'Ana', avatar: '🏆' });
+    stream('memberships', 'adult-a').push({ ...member, active: false });
+    assert.equal(player.stopped, true);
+    player.push({ name: 'Ana', nickname: 'Ana', avatar: '⚽' });
+    assert.deepEqual(screen.at(-1), ['denied', undefined]);
+  } finally {
+    stop();
+  }
+});

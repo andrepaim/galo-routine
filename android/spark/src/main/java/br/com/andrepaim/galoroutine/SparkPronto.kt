@@ -17,7 +17,7 @@ internal class SparkPronto(context: Context) {
     fun labels(childName: String): JSONObject = JSONObject()
         .put("appTitle", view.getString("title"))
         .put("todayTitle", today.getString("title"))
-        .put("todayHeadline", labels.getValue("masthead").format(childName.substringBefore(' ')))
+        .put("todayHeadline", labels.getValue("masthead").format(childName))
         .put("todayBalance", labels.getValue("balance"))
         .put("todayTasks", labels.getValue("tasks"))
 }

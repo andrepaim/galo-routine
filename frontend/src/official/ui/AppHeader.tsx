@@ -4,6 +4,7 @@ import { Icon } from './Icon';
 
 interface AppHeaderProps {
   title: string;
+  avatar?: string;
   subtitle: string;
   starBalance: number;
   /** `labels.todayBalance`; default "Saldo de estrelas". */
@@ -12,7 +13,7 @@ interface AppHeaderProps {
   onAccount: () => void;
 }
 
-export function AppHeader({ title, subtitle, starBalance, balanceLabel, onAccount }: AppHeaderProps) {
+export function AppHeader({ title, avatar, subtitle, starBalance, balanceLabel, onAccount }: AppHeaderProps) {
   return (
     <header className="flex flex-wrap items-center gap-3">
       <div className="flex min-w-[8rem] flex-1 basis-0 items-center gap-3">
@@ -22,7 +23,7 @@ export function AppHeader({ title, subtitle, starBalance, balanceLabel, onAccoun
         </button>
         <div className="flex min-w-0 flex-1 flex-col">
           <h1 className="font-display text-2xl font-black leading-7 tracking-[-0.3px] text-chalk [overflow-wrap:anywhere]">
-            {title}
+            {title}{avatar && <span aria-hidden="true"> {avatar}</span>}
           </h1>
           <p className="text-[0.8125rem] font-bold leading-[1.125rem] text-mist">{subtitle}</p>
         </div>
