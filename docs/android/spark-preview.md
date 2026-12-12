@@ -8,6 +8,8 @@ Install the signed Galo Stars APK over the previous Spark pilot, or open the com
 4. Close the app after viewing a headline, then reopen it and finish another task. The newest unseen story comes first. Android and the website share the household’s reading history. Once all the stories have appeared, the least recently seen one returns marked **Já lida**.
 5. Sign out with the crest and **Sair**, then choose an unenrolled account to verify access isolation. The operator enrolls the initial household owner.
 
+On Android or the web, open your own task under **Aguardando aprovação**, tap **Retirar envio**, then confirm. It returns to Hoje as available while the assignment is still open. A review that finishes first takes precedence. Your balance stays the same when you withdraw a pending task.
+
 ## Complete a task offline on Android
 
 1. In Spark.10, sign in and open **Hoje** while connected. Once today's tasks appear, you can disconnect and keep using the saved routine under the same Google session. Android can show it for up to 12 hours, until midnight in São Paulo, or until the device reboots, whichever comes first.
