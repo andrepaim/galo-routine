@@ -396,17 +396,34 @@ test('pending submission requires a matching receipt, assigned task, caller UID,
 test('Firestore enforces a narrow server-time submission window and keeps review open afterward', async () => {
   const child = client('child');
   const parent = client('parent');
-  const now = Date.now();
-  const opensAt = now + 700;
-  const closesAt = opensAt + 1250;
+  // Anchor the test to Firestore, whose clock may differ from Node on WSL or CI.
+  async function serverTime() {
+    let now;
+    await environment.withSecurityRulesDisabled(async context => {
+      const clock = doc(context.firestore(), 'testClock/server');
+      await setDoc(clock, { now: serverTimestamp() });
+      now = (await getDocFromServer(clock)).get('now').toMillis();
+    });
+    return now;
+  }
+  async function afterBoundary(at) {
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const remaining = at - await serverTime();
+      if (remaining < 0) return;
+      await wait(remaining + 30);
+    }
+    assert.fail('Firestore did not reach the test boundary');
+  }
+  const opensAt = await serverTime() + 1200;
+  const closesAt = opensAt + 2000;
   await fixtures({ [day]: windowAt(opensAt, closesAt) });
   await assertFails(submit(child, 'child', 'bag', randomUUID()));
-  await wait(Math.max(0, opensAt - Date.now() + 20));
+  await afterBoundary(opensAt);
   const id = randomUUID();
   await assertSucceeds(submit(child, 'child', 'bag', id));
   const { submittedAt } = (await assertSucceeds(read(child, completion('bag')))).data();
   assert.ok(submittedAt.toMillis() >= opensAt && submittedAt.toMillis() < closesAt);
-  await wait(Math.max(0, closesAt - Date.now() + 20));
+  await afterBoundary(closesAt);
   await assertFails(submit(child, 'child', 'read', randomUUID()));
   await assertSucceeds(approve(parent, 'parent', 'bag', id));
   assert.equal((await assertSucceeds(read(child, ledger('bag')))).data().submissionId, id);

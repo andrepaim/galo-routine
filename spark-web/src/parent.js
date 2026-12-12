@@ -9,6 +9,11 @@ const empty = { items: [], requests: [] };
 // A grant lives only in this tab and only for the same verified account + household.
 export function createPanel({ store, user, google, familyId, childName, isCurrent, update }) {
   let review, generation = 0, timer, expires = 0, proofId;
+  let stopProof;
+  function clearProof() {
+    stopProof?.();
+    stopProof = proofId = undefined;
+  }
   const publish = value => {
     review = value;
     if (isCurrent()) update();
@@ -17,7 +22,7 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     generation++;
     clearTimeout(timer);
     expires = 0;
-    proofId = undefined;
+    clearProof();
     if (review) publish({ status: 'locked', message });
   }
   const hide = () => { if (document.hidden && expires) lock(); };
@@ -31,6 +36,7 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     generation++;
     clearTimeout(timer);
     expires = 0;
+    clearProof();
     publish(undefined);
   }
 
@@ -39,15 +45,16 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     const { type, requestId } = action;
     if (type === 'closeTaskReview') return lock();
     if (type === 'clearReviewProof') {
-      proofId = undefined;
+      clearProof();
       return publish({ ...review, proof: undefined });
     }
+    if ((type === 'openTaskReview' && review.status !== 'locked') || review.busy) return;
+    clearProof();
     const ticket = ++generation;
     const same = () => ticket === generation && isCurrent();
     const valid = () => same() && !document.hidden && Date.now() < expires;
     const data = parentData(store.db, familyId, user, valid);
     if (type === 'openTaskReview') {
-      if (review.status !== 'locked') return;
       publish({ status: 'unlocking' });
       try {
         const result = await reauthenticateWithPopup(user, google);
@@ -68,6 +75,16 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     if (type === 'loadTaskProof') {
       proofId = requestId;
       publish({ ...review, proof: { status: 'loading', requestId } });
+      const expired = () => {
+        if (valid() && requestId === proofId) {
+          clearProof();
+          publish({ ...review, proof: { status: 'empty', requestId } });
+        }
+      };
+      stopProof = store.watch(['families', familyId, 'taskDays', action.day, 'completions', action.taskId], snap => {
+        if (!snap.metadata.fromCache && (snap.data()?.status !== 'pending' ||
+            snap.data()?.submissionId !== action.submissionId)) expired();
+      }, expired);
       let proof;
       try { proof = { ...await data.proof(action), status: 'ready' }; }
       catch { proof = { status: 'error', message: failure }; }
@@ -75,20 +92,21 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
       return;
     }
     if (type === 'invite') {
+      publish({ ...review, busy: true });
       let ok = false;
       try { await data.write(action); ok = true; } catch { /* show a recoverable error */ }
-      if (valid()) publish({ ...review, inviteResult: { requestId, ok } });
+      if (valid()) publish({ ...review, busy: false, inviteResult: { requestId, ok } });
       return;
     }
     if (['loadFamily', 'savePlayer', 'removeMember'].includes(type)) {
-      publish({ ...review, family: { ...review.family, state: 'loading' } });
+      publish({ ...review, busy: true, family: { ...review.family, state: 'loading' } });
       try {
         if (type !== 'loadFamily') await data.write(action);
         const roster = await data.roster(childName);
         const result = type === 'savePlayer' ? 'saved' : type === 'removeMember' ? 'removed' : undefined;
-        if (valid()) publish({ ...review, family: { ...roster, state: 'ready', result } });
+        if (valid()) publish({ ...review, busy: false, family: { ...roster, state: 'ready', result } });
       } catch {
-        if (valid()) publish({ ...review, family: { state: 'error' } });
+        if (valid()) publish({ ...review, busy: false, family: { state: 'error' } });
       }
       return;
     }
@@ -140,6 +158,7 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     handle, get review() { return review; },
     close() {
       stop();
+      clearProof();
       generation++;
       clearTimeout(timer);
       review = undefined;

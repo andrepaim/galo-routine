@@ -6,7 +6,7 @@ Firebase Authentication handles Google sign-in. Firestore stores the family’s 
 
 | Path | Allowed client access | Document |
 | --- | --- | --- |
-| `memberships/{uid}` | Single document get by that UID using a verified Google sign-in | `active` boolean and `familyId` ID |
+| `memberships/{uid}` | Self read with Google sign-in, or an owner query filtered by active membership and family ID | `active` boolean and `familyId` ID |
 | `families/{familyId}/views/today` | Single document get by a verified Google user with active membership for that family | `childName`, `starBalance`, `tasks`, and optional Firestore `updatedAt` timestamp |
 
 Family and task IDs use 1–80 ASCII letters, digits, underscores or hyphens. `childName` has 1–80 characters. `starBalance` is an integer from 0 to 1,000,000. `tasks` holds up to 12 entries with `id`, `name` (1–120 characters), `starValue` (integer from 0 to 1,000), and optional `status` (`pending` or `done`, with `pending` as the default).
@@ -15,9 +15,11 @@ An operator establishes the household. An owner can then invite additional verif
 
 ## Joining a household
 
-The owner must also have an active reviewer grant. In the unlocked Android parent panel, create or cancel an invitation using an exact Google email address. No email is sent. An invite reveals the inviting account’s email and requested role to the recipient. The recipient can accept or decline on Android or the companion site.
+The owner must also have an active reviewer grant. In the unlocked Android or web parent panel, create or cancel an invitation using an exact Google email address. No email is sent. An invite reveals the inviting account’s email and requested role to the recipient. The recipient can accept or decline on Android or the companion site.
 
-Firestore stores a single pending document at `familyInvites/{lowercaseEmail}`. Only the recipient can read it. No client may enumerate invitations. Acceptance consumes it atomically with a new membership and, for a parent invitation only, a reviewer grant. The server verifies the inviting owner still has access. Both acceptance and decline check the currently displayed invitation ID in a transaction. An existing membership, including a revoked one, blocks joining. An operator must resolve those cases. Cancelling a pending invitation does not revoke an accepted membership.
+Firestore stores a single pending document at `familyInvites/{lowercaseEmail}`. Only the recipient can read it. No client may enumerate invitations. Acceptance consumes it atomically with a new membership and, for a parent invitation only, a reviewer grant. The server verifies the inviting owner still has access. Both acceptance and decline check the currently displayed invitation ID in a transaction. An owner removal atomically marks the membership inactive with a server timestamp and removes the reviewer and directory entries. A later invitation to the same household can restore access. Active memberships, other households and operator revocations block joining.
+
+The owner can edit the revisioned name, nickname and avatar in `views/player`. All members can read it. Only the owner can read `memberDirectory`, where new members register their verified addresses. Earlier enrollments without addresses appear by shortened account ID. [Backup, recovery and attachment retention](../docs/spark-operations.md) Cancelling a pending invitation does not revoke an accepted membership.
 
 Invitations expire for access purposes after 24 hours. The document stays until declined, cancelled, replaced or removed by an operator. Treat email paths and invitation documents as private. No invitation contents belong in logs, screenshots or a public backup.
 
@@ -40,7 +42,7 @@ In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM
 
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. A submission can pass `expectedName` and `expectedStars` from the confirmation prompt so a concurrent edit returns `assignment-changed`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
-Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Spark.8 Android can save child submissions locally, then recheck membership and retry the original receipt ID. It verifies current assignment details before writing a new submission. A receipt can acknowledge a previous commit after the task day closes. A new submission still needs an eligible day and assignment. Server-issued unlocks for shared accounts remain open. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. Android uses the phone’s screen lock initially and supports an optional local parent PIN. The web panel asks for Google reauthentication. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Spark.8 Android can save child submissions locally, then recheck membership and retry the original receipt ID. It verifies current assignment details before writing a new submission. A receipt can acknowledge a previous commit after the task day closes. A new submission still needs an eligible day and assignment. Server-issued unlocks for shared accounts remain open. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Private task attachments on Android
 
@@ -52,7 +54,7 @@ Approval, refusal and withdrawal end client read access to that proof. The separ
 
 ## Family prizes
 
-In the unlocked Android parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one open request. A new request archives the previous delivered, declined or refunded receipt atomically. Optional stock decreases at approval. A refund returns the original stars and any stock used before delivery. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
+In the unlocked Android or web parent panel, an active reviewer can create, edit and archive prizes and set their star costs. Members can see the family’s catalog and request an affordable prize from Android or the web. Each prize ID accepts one open request. A new request archives the previous delivered, declined or refunded receipt atomically. Optional stock decreases at approval. A refund returns the original stars and any stock used before delivery. A request leaves the balance in place. An approval spends the saved price only if the balance still covers it. Declining a request or marking an approved prize delivered leaves the balance in place. The Prêmios screen shows the current status of each requested prize, including archived prizes with a request.
 
 | Document | Who can use it |
 | --- | --- |

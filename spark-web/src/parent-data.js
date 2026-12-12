@@ -143,8 +143,15 @@ export function parentData(db, familyId, user, valid) {
         }
         case 'removeMember':
           if (uid === action.uid) throw Error('Cannot remove owner');
-          return writeBatch(db).update(member(action.uid), { active: false, removedAt: serverTimestamp() })
-            .delete(path('reviewers', action.uid)).delete(path('memberDirectory', action.uid)).commit();
+          return runTransaction(db, async tx => {
+            const role = path('reviewers', action.uid);
+            const entry = path('memberDirectory', action.uid);
+            const [parent, named] = await Promise.all([tx.get(role), tx.get(entry)]);
+            assertCurrent(valid);
+            if (parent.exists()) tx.delete(role);
+            if (named.exists()) tx.delete(entry);
+            tx.update(member(action.uid), { active: false, removedAt: serverTimestamp() });
+          });
         default: throw Error('Unknown parent action');
       }
     },

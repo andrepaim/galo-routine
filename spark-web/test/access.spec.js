@@ -627,3 +627,42 @@ test('parent browser reauthenticates before opening the dashboard, edits a routi
     await deleteApp(admin);
   }
 });
+
+test('web owner sets the player, removes a member and loses access to the panel after revocation', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const address = 'owner-' + randomUUID() + '@example.invalid';
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+    const { uid } = await getAuth(admin).getUserByEmail(address);
+    const household = db.collection('families').doc(randomUUID());
+    const role = household.collection('reviewers').doc(uid);
+    const child = db.collection('memberships').doc(randomUUID());
+    const membership = { active: true, familyId: household.id };
+    await db.batch().set(household, { ownerUid: uid, kind: 'spark-family-v1' })
+      .set(db.doc('memberships/' + uid), membership).set(role, { active: true }).set(child, membership)
+      .set(household.collection('views').doc('today'), { childName: 'Jogador', tasks: [], starBalance: 0 }).commit();
+    await expect(page.getByText('Oi, Jogador!')).toBeVisible();
+    const sheet = await openAccount(page);
+    const opening = page.waitForEvent('popup');
+    await sheet.getByText('Área dos pais').click();
+    const popup = await opening;
+    await popup.getByText(address, { exact: false }).first().click();
+    await page.getByText('Perfil e família').click();
+    await page.getByLabel('Apelido (opcional)').fill('Craque');
+    await page.getByRole('button', { name: 'Salvar perfil' }).click();
+    await expect(page.getByText('Perfil salvo.')).toBeVisible();
+    await page.getByText('Remover acesso').click();
+    await page.getByText('Confirmar remoção').click();
+    await expect(page.getByText('Acesso removido.')).toBeVisible();
+    expect((await child.get()).get('active')).toBe(false);
+    await role.update({ active: false });
+    await expect(page.getByText('Painel dos Pais')).toHaveCount(0);
+    await expect(page.getByText('Oi, Craque!')).toBeVisible();
+    await expect((await openAccount(page)).getByText('Área dos pais')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
