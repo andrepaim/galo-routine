@@ -4,7 +4,7 @@ Start with the [official Android/Firebase README](README.md) and the [Android bu
 
 ## Official product design
 
-Use the original Galo Stars web interface as the visual source for both Firebase clients. Preserve the composition of the Google login, the child’s Hoje screen and task emojis, the confirmation, bouncing stars, Galo headline and rewards. Keep the current bottom navigation for Hoje, Prêmios and Notícias. A visual redesign is a separate product decision. Edit the shared React components so the website and Android WebView receive the same change. [Official design reference and verification](docs/android/official-design.md)
+Both Firebase clients use the matchday design: black, white and one gold, the bundled Nunito and Barlow Condensed fonts, and drawn icons instead of interface emoji. Task and reward emoji are family content and stay. Edit `frontend/src/official/ui/` (mounted by `frontend/src/official/App.tsx`) so the Android WebView and the website receive the same change. Do not restyle the shared components in `frontend/src/components/` or `frontend/src/original/` for the official app: the legacy site and the original-design demo use them, and CI pixel-compares the demo. Keep the bottom navigation for Hoje, Prêmios and Notícias. [Official design reference and verification](docs/android/official-design.md) · [Design spec: tokens, measurements and states](docs/android/redesign-instructions.md)
 
 ## Legacy projects
 

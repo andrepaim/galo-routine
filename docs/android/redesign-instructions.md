@@ -1,21 +1,21 @@
 # Galo Stars redesign: implementation instructions
 
-Status: proposal, not yet adopted. Visual reference (review of the current app, seven playable screens, visual system): https://claude.ai/artifact/2YfjJXD8ppabCxiM12uLU6
+Status: adopted in `1.0.0-spark.6`. [What each screen does now](official-design.md). Visual reference (review of the current app, seven playable screens, visual system): https://claude.ai/artifact/2YfjJXD8ppabCxiM12uLU6
 
 The direction is "the matchday kit": black, white and one gold, a jersey-stripe motif, a drawn icon set instead of emoji, and a celebration that bursts instead of hopping. Navigation (Hoje, Prêmios, Notícias), the one-tap task flow, the data contract and all Portuguese copy stay as they are unless a section below says otherwise.
 
-## 1. Decide before starting
+## 1. Decision: a fork of the official UI
 
-**This replaces the "official product design" rule.** `CLAUDE.md` and `docs/android/official-design.md` currently say to preserve the original composition, typography, colours and emoji. Adopting this proposal means rewriting both (see section 8).
+**This replaced the "official product design" rule.** `CLAUDE.md` and `docs/android/official-design.md` now describe the matchday design.
 
-**Fork the official UI instead of editing the shared components (recommended).** `components/child/*`, `components/galo/*`, `FamilyAccess.tsx` and `original/navigation.css` are also rendered by the legacy `pages/Child.tsx` and by the original-design demo, and `frontend/e2e-original/child.spec.ts` pixel-diffs that demo against commit `f71cc42` (limit 0.1%). Any restyle of those files fails that suite.
+**The official UI is a fork; the shared components are not edited.** `components/child/*`, `components/galo/*`, `FamilyAccess.tsx` and `original/navigation.css` are also rendered by the legacy `pages/Child.tsx` and by the original-design demo, and `frontend/e2e-original/child.spec.ts` pixel-diffs that demo against commit `f71cc42` (limit 0.1%). Any restyle of those files fails that suite.
 
-- Put the new components in `frontend/src/official/ui/` and import them from `official/App.tsx` and `official/AuthScreen.tsx`.
+- The new components live in `frontend/src/official/ui/` and are imported by `official/App.tsx`, `official/AuthScreen.tsx` and the parent screens. They import nothing from `frontend/src/components/`.
 - Both Firebase clients (the Android WebView and `spark-web`) mount `official/App.tsx`, so both get the redesign from one change.
 - The legacy site and the original demo stay pixel-identical, so `frontend/e2e-original/*` and `frontend/e2e/*` keep passing untouched.
 - When the legacy server is finally removed, delete the old components.
 
-If you would rather restyle the shared components in place, you must also retire or re-baseline `e2e-original` and fix `frontend/e2e/02-child-screen.spec.ts` (it triple-clicks the hen emoji to reach the parent PIN).
+Restyling the shared components in place would mean retiring or re-baselining `e2e-original` and fixing `frontend/e2e/02-child-screen.spec.ts` (it triple-clicks the hen emoji to reach the parent PIN).
 
 ## 2. Tokens
 
@@ -50,15 +50,7 @@ The WebView blocks the network (`blockNetworkLoads = true`, CSP `font-src 'self'
 npm --prefix frontend i @fontsource-variable/nunito @fontsource/barlow-condensed
 ```
 
-In a new `frontend/src/official/theme.css`, imported by `official/mount.tsx` after `index.css`:
-
-```css
-@import '@fontsource-variable/nunito/wght.css';
-@import '@fontsource/barlow-condensed/latin-600.css';
-@import '@fontsource/barlow-condensed/latin-700.css';
-```
-
-Check the exact family names in the installed packages' CSS (expected `Nunito Variable` and `Barlow Condensed`), and prefer the `latin` subset files to keep the APK small. Then add to Tailwind `fontFamily`: `display: ['Nunito Variable', 'Segoe UI', 'system-ui', 'sans-serif']` and `score: ['Barlow Condensed', 'Arial Narrow', 'sans-serif']`.
+`frontend/src/official/theme.css`, imported by `official/mount.tsx` after `index.css`, declares `@font-face` rules for the `latin` subset files only, to keep the APK small: `@fontsource-variable/nunito/files/nunito-latin-wght-normal.woff2` as `Nunito Variable` (weights 200–1000) and `@fontsource/barlow-condensed/files/barlow-condensed-latin-{600,700}-normal.woff2` as `Barlow Condensed`. Tailwind `fontFamily` has `display: ['Nunito Variable', 'Segoe UI', 'system-ui', 'sans-serif']` and `score: ['Barlow Condensed', 'Arial Narrow', 'sans-serif']`.
 
 | Role | Face | Size / line | Weight |
 | --- | --- | --- | --- |
@@ -92,6 +84,10 @@ Create `frontend/src/official/ui/Icon.tsx`: one component, `viewBox="0 0 24 24"`
 | `logout` | `M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4M6 12h9` | "Sair" link |
 | `gift` | `M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1-3-5-3.5-5-1s3 1 5 1zM12 7c1-3 5-3.5 5-1s-3 1-5 1z` | 🎁, reward without emoji |
 
+`Icon.tsx` also has `plus`, `close`, `back` and `calendar`, used by the parent tools and the declined reward state.
+
+Star amounts outside the coins and the balance pill use `StarAmount.tsx`: the star icon and the number in `score` gold (or gold-ink on a gold fill), with the unit ("1 estrela", "5 estrelas") shown or kept for screen readers only.
+
 Emoji policy: remove every emoji used as interface (🐔 ✅ ⭐ 🎁 🎉 ⏳ 🏆 📝 and the ▲▼ glyphs). Keep `task.emoji` and `reward.emoji`, which are the family's own content, and always render them inside a tile (`raised` background, fixed size, centred). Fallbacks: `today` icon for a task without emoji, `gift` for a reward without one.
 
 Crest: one treatment everywhere, the black crest SVG on a `chalk` disc (44 px in the header, 32 px in the headline sheet, 132 px with a 4 px gold ring on sign-in). Drop `GaloBadge`'s `invert` and `glow` variants and its star glyph from the official UI.
@@ -120,12 +116,12 @@ All paths are under `frontend/src/official/ui/` unless noted. Keep every string 
 | `pending` or none, first available one | 2 px gold border | time + gold caps tag "Próxima" | 2 px gold outline, `+N` in gold |
 | `pending` or none | no border | time | 2 px gold outline, `+N` in gold |
 | `rejected` | no border | `refresh` icon + "Pode enviar novamente" in chalk | gold outline |
-| `submitted` | no border, not a button | `clock` icon + "Aguardando aprovação" in mist | 2 px dashed `#B8922A`, `+N` in `#E0B64A` |
+| `submitted` | no border, disabled | `clock` icon + "Aguardando aprovação" in mist | 2 px dashed `#B8922A`, `+N` in `#E0B64A` |
 | `done` | transparent with 2 px `raised` border, tile at 55% opacity, name in mist | `check` icon + "Concluída" | solid gold, `+N` in gold-ink |
-| no `day` (not submittable) | 60% opacity, not a button | "Envio indisponível" | outline in `ash` |
+| no `day` (not submittable) | 60% opacity, disabled | "Envio indisponível" | outline in `ash` |
 
-  Today these status labels are `sr-only` in `ChildRoutine.tsx`, so "submitted" and "done" look identical. Make them visible text and keep them in the accessible name.
-- The whole row stays one `<button>`; the coin is the visual affordance. Add the pressed state from section 2.
+  In the old `ChildRoutine.tsx` these status labels were `sr-only`, so "submitted" and "done" looked identical. They are now visible text and part of the accessible name.
+- The whole row stays one `<button>`; the coin is the visual affordance. Rows that cannot be sent (`submitted`, `done`, no `day`, or while a submission is in flight) are disabled buttons, so their state stays in the accessible name and the row keeps its role across updates. Actionable rows have the pressed state from section 2.
 - Empty day: keep "Dia Livre!" and its sentence, on a `surface` card, without the 🎉.
 
 ### 5.3 Confirmation (`TaskConfirmSheet.tsx`)
@@ -162,7 +158,7 @@ Particle technique (no library, no per-particle keyframes): each particle is a z
 .fly-c { animation: fly-c .9s cubic-bezier(.12,.8,.2,1) both }
 ```
 
-Angles used in the mock-up (degrees from straight up; class): −80 a, −55 b, −30 c, −12 b, 8 c, 28 b, 52 b, 80 a, 110 a, 138 b, −138 b, −110 a, with `animation-delay` between 0 and 100 ms. Keep the longest throw (`c`) within ±35° of vertical so nothing leaves a 320 px wide screen, and keep 150°–210° empty so nothing lands on the text.
+Angles (degrees from straight up; class): the mock-up's twelve, −80 a, −55 b, −30 c, −12 b, 8 c, 28 b, 52 b, 80 a, 110 a, 138 b, −138 b, −110 a, plus −42 a, 40 a, −68 b and 66 b to reach the maximum of 16, with `animation-delay` between 0 and 100 ms. `Celebration.tsx` orders the table so that any first 8 or more are balanced left and right. Keep the longest throw (`c`) within ±35° of vertical and keep 150°–210° empty so nothing lands on the text. On narrow or short viewports the burst is scaled down (to no less than 0.3) so every particle lands on screen.
 
 Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion: reduce)` shows the final state with a fade only; give particles a stable hook such as `data-particle` for tests. When the last task of the day is finished, use "Dia completo!" as the word and the maximum particle count.
 
@@ -170,13 +166,13 @@ Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion
 
 - Shared card anatomy: a 10 px jersey-stripe trim at the top (replaces the 160 px crest header), source pill (score caps, gold on gold-tint) and date in mist 12 px, headline 22/28 900 (keep the four-line clamp), summary 15/22 600 mist (keep the three-line clamp and the "same as title" rule), primary "Ler artigo completo" with the `external` icon (flat gold, no gradient, no glow).
 - After a task: bottom sheet with `aria-label="Notícias do Galo"`, a 32 px crest disc and the gold caps kicker "Notícias do Galo", then the card content, then a text button "Fechar". Loading, empty and error states keep their current strings in the headline slot, with "Tentar novamente" as the primary on error.
-- Notícias tab: the featured story as a card (no "Fechar"), then a "Mais notícias" list of the remaining `news.items` (title 15/20 800, "source · date" in ash, `chevron`). Tapping a row features it. This replaces the underlined "Próxima notícia" link; if you want the smaller change, keep the link but style it as a secondary button.
+- Notícias tab: the featured story as a card (no "Fechar"), then a "Mais notícias" list of the remaining `news.items` (title 15/20 800, "source · date" in ash, `chevron`). Tapping a row features it. This replaces the underlined "Próxima notícia" link.
 
 ### 5.6 Prêmios (`RewardCard.tsx`)
 
 - Header per 5.1. No "Oi, Vitor!", no collapsible "Meus Prêmios (3)", no "Ver todos" toggle on this tab.
 - Card: `surface`, radius 20, padding 14. Emoji tile 52 px with `reward.emoji` (the field is already in `contract.ts` and sent by `SparkRoutine.toJson`, but `ChildRewards` ignores it), name 16/20 800, optional description 13 px mist, cost line with the star icon and "{n} estrelas" in score 18 gold.
-- States: affordable → gold "Resgatar" button (44 px). Requested → outlined pill with the `clock` icon and "Pedido!". Not affordable or out of stock → `lock` icon instead of a button, plus a progress bar (`raised` track, gold fill at `balance / cost`) and "Faltam N" in mist. This replaces the grey disabled button.
+- States: affordable → gold "Resgatar" button (44 px). Requested → outlined pill with the `clock` icon and "Pedido!". Not affordable → `lock` icon instead of a button, plus a progress bar (`raised` track, gold fill at `balance / cost`) and "Faltam N" ("Falta 1") in mist. Out of stock (a limited prize with quantity 0) → `lock` and "Esgotado" in mist under the cost, without the bar. This replaces the grey disabled button.
 - Loading, error and empty states keep their strings; the empty state uses the `gift` icon instead of 🎁.
 
 ### 5.7 Sign-in and access states (`AccessScreen.tsx`, used by `AuthScreen.tsx`)
@@ -184,14 +180,14 @@ Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion
 - Ground `pitch` instead of navy `#111827`.
 - Top: a 340 px full-width panel of 39 px chalk and black stripes with a slanted bottom edge (`clip-path: polygon(0 0, 100% 0, 100% 80%, 0 100%)`). Overlapping its edge, the crest on a 132 px chalk disc with a 4 px gold ring and an 8 px pitch halo. This fixes the current crest, which is black artwork on a navy ground.
 - "Galo Stars" 40/44 900 in chalk followed by the `star` icon in gold (not the emoji), the existing tagline in mist 16/24, the white "Entrar com Google" button full width and 56 px high with the existing `google-g.png`, and the family note in ash 13 px with the `lock` icon (today it is `#4B5563` on navy, 2.3:1).
-- The thirteen other states in `AuthScreen.tsx` keep their titles and messages in the same layout: title in chalk (gold is reserved for the wordmark), `detail` in `#E0B64A`, primary action as a gold button, "Sair" as a secondary button. On short or landscape viewports shrink the stripe panel to 30% of the height so the action stays above the fold.
-- `labels.appTitle` comes from `pronto/generated-spark/view.json` as "Galo Stars ⭐"; drop the emoji at the source.
+- The thirteen other states in `AuthScreen.tsx` keep their titles and messages in the same layout: title 28/34 900 in chalk (gold is reserved for the wordmark), `detail` in `#E0B64A`, primary action as a gold button, "Sair" as a secondary button. On short or landscape viewports shrink the stripe panel to 30% of the height so the action stays above the fold.
+- `labels.appTitle` comes from `pronto/generated-spark/view.json`; `pronto/spark.cue` now sets it to "Galo Stars" without the emoji.
 
 ### 5.8 Account sheet (`AccountSheet.tsx`)
 
 - Bottom sheet opened from the crest button: 56 px rows on `raised`. "Área dos pais" with `lock` (only when `snapshot.review` exists, disabled while `review.status === 'unlocking'`, dispatching `openTaskReview`), "Atualizar" with `refresh`, and "Sair" with `logout` (keep `id="logout"`).
 - When `review.status === 'locked'` carries a `message`, show it inside the sheet as a `role="alert"` line in `danger`, and keep the sheet open.
-- Remove the footer of gold and underlined text buttons ("Área dos pais", "Atualizar", "Sair") from every tab. A child can currently sign the family out with one stray tap.
+- Remove the footer of gold and underlined text buttons ("Área dos pais", "Atualizar", "Sair") from every tab. With it, a child could sign the family out with one stray tap.
 - Add the sheet to `hasOverlay` and to the Back / Escape handler in `App.tsx`.
 
 ### 5.9 Bottom navigation (`official/ui/navigation.css`)
@@ -212,7 +208,7 @@ Mock-ups: the "Conta e opções", "Área dos pais" and "Área dos pais, tudo rev
 - Status line under the card: "Registrando decisão…" in mist while busy; success ("Tarefa aprovada." / "Tarefa recusada.") in chalk with a gold check badge instead of green text; failures in `danger` with `role="alert"`.
 - Section title "Aguardando Aprovação (n)" in mist 16 px 800 with the `clock` icon, replacing the ⏳.
 - Approval card: `surface`, radius 20, padding 14, no gold border. Emoji tile 44 px (`today` icon when there is no emoji, replacing 📝), name 16/20 800, then one meta line: star icon with "N estrelas" in score gold (replacing ⭐) and the submission time with a small `clock` in ash.
-- Actions on their own full-width row, 48 px high: "Recusar" as a `danger` outline button (flex 1) and "Aprovar" as the gold primary with the `check` icon (flex 1.6). This is a copy change from "Não" / "Sim", which answer a question the screen never asks; the `aria-label`s "Recusar {name}" and "Aprovar {name}" stay. If you prefer to keep "Não" / "Sim", only the labels change.
+- Actions on their own full-width row, 48 px high: "Recusar" as a `danger` outline button (flex 1) and "Aprovar" as the gold primary with the `check` icon (flex 1.6). This is a copy change from "Não" / "Sim", which answered a question the screen never asks; the `aria-label`s "Recusar {name}" and "Aprovar {name}" stay.
 - Empty state: a `surface` card with a gold check badge and the existing sentence "Nenhuma tarefa aguardando aprovação neste dia."
 - Loading and error keep their strings, in mist and `danger`. "Voltando para o modo filho…" is centred on `pitch`.
 
@@ -234,7 +230,7 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 - "+ Nova tarefa" (`#routine-create`): full-width primary, 52 px, `plus` icon, the text without the "+".
 - Task row (a `<button data-task-id>` when active): `surface`, radius 20, padding `10px 12px`, min-height 68. Emoji tile 44 px, name 16/20 800, meta line in mist 13 px with the recurrence ("Todo dia" or the weekday list) and, when set, a `clock` and the time. Right: star and value in score 18 gold, then `chevron` in ash.
 - Archived rows are not buttons: 60% opacity, no chevron.
-- Weekday picker: seven round 44 px toggles in one row (they shrink to 40 px under 340 px), `aria-pressed`. On: gold fill, gold-ink letter. Off: `raised`, mist letter. Keep the `routine-day-N` ids and the accessible names.
+- Weekday picker: seven round 44 px toggles in one row (they shrink to 40 px under 340 px), `aria-pressed`, each showing the initial of the day (D S T Q Q S S) with the full day name as its accessible name. On: gold fill, gold-ink letter. Off: `raised`, mist letter. Keep the `routine-day-N` ids.
 - Fields in order: Nome da tarefa, Emoji / Ícone and Valor em estrelas side by side, Dias da semana, Horário (opcional).
 
 ### 5.13 Reward manager (`official/RewardManager.tsx`) and reward states on Prêmios
@@ -250,6 +246,7 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 | --- | --- | --- |
 | none, affordable | gold "Resgatar" | none |
 | none, not affordable | `lock` | progress bar and "Faltam N" |
+| none, out of stock | `lock` | "Esgotado" in mist |
 | `pending` | outlined `gold-soft` pill, `clock`, "Pedido!" | "Aguardando aprovação" in mist |
 | `approved` | gold-tint pill with gold border, `check`, "Aprovado" | "Aguardando entrega" in mist |
 | `delivered` | gold disc with the `gift` icon in gold-ink | "Prêmio entregue" in chalk |
@@ -259,9 +256,9 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 
 - `res/values/styles.xml`: `spark_access_background` `#111827` → `#0C0C0D`. This also fixes the window background, the root frame behind the transparent system bars, the pre-paint WebView colour and the host error view.
 - `res/values-v31/styles.xml`: the splash background follows the same colour.
-- `SparkWebView.kt`: set `ROUTINE_BAR_COLOR` to the same `#0C0C0D`; `show()` then no longer needs to switch colours between access and routine states.
+- `SparkWebView.kt`: the separate routine bar colour is gone; the host uses `spark_access_background` for every state, so `show()` no longer switches colours between access and routine states.
 - `frontend/official/index.html`: `theme-color` `#1A1A1A` → `#0C0C0D`.
-- Launcher: `spark_launcher` is a plain PNG copied from `frontend/public/icon-192.png` (no adaptive or monochrome layer). Replace it with an adaptive icon like the legacy module's `galo_icon.xml`: background `#FFC72C`, the crest vector as foreground with an 18% inset, and the same vector as the `monochrome` layer for themed icons. Point `windowSplashScreenAnimatedIcon` at it.
+- Launcher: `spark_launcher` was a plain PNG copied from `frontend/public/icon-192.png`. It is now an adaptive icon (`drawable/spark_launcher.xml`) like the legacy module's `galo_icon.xml`: background `spark_launcher_gold` `#FFC72C`, the crest vector (`spark_crest.xml`) as foreground through an 18% inset (`spark_launcher_crest.xml`), and the same inset vector as the `monochrome` layer for themed icons. `windowSplashScreenAnimatedIcon` points at it.
 - No change to the bridge, the CSP, the asset loader or the account chooser (system UI).
 
 ## 7. Accessibility and motion
@@ -272,20 +269,21 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 - Reduced motion: sheets and celebration fade only.
 - State is never colour-only: each task and reward state has an icon and a word.
 
-## 8. Tests and docs to update
+## 8. Tests and docs
 
-With the fork from section 1, only the official suites change. One trap: `SparkPage.kt` matches `innerText`, which CSS `text-transform: uppercase` changes, so compare case-insensitively (or keep caps labels out of what the Android test reads).
+Done in `1.0.0-spark.6`. With the fork from section 1, only the official suites changed. One trap remains: `SparkPage.kt` matches `innerText`, which CSS `text-transform: uppercase` changes, so compare case-insensitively (or keep caps labels out of what the Android test reads).
 
-| File | What changes |
+| File | What it checks now |
 | --- | --- |
-| `spark-web/test/access.spec.js` | Nav height 71 and background `rgb(16,17,16)` (around L85–86) → new height and `rgb(12,12,13)`. `.animate-bounce` count 8 (L99) → `[data-particle]` count. `.line-clamp-4` used to find the headline (L121, L148–151) → a role or test id. "⏳ Pedido!" → "Pedido!". "Próxima notícia" → the "Mais notícias" rows. "Atualizar" and `#logout` → open "Conta e opções" first. "Arrasou!" → accept any of the four words, or pin the first. |
-| `frontend/src/__tests__/screens/OfficialReview.test.tsx` | It clicks the text "Área dos pais", which moves from the footer into the account sheet, so open "Conta e opções" first. Update any query on "Sim" / "Não" if the labels become "Aprovar" / "Recusar". |
-| `android/spark/src/androidTest/.../SparkFirebaseEmulatorTest.kt` | "Sair" via `#logout` and "Área dos pais" need the account sheet opened first. "Arrasou!" as above. All other text checks ("Entrar com Google", "Oi, Vitor!", `nav a`, "Resgatar", "Pedido!", "Completar tarefa?", "Fiz sim!", "Conta sem acesso", "Usar outra conta") still hold if the copy is kept. |
-| `frontend/e2e-original/*`, `frontend/e2e/*`, `frontend/src/__tests__/*` | No change with the fork. |
-| `CLAUDE.md` ("Official product design") and `docs/android/official-design.md` | Rewrite to describe the new design and point to this file; the original demo becomes a historical reference. |
-| `README.md`, `docs/android/spark-preview.md`, `android/README.md`, `spark-web/README.md` | Re-capture the seven `screenshots/spark/*-spark2.png` and update the sentences that describe bouncing stars and the original look. |
+| `spark-web/test/access.spec.js` | Nav background `rgb(12, 12, 13)`; `[data-particle]` count `min(16, 8 + 2 × stars)` (16 on a complete day); the celebration found by role `status` and any of the five words; "Pedido!"; the "Mais notícias" rows; "Atualizar" and `#logout` through "Conta e opções". |
+| `frontend/src/__tests__/screens/OfficialReview.test.tsx` and the other official screen and component tests | Open "Conta e opções" before "Área dos pais"; "Aprovar" / "Recusar". |
+| `android/spark/src/androidTest/.../SparkFirebaseEmulatorTest.kt` | "Sair" and "Área dos pais" through the account sheet; any of the five celebration words. Screenshots and the test list are in `android/spark/src/androidTest/README.md`. |
+| `frontend/e2e-original/*`, `frontend/e2e/*` | Unchanged. |
+| `CLAUDE.md`, `docs/android/official-design.md`, `README.md`, `docs/android/spark-preview.md`, `android/README.md`, `spark-web/README.md` | Describe the matchday design with the `screenshots/spark/*-spark6.png` captures. |
 
 ## 9. Order of work
+
+All eight steps shipped in `1.0.0-spark.6`. The commands below remain the check after any change to the official UI.
 
 1. Foundations: tokens, `theme.css`, fonts, `Icon.tsx`, Android colours and `theme-color`. Nothing visible moves yet except the ground colour.
 2. Shell: header, account sheet (with the parents' entry), bottom navigation.

@@ -65,8 +65,8 @@ android {
         applicationId = sparkApplicationId
         minSdk = 30
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.0.0-spark.5"
+        versionCode = 6
+        versionName = "1.0.0-spark.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         listOf(
             "spark_firebase_project_id", "spark_firebase_app_id", "spark_firebase_api_key", "spark_google_web_client_id"

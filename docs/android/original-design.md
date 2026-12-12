@@ -1,6 +1,6 @@
 # Galo · Original
 
-[Open the interactive preview](https://galo-routine-spark.web.app/original/) or [install the Android prerelease](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-original.1). This separate demo is the design target for task completion in the [official Android/Firebase app](../../README.md). It combines the web app’s child screen, task emojis, confirmation, bouncing stars and news card with the three Android destinations **Hoje**, **Prêmios** and **Notícias**.
+[Open the interactive preview](https://galo-routine-spark.web.app/original/) or [install the Android prerelease](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-original.1). This separate demo keeps the earlier web design, which was the design target for the [official Android/Firebase app](../../README.md) until `1.0.0-spark.6` adopted the matchday design. It combines the web app’s child screen, task emojis, confirmation, bouncing stars and news card with the three Android destinations **Hoje**, **Prêmios** and **Notícias**.
 
 On **Hoje**, tap an available task, confirm, and watch the stars give way to the Galo headline. **Prêmios** opens the reward catalog. **Notícias** lets you revisit club news directly. Each story credits its source and has an original article link. The sample articles are bundled for offline use.
 
