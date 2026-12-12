@@ -6,7 +6,12 @@ Open **Notícias**. The featured story stays at the top. **Próxima manchete** p
 
 Below the story, **Próximo jogo** shows the countdown, opponent, competition, home or away, venue and kickoff in Brasília time. **Ver calendário** expands the remaining dates. The countdown uses the phone clock and removes games after kickoff. An internet connection is needed for the calendar.
 
-From the unlocked **Área dos pais**, choose a fixture and edit a draft before saving it.
+From the unlocked **Área dos pais**, choose a match and edit a draft before saving it.
+
+<p align="center">
+  <img src="../../screenshots/spark/desafio-spark15.png" width="250" alt="Time-limited task suggestions for a game">
+  <img src="../../screenshots/spark/premio-jogo-spark15.png" width="250" alt="Ideas for a matchday prize">
+</p>
 
 - **Gerenciar tarefas → Desafio do dia de jogo** suggests preparing the jersey or a snack one hour before kickoff. A challenge appears only on that date. The ordinary submission, withdrawal and approval rules apply.
 - **Gerenciar prêmios → Catálogo → Prêmios do dia de jogo** suggests watching together or, for home games, going to the stadium. Change the description, cost or stock before publishing. The initial stock is one. The child can request it through the end of match day. Pending requests remain reviewable and approved requests remain deliverable or refundable.

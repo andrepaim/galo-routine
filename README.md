@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="screenshots/spark/entrar-spark6.png"><img src="screenshots/spark/entrar-spark6.png" width="270" alt="Galo Stars sign-in with black and white stripes, the CAM crest on a gold-ringed disc and Entrar com Google"></a>
-  <a href="screenshots/spark/hoje-spark6.png"><img src="screenshots/spark/hoje-spark6.png" width="270" alt="Hoje greets Vitor with 20 stars, a card showing three of eight tasks finished and five left, and task rows marked Concluída, Aguardando aprovação and Próxima"></a>
+  <a href="screenshots/spark/hoje-spark15.png"><img src="screenshots/spark/hoje-spark15.png" width="270" alt="Hoje greets Guga with an avatar and a 23-star balance. Two of six tasks are finished."></a>
 </p>
 
 I built this for my son, an Atlético Mineiro supporter. Packing a school bag and brushing your teeth are familiar parts of the day. In his routine, they belong alongside stars, match days and news from the club he loves.
@@ -36,6 +36,7 @@ On an empty routine, an enrolled parent can tap **Montar rotina**. Open **Gerenc
 
 <p align="center">
   <img src="screenshots/spark/primeira-rotina-spark12.png" width="250" alt="Getting started with the first routine">
+  <img src="screenshots/spark/profile-spark15.png" width="250" alt="Player nickname and avatar settings">
   <img src="screenshots/spark/sugestoes-spark12.png" width="250" alt="Editable task ideas for different times of day">
 </p>
 
@@ -48,7 +49,7 @@ On the parent’s Android phone, tap the crest at the top of **Hoje**, choose **
 Open a task to edit or archive it. A change applies to upcoming occurrences. A task already submitted keeps its original star value for parent approval.
 
 <p align="center">
-  <a href="screenshots/spark/gerenciar-spark6.png"><img src="screenshots/spark/gerenciar-spark6.png" width="270" alt="Parent’s task list with weekday schedules, times, star values and an archived task"></a>
+  <a href="screenshots/spark/tarefas-spark15.png"><img src="screenshots/spark/tarefas-spark15.png" width="270" alt="Weekly routine editor with suggestions and game-day challenges"></a>
   <a href="screenshots/spark/tarefa-spark6.png"><img src="screenshots/spark/tarefa-spark6.png" width="270" alt="Editing a recurring task with name, emoji, stars, weekday toggles and a time"></a>
 </p>
 
@@ -80,8 +81,8 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 **Aprovar** approves the submission and credits the task’s published stars once. **Recusar** rejects it, leaves the balance unchanged and lets the child try again while the task is open. Tap **Voltar para o filho** to leave the panel. On a second Android phone, tap the crest and **Atualizar** to see the updated balance. [Reviewer enrollment](firebase/README.md#publish-a-day-and-provision-a-reviewer)
 
 <p align="center">
-  <a href="screenshots/spark/conta-spark6.png"><img src="screenshots/spark/conta-spark6.png" width="270" alt="Account sheet behind the crest with Área dos pais, Atualizar and Sair"></a>
-  <a href="screenshots/spark/aprovacoes-spark6.png"><img src="screenshots/spark/aprovacoes-spark6.png" width="270" alt="Painel dos Pais shows three pending tasks with star values, submission times and Recusar and Aprovar buttons"></a>
+  <a href="screenshots/spark/conta-spark15.png"><img src="screenshots/spark/conta-spark15.png" width="270" alt="Account sheet with Área dos pais, Meu progresso, Atualizar and Sair"></a>
+  <a href="screenshots/spark/painel-spark15.png"><img src="screenshots/spark/painel-spark15.png" width="270" alt="Parent dashboard with profile, invitations, PIN controls and one task awaiting approval"></a>
 </p>
 
 ## Parent dashboard on the web
@@ -97,7 +98,7 @@ On [Galo Stars](https://galo-routine-spark.web.app/), open the crest, choose **�
 
 <p align="center">
   <a href="screenshots/spark/pedidos-spark6.png"><img src="screenshots/spark/pedidos-spark6.png" width="270" alt="Gerenciar prêmios on Pedidos, with a request awaiting Recusar or Aprovar and a prize awaiting delivery"></a>
-  <a href="screenshots/spark/catalogo-spark6.png"><img src="screenshots/spark/catalogo-spark6.png" width="270" alt="Parent reward catalog with Novo prêmio, active prizes with their costs and an archived prize"></a>
+  <a href="screenshots/spark/catalogo-spark15.png"><img src="screenshots/spark/catalogo-spark15.png" width="270" alt="Prize catalog with stock and matchday rewards"></a>
 </p>
 
 ## Track progress
@@ -115,6 +116,7 @@ In **Notícias**, browse the next game and tap **Ver calendário**. In the paren
 
 <p align="center">
   <img src="screenshots/spark/news-spark14.png" width="250" alt="Club news and next match">
+  <img src="screenshots/spark/premio-jogo-spark15.png" width="250" alt="Matchday prize suggestions">
   <img src="screenshots/spark/calendar-spark14.png" width="250" alt="Club calendar with opponents, dates and venues">
 </p>
 
@@ -126,10 +128,9 @@ Galo Stars checks for new headlines hourly. After a task, the most recent story 
 
 <p align="center">
   <a href="screenshots/spark/premios-spark6.png"><img src="screenshots/spark/premios-spark6.png" width="250" alt="Prêmios with Resgatar on affordable prizes, a locked prize with its progress, and requests marked Pedido!, Aprovado and Pedido recusado"></a>
-  <a href="screenshots/spark/noticias-spark6.png"><img src="screenshots/spark/noticias-spark6.png" width="250" alt="Notícias tab with a featured O Tempo story, Ler artigo completo and two more stories under Mais notícias"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.11/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.15/official-design.html)
 
 ## Build from source
 
