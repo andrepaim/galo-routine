@@ -779,7 +779,7 @@ class SparkFirebaseEmulatorTest {
                 assertFalse(name in page.awaitText(child.task))
                 val familyView = SparkToday.parse(checkNotNull(await(db.document(child.todayPath).get(Source.SERVER)).data))
                 val nextMorning = child.today.plusDays(1).atTime(7, 15).atZone(ZoneId.of("America/Sao_Paulo")).toInstant()
-                val nextTask = runBlocking { readSparkRoutine(db, child.familyId, familyView, now = nextMorning) }
+                val nextTask = runBlocking { readSparkRoutine(db, childUid, child.familyId, familyView, now = nextMorning) }
                     .today!!.tasks.single { it.id == id }
                 assertEquals(name, nextTask.name)
                 assertEquals("07:15", nextTask.startTime)

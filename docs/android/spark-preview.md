@@ -14,6 +14,10 @@ While online, choose a task and tap **Adicionar comprovante**. Write a short not
 
 On the adult’s phone, unlock **Área dos pais**, find the pending task and tap **Ver comprovante**. Close the preview before approving or refusing. The proof is available to the reviewer while the submission is pending. The files stay in Firestore after review and are no longer available through the app.
 
+## Withdraw a pending task
+
+On Android or the web, open your own task under **Aguardando aprovação**, tap **Retirar envio**, then confirm. It returns to Hoje as available while the assignment is still open. A review that finishes first takes precedence. Your balance stays the same when you withdraw a pending task.
+
 ## Complete a task offline on Android
 
 1. In Spark.11, sign in and open **Hoje** while connected. Once today's tasks appear, you can disconnect and keep using the saved routine under the same Google session. Android can show it for up to 12 hours, until midnight in São Paulo, or until the device reboots, whichever comes first.

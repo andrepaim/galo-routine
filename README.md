@@ -51,6 +51,8 @@ Tap a task and confirm with **Fiz sim!**. Once Firebase receives the submission,
   <a href="screenshots/spark/manchete-spark6.png"><img src="screenshots/spark/manchete-spark6.png" width="235" alt="Notícias do Galo sheet with an Itatiaia headline about Hulk's contract and Ler artigo completo"></a>
 </p>
 
+Sent the wrong task? While connected, choose your own pending task and confirm **Retirar envio**. You can submit it again while it remains available. If the parent has already reviewed it, their decision stands.
+
 ### Share a note or photo with a parent
 
 On Android, use **Adicionar comprovante** while online to attach a note, one photo or both before confirming. A parent can open **Ver comprovante** during review. Once the submission leaves the pending queue, the app can no longer retrieve the attachment. Firestore retains it until operator removal.
