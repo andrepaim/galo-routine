@@ -515,7 +515,7 @@ class SparkFirebaseEmulatorTest {
 
                 page.click(REVIEW_ENTRY)
                 awaitCredentialPrompt()
-                runShell("input keyevent KEYCODE_BACK")
+                cancelCredentialPrompt()
                 // Opening the account sheet while the prompt is still closing loses
                 // the click when the host rebinds its authenticated session.
                 page.awaitWindowFocus()
@@ -651,8 +651,23 @@ class SparkFirebaseEmulatorTest {
                 page.click("Adicionar comprovante")
                 page.awaitSelector("#completion-note")
                 page.fill("completion-note", privateNote)
+                page.awaitElementText("#completion-note-limit", "${privateNote.length}/500")
+                // Record the transient celebration in the renderer, even when the
+                // emulator pauses instrumentation until after the headline opens.
+                page.evaluate("""
+                    (() => {
+                        const observer = new MutationObserver(() => {
+                            if (document.querySelector('button[aria-label="Continuar"]') &&
+                                    document.body.innerText.includes('Esperando o OK de um responsável')) {
+                                document.body.dataset.proofCelebrated = 'true';
+                                observer.disconnect();
+                            }
+                        });
+                        observer.observe(document.body, { subtree: true, childList: true });
+                    })()
+                """.trimIndent())
                 page.click("Fiz sim!")
-                awaitCelebration(page)
+                page.awaitSelector("body[data-proof-celebrated=true]")
                 page.awaitNoText(privateNote)
                 val noteCompletion = await(db.document("${child.dayPath}/completions/${noteTask.id}").get(Source.SERVER))
                 val noteId = checkNotNull(noteCompletion.getString("submissionId"))
@@ -1074,6 +1089,19 @@ class SparkFirebaseEmulatorTest {
         runShell("input keyevent ${keys.joinToString(" ")}")
         page.awaitWindowFocus()
         page.awaitText("Painel dos Pais")
+    }
+
+    private fun cancelCredentialPrompt() {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        // Back may dismiss just the keyboard. Only send another Back when
+        // Android still owns the same credential prompt after the transition.
+        repeat(2) {
+            val root = automation.rootInActiveWindow
+            if (root?.packageName?.toString() !in setOf("com.android.systemui", "com.android.settings") ||
+                !containsText(root, "Desbloquear área do responsável")) return
+            check(automation.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK))
+            automation.waitForIdle(750, 5_000)
+        }
     }
 
     private fun awaitCredentialPrompt() {
