@@ -40,12 +40,13 @@ internal data class SparkTaskDetails(
 
 internal data class SparkRoutineTask(
     val id: String, val details: SparkTaskDetails, val weekdays: List<Int>, val archived: Boolean, val revision: Int,
+    val matchDay: LocalDate? = null,
 ) {
-    fun isDue(day: LocalDate) = !archived && day.dayOfWeek.value in weekdays
+    fun isDue(day: LocalDate) = !archived && (matchDay == null || day == matchDay) && day.dayOfWeek.value in weekdays
 
     fun snapshotFields() = details.routineFields() + ("revision" to revision)
 
-    fun fields() = snapshotFields() + mapOf("weekdays" to weekdays, "archived" to archived)
+    fun fields() = snapshotFields() + mapOf("weekdays" to weekdays, "archived" to archived) + matchDayField(matchDay)
 
     fun toJson() = JSONObject(fields()).put("id", id).put("weekdays", JSONArray(weekdays))
 
@@ -55,7 +56,8 @@ internal data class SparkRoutineTask(
             val archived = fields["archived"] as? Boolean
             require(routineId.matches(id) && revision != null && revision > 0 && archived != null)
             val weekdays = requireNotNull(sparkWeekdays(fields["weekdays"] as? List<*>))
-            return SparkRoutineTask(id, SparkTaskDetails.fromRoutineFields(fields), weekdays, archived, revision)
+            return SparkRoutineTask(id, SparkTaskDetails.fromRoutineFields(fields), weekdays, archived, revision,
+                fields["matchDay"]?.let { requireNotNull(parseMatchDay(it)) })
         }
 
         fun legacy(task: SparkTask, metadata: Map<*, *>?): SparkRoutineTask {

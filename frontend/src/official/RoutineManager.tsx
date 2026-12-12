@@ -1,6 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { DAY_NAMES } from '../constants';
-import type { OfficialAction, RoutineManagerState, RoutineTask, RoutineTaskFields } from './contract';
+import type { ClubMatch, OfficialAction, RoutineManagerState, RoutineTask, RoutineTaskFields } from './contract';
+import { MatchIdeas } from './ui/parent/MatchIdeas';
+import { dayLabel } from './ui/matches';
 import { Button } from './ui/Button';
 import { Icon } from './ui/Icon';
 import { StatusLine } from './ui/StatusLine';
@@ -13,12 +15,13 @@ type Draft = Omit<RoutineTaskFields, 'starValue'> & { taskId: string | null; rev
 const allDays = [1, 2, 3, 4, 5, 6, 7];
 
 function openDraft(task?: RoutineTask): Draft {
-  return { taskId: task?.id ?? null, revision: task?.revision ?? 0, name: task?.name ?? '',
+  return { matchDay: task?.matchDay, taskId: task?.id ?? null, revision: task?.revision ?? 0, name: task?.name ?? '',
     emoji: task?.emoji || '⭐', stars: String(task?.starValue ?? 1),
     weekdays: task?.weekdays ?? allDays, startTime: task?.startTime ?? '' };
 }
 
 function recurrence(task: RoutineTask) {
+  if (task.matchDay) return 'Só em ' + dayLabel(task.matchDay);
   return task.weekdays.length === 7 ? 'Todo dia' : task.weekdays.map(day => DAY_NAMES[day % 7]).join(', ');
 }
 
@@ -32,7 +35,8 @@ function row(task: RoutineTask) {
   };
 }
 
-export function RoutineManager({ manager, dispatch }: {
+export function RoutineManager({ games, manager, dispatch }: {
+  games?: ClubMatch[];
   manager: RoutineManagerState;
   dispatch: (action: OfficialAction) => void;
 }) {
@@ -131,7 +135,7 @@ export function RoutineManager({ manager, dispatch }: {
     const action = confirmArchive && taskId
       ? { type: 'archiveRoutineTask' as const, taskId, revision }
       : { type: 'saveRoutineTask' as const, taskId, revision, name: name.trim(), emoji: emoji.trim(),
-        starValue, weekdays, startTime };
+        starValue, weekdays, startTime, ...(draft.matchDay ? {matchDay: draft.matchDay} : {}) };
     const payload = JSON.stringify(action);
     const id = retry.current?.payload === payload ? retry.current.id : crypto.randomUUID();
     retry.current = { payload, id };
@@ -155,6 +159,15 @@ export function RoutineManager({ manager, dispatch }: {
         <Button variant="secondary" icon="refresh" className="self-start" onClick={() => dispatch({ type: 'loadRoutineManager' })}>Tentar novamente</Button>
       </> : !draft ? <>
         <Button id="routine-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Nova tarefa</Button>
+        <MatchIdeas games={games} busy={busy} onDraft={(game, snack) => {
+          setFeedback(undefined);
+          retry.current = undefined;
+          const weekday = new Date(game.date + 'T12:00:00Z').getUTCDay() || 7;
+          const hour = Math.max(0, Number(game.time.slice(0, 2)) - 1);
+          setDraft({ ...openDraft(), matchDay: game.date, weekdays: [weekday],
+            name: snack ? 'Preparar o lanche da torcida' : 'Separar a camisa do Galo',
+            emoji: snack ? '🍿' : '👕', stars: '3', startTime: String(hour).padStart(2, '0') + game.time.slice(2) });
+        }} />
         <section className="flex flex-col gap-3">
           <SectionTitle>Tarefas ativas ({active.length})</SectionTitle>
           {active.length === 0 && <EmptyCard>Nenhuma tarefa ativa.</EmptyCard>}
@@ -186,12 +199,14 @@ export function RoutineManager({ manager, dispatch }: {
                   value={draft.stars} onChange={event => change('stars', event.target.value)} />
               </Field>
             </div>
-            <fieldset className="min-w-0"><legend className={`${labelText} mb-2 p-0`}>Dias da semana</legend>
+            {draft.matchDay ? <p className="text-sm font-extrabold text-gold">
+              ⚽ Só no dia {dayLabel(draft.matchDay)} · Não se repete
+            </p> : <fieldset className="min-w-0"><legend className={`${labelText} mb-2 p-0`}>Dias da semana</legend>
               <WeekdayPicker days={draft.weekdays.map(day => day % 7)} buttonId={day => `routine-day-${day || 7}`} onToggle={day => {
                 const iso = day || 7;
                 change('weekdays', allDays.filter(d => d === iso ? !draft.weekdays.includes(d) : draft.weekdays.includes(d)));
               }} />
-            </fieldset>
+            </fieldset>}
             <Field id="routine-time" label="Horário (opcional)">
               <input id="routine-time" type="time" className={inputField}
                 value={draft.startTime} onChange={event => change('startTime', event.target.value)} />

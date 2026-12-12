@@ -49,7 +49,8 @@ internal suspend fun changeSparkRoutineTask(
     val template = family.collection("routineTasks").document(id)
     if (action.revision == Int.MAX_VALUE) return false
     val updated = when (action) {
-        is SparkAction.SaveRoutineTask -> SparkRoutineTask(id, action.details, action.weekdays, false, action.revision + 1)
+        is SparkAction.SaveRoutineTask -> SparkRoutineTask(id, action.details, action.weekdays, false, action.revision + 1,
+            action.matchDay ?: current?.matchDay)
         is SparkAction.ArchiveRoutineTask -> checkNotNull(current).copy(archived = true, revision = action.revision + 1)
     }
     val preparedWrite = AtomicBoolean(false)

@@ -536,3 +536,19 @@ test('a Google Auth emulator session can act until its server-side membership is
   await assertFails(deleteDoc(doc(database, completion('bag'))));
   await assertFails(submit(database, user.uid, 'read', randomUUID()));
 });
+
+test('server date limits a match challenge to the selected day even on the same weekday', async () => {
+  const child = client('child');
+  const date = routineDayId();
+  const template = scheduledAssignment(date);
+  const { weekdays, archived, ...fields } = template;
+  await fixtures({
+    [`${family}/routineTasks/match`]: { ...template, matchDay: date },
+    [`${family}/routineTasks/oldMatch`]: { ...template, matchDay: '2020-01-01' },
+  });
+  const challenge = doc(client('parent'), `${family}/routineTasks/match`);
+  await assertFails(setDoc(challenge, {...template, revision:2}));
+  await assertSucceeds(updateDoc(challenge, {revision:2, name:'Camisa'}));
+  await assertFails(commitScheduled(child, 'child', date, 'oldMatch', fields));
+  await assertSucceeds(commitScheduled(child, 'child', date, 'match', {...fields, revision:2, name:'Camisa'}));
+});

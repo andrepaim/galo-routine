@@ -105,7 +105,8 @@ service cloud.firestore {
     }
 
     function validRoutineTask(data) {
-      return data.keys().hasOnly(['name', 'emoji', 'startTime', 'starValue', 'weekdays', 'archived', 'revision'])
+      return data.keys().hasOnly(['name', 'emoji', 'startTime', 'starValue', 'weekdays', 'archived', 'revision', 'matchDay'])
+        && (!('matchDay' in data) || validDayId(data.matchDay))
         && validScheduledFields(data) && validWeekdays(data.weekdays) && data.archived is bool;
     }
 
@@ -123,7 +124,7 @@ service cloud.firestore {
       let localTime = request.time - duration.value(3, 'h');
       let today = string(localTime.year()) + '-' + twoDigits(localTime.month()) + '-' + twoDigits(localTime.day());
       return today == dayId && validRoutineTask(template) && template.archived == false
-        && localTime.dayOfWeek() in template.weekdays;
+        && localTime.dayOfWeek() in template.weekdays && template.get('matchDay', dayId) == dayId;
     }
 
     function validReviewer(data) {
@@ -360,7 +361,8 @@ service cloud.firestore {
 
     function validRewardCatalog(data) {
       let stock = data.get('stock', null);
-      return data.keys().hasOnly(['name', 'emoji', 'description', 'starCost', 'archived', 'revision', 'stock'])
+      return data.keys().hasOnly(['name', 'emoji', 'description', 'starCost', 'archived', 'revision', 'stock', 'matchDay'])
+        && (!('matchDay' in data) || validDayId(data.matchDay))
         && validRewardFields(data) && data.archived is bool && data.revision is int && data.revision >= 1
         && (stock == null || (stock is int && stock >= 0 && stock <= 1000000));
     }
@@ -391,7 +393,9 @@ service cloud.firestore {
     }
 
     function matchesRewardCatalog(data, offer) {
-      return validRewardCatalog(offer) && !offer.archived && offer.get('stock', 1) != 0 && data.offer == {
+      let localTime = request.time - duration.value(3, 'h');
+      let today = string(localTime.year()) + '-' + twoDigits(localTime.month()) + '-' + twoDigits(localTime.day());
+      return validRewardCatalog(offer) && offer.get('matchDay', today) >= today && !offer.archived && offer.get('stock', 1) != 0 && data.offer == {
         'name': offer.name, 'emoji': offer.emoji, 'description': offer.description, 'starCost': offer.starCost
       };
     }
@@ -624,16 +628,20 @@ service cloud.firestore {
         && request.auth.token.publishNews == true;
     }
 
+    function validClubEdition(data) {
+      let matches = data.get('matches', []);
+      return data.keys().hasOnly(['updatedAt', 'items', 'matches'])
+        && data.items is list && data.items.size() <= 30 && matches is list && matches.size() <= 12;
+    }
+
     match /clubFeed/current {
       allow get: if clubPublisher() || (verifiedGoogle()
         && activeMember(get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId)
-        && (resource == null || (resource.data.keys().hasOnly(['updatedAt', 'items'])
-          && resource.data.items is list && resource.data.items.size() <= 30)));
+        && (resource == null || validClubEdition(resource.data)));
       allow create, update: if clubPublisher()
-        && request.resource.data.keys().hasOnly(['updatedAt', 'items'])
+        && validClubEdition(request.resource.data)
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.items is list
-        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30;
+        && request.resource.data.items.size() > 0;
     }
 
     match /families/{familyId}/newsHistory/{articleId} {
@@ -665,6 +673,7 @@ service cloud.firestore {
           || get(legacyRewardPath(familyId, rewardId)).data.starCost == request.resource.data.starCost);
       allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(rewardId)
         && validRewardCatalog(request.resource.data) && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.get('matchDay', null) == resource.data.get('matchDay', null)
         && (resource.data.get('stock', null) == null
           || ('stock' in request.resource.data && ((request.resource.data.stock != null && request.resource.data.stock < 1000000)
             || canEditRewardStock(familyId, rewardId))));
@@ -729,7 +738,8 @@ service cloud.firestore {
       allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(taskId)
         && validRoutineTask(request.resource.data) && request.resource.data.revision == 1;
       allow update: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId) && validTaskId(taskId)
-        && validRoutineTask(request.resource.data) && request.resource.data.revision == resource.data.revision + 1;
+        && validRoutineTask(request.resource.data) && request.resource.data.revision == resource.data.revision + 1
+        && request.resource.data.get('matchDay', null) == resource.data.get('matchDay', null);
     }
 
     match /families/{familyId}/taskDays/{dayId} {

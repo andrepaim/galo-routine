@@ -43,6 +43,7 @@ internal class SparkNewsSession(private val scope: CoroutineScope, private val p
     private var feedTimeout: Job? = null
     private var historyTimeout: Job? = null
     private var markJob: Job? = null
+    private var matches = emptyList<Map<String, String>>()
     private var feedStatus = "loading"
     private var historyStatus = "loading"
     private var history = emptyList<SparkSeenArticle>()
@@ -57,11 +58,12 @@ internal class SparkNewsSession(private val scope: CoroutineScope, private val p
         unbind()
         account = target
         markJob = SupervisorJob(scope.coroutineContext[Job])
-        feedWatch = firebase.watchClubFeed { items ->
+        feedWatch = firebase.watchClubFeed { items, schedule ->
             if (!isCurrent(target)) return@watchClubFeed
             feedTimeout?.cancel()
             val changed = items != null && feedStatus == "ready" && articles != items
             articles = items.orEmpty()
+            matches = schedule
             feedStatus = if (items == null) "error" else "ready"
             if (changed) watchHistory(target)
             publish()
@@ -89,6 +91,7 @@ internal class SparkNewsSession(private val scope: CoroutineScope, private val p
         historyTimeout = null
         markJob = null
         articles = emptyList()
+        matches = emptyList()
         history = emptyList()
         feedStatus = "loading"
         historyStatus = "loading"
@@ -96,6 +99,7 @@ internal class SparkNewsSession(private val scope: CoroutineScope, private val p
     }
 
     fun addTo(snapshot: JSONObject) {
+        snapshot.put("matches", JSONArray(matches))
         snapshot.put("news", JSONObject().put("status", feedStatus)
             .put("items", JSONArray(articles.map { it.toJson() })))
         snapshot.put("newsHistory", JSONObject().put("status", historyStatus)

@@ -114,7 +114,7 @@ internal suspend fun requestSparkReward(
         val previousHistory = existing.getString("requestId")?.let(family::rewardHistory)
         if (previousHistory != null && tx.get(previousHistory).exists()) return@runTransaction SparkRewardChange.STALE
         val offer = tx.get(catalog).takeIf(DocumentSnapshot::exists)?.rewardOffer()
-        if (offer != null && (offer.archived || offer.details != expected)) return@runTransaction SparkRewardChange.STALE
+        if (offer != null && (offer.archived || offer.expired(sparkDay()) || offer.details != expected)) return@runTransaction SparkRewardChange.STALE
         if (offer?.stock == 0) return@runTransaction SparkRewardChange.OUT_OF_STOCK
         val price = offer?.details?.starCost ?: tx.get(family.rewardOffer(action.rewardId))
             .takeIf(DocumentSnapshot::exists)?.rewardPrice() ?: return@runTransaction SparkRewardChange.STALE
@@ -147,7 +147,7 @@ internal suspend fun editSparkReward(
         val saved = tx.get(ref).takeIf(DocumentSnapshot::exists)?.rewardOffer()
         val updated = when (action) {
             is SparkAction.SaveReward -> SparkRewardOffer(id, action.details, false, action.revision + 1,
-                if (action.updatesStock) action.stock else saved?.stock)
+                if (action.updatesStock) action.stock else saved?.stock, action.matchDay ?: saved?.matchDay)
             is SparkAction.ArchiveReward -> checkNotNull(current).copy(archived = true, revision = action.revision + 1)
         }
         if (saved == updated) return@transactAsRewardReviewer SparkRewardChange.ACKNOWLEDGED
