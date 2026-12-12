@@ -1,6 +1,6 @@
 # Galo Stars on Android and Firebase Spark
 
-Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.9](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.9) · [Open the companion website](https://galo-routine-spark.web.app)
+Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.10](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.10) · [Open the companion website](https://galo-routine-spark.web.app)
 
 1. On Wi-Fi or mobile data, choose **Entrar com Google** and select the enrolled Google account.
 2. On **Hoje**, choose a task published for the current day. Confirm with **Fiz sim!**. A successful first submission shows the celebration, a gold check with a burst of stars and a cheer such as **Arrasou!** or **É Galo!**, followed by a sourced Galo headline. The task shows **Aguardando aprovação** until it is reviewed, and the balance increases only after approval.
@@ -10,7 +10,7 @@ Install the signed Galo Stars APK over the previous Spark pilot, or open the com
 
 ## Complete a task offline on Android
 
-1. In Spark.9, sign in and open **Hoje** while connected. Once today's tasks appear, you can disconnect and keep using the saved routine under the same Google session. Android can show it for up to 12 hours, until midnight in São Paulo, or until the device reboots, whichever comes first.
+1. In Spark.10, sign in and open **Hoje** while connected. Once today's tasks appear, you can disconnect and keep using the saved routine under the same Google session. Android can show it for up to 12 hours, until midnight in São Paulo, or until the device reboots, whichever comes first.
 2. Tap a task and confirm with **Fiz sim!**. The celebration says **Tarefa salva · aguardando sincronização** and opens a saved Galo headline if one is available. The queued task remains in **Hoje** after you close the app. The displayed balance stays at its last verified value.
 3. Reconnect and open the app. Android verifies access to the family, then sends the saved tasks. A sent task shows **Aguardando aprovação**. A task whose deadline passed or whose assignment changed shows a message explaining the failed send. Tap the crest and **Atualizar** to retry a connection check.
 4. If you tap **Sair** with tasks waiting to sync, choose **Tentar enviar** to stay signed in and retry, **Cancelar** to return to the routine, or **Descartar e sair** to remove the saved tasks and end the session.
@@ -40,7 +40,7 @@ cd android
 ./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```
 
-Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.9/official-design.html)
+Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.10/official-design.html)
 
 Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).
 

@@ -18,7 +18,7 @@ Spark.7 adds hourly club news updates via GitHub Actions, a dedicated Firebase p
 
 Spark.8 Android saves the child-safe routine and outgoing task confirmations in encrypted, account-bound storage. The saved screen expires 12 hours after verification, at São Paulo midnight, or after a device reboot. Reconnection checks family membership before replay, reuses the original receipt ID, and leaves the balance to server approval. Parent screens and proof content stay outside the cache. [Using the saved routine](android/spark-preview.md#complete-a-task-offline-on-android)
 
-Spark.9 introduces repeat rewards, optional stock and refunds before delivery. The owner can invite a child or parent from the unlocked Android panel. A verified recipient can accept or decline on Android or the web. The operator still enrolls the first household and revokes memberships. Existing clients need an update to use tracked approvals or refunded requests.
+Spark.10 introduces repeat rewards, optional stock and refunds before delivery. The owner can invite a child or parent from the unlocked Android panel. A verified recipient can accept or decline on Android or the web. The operator still enrolls the first household and revokes memberships. Existing clients need an update to use tracked approvals or refunded requests.
 
 ## Design references
 
