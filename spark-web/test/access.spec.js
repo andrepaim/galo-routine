@@ -36,6 +36,113 @@ async function chooseAccount(page, email) {
   await popup.locator('#sign-in').click();
 }
 
+async function inviteFamily(db) {
+  const ownerUid = randomUUID();
+  const family = db.collection('families').doc(randomUUID());
+  const inviter = 'responsavel@example.invalid';
+  await Promise.all([
+    family.set({ ownerUid, kind: 'spark-demo-v1' }),
+    family.collection('views').doc('today').set({ childName: 'Pessoa convidada', starBalance: 5, tasks: [] }),
+    family.collection('reviewers').doc(ownerUid).set({ active: true }),
+    db.doc(`memberships/${ownerUid}`).set({ familyId: family.id, active: true }),
+  ]);
+  return {
+    family,
+    inviter,
+    async send(address, parent, createdAt = new Date()) {
+      const invite = db.doc(`familyInvites/${address}`);
+      await invite.set({ familyId: family.id, ownerUid, inviter, parent, createdAt, id: randomUUID() });
+      return invite;
+    },
+  };
+}
+
+async function openInviteBrowser(page, context) {
+  await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+  await context.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+}
+
+for (const parent of [false, true]) {
+  test(`the invited browser account can join as ${parent ? 'a parent' : 'a child'}`, async ({ page, context }) => {
+    const admin = initializeApp({ projectId: project });
+    try {
+      const db = getFirestore(admin);
+      const { family, inviter, send } = await inviteFamily(db);
+      const address = `guest-${randomUUID()}@example.invalid`;
+      const invite = await send(address, parent);
+      await openInviteBrowser(page, context);
+      await chooseAccount(page, address);
+
+      await expect(page.getByText(inviter, { exact: false })).toBeVisible();
+      const accept = page.getByRole('button', { name: 'Aceitar convite' });
+      await expect(accept).toBeVisible();
+      await expect(page.getByText('Oi, Pessoa!')).toHaveCount(0);
+      await accept.click();
+      await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+
+      const { uid } = await getAuth(admin).getUserByEmail(address);
+      expect((await db.doc(`memberships/${uid}`).get()).data()).toEqual({ active: true, familyId: family.id });
+      const reviewer = await family.collection('reviewers').doc(uid).get();
+      expect(reviewer.data()).toEqual(parent ? { active: true } : undefined);
+      expect((await invite.get()).exists).toBe(false);
+      await page.reload();
+      await expect(page.getByRole('heading', { name: 'Oi, Pessoa!' })).toBeVisible();
+      await expect(accept).toHaveCount(0);
+    } finally {
+      await deleteApp(admin);
+    }
+  });
+}
+
+test('a different account cannot see the invitation and declining grants no access', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, inviter, send } = await inviteFamily(db);
+    const address = `decline-${randomUUID()}@example.invalid`;
+    const otherAddress = `other-${randomUUID()}@example.invalid`;
+    const accept = page.getByRole('button', { name: 'Aceitar convite' });
+    const switchAccount = page.getByRole('button', { name: 'Usar outra conta' });
+    const denied = page.getByRole('heading', { name: 'Conta sem acesso' });
+    await openInviteBrowser(page, context);
+    const invite = await send(address, true, new Date(0));
+    await chooseAccount(page, address);
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+
+    await send(address, true);
+    await expect(accept).toBeVisible();
+    await invite.delete();
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    await send(address, true);
+    await expect(accept).toBeVisible();
+    await switchAccount.click();
+    await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+    await chooseAccount(page, otherAddress);
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    await expect(page.getByText(inviter, { exact: false })).toHaveCount(0);
+    expect((await invite.get()).exists).toBe(true);
+
+    await switchAccount.click();
+    await expect(page.getByRole('button', { name: 'Entrar com Google' })).toBeVisible();
+    await chooseAccount(page, address);
+    await expect(accept).toBeVisible();
+    await page.getByRole('button', { name: 'Recusar', exact: true }).click();
+    await expect(denied).toBeVisible();
+    await expect(accept).toHaveCount(0);
+    const { uid } = await getAuth(admin).getUserByEmail(address);
+    expect((await invite.get()).exists).toBe(false);
+    expect((await db.doc(`memberships/${uid}`).get()).exists).toBe(false);
+    expect((await family.collection('reviewers').doc(uid).get()).exists).toBe(false);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
 test('the official routine writes real requests and clears its screens on access loss', async ({ page, context }, testInfo) => {
   const admin = initializeApp({ projectId: project });
   const email = 'family-' + randomUUID() + '@example.invalid';

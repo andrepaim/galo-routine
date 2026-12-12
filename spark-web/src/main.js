@@ -6,6 +6,11 @@ import { currentDay, watchFamily } from './family.js';
 const emulator = import.meta.env.DEV && import.meta.env.MODE === 'emulator' &&
   ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 
+function invitationEmail(user) {
+  const address = user?.emailVerified && user.email?.toLowerCase();
+  return address && address.length <= 254 && /^[^@/\s]+@[^@/\s]+\.[^@/\s]+$/.test(address) ? address : undefined;
+}
+
 async function config() {
   if (emulator) return { projectId: 'demo-galo-spark', apiKey: 'demo-key', appId: 'demo-app', authDomain: 'demo-galo-spark.firebaseapp.com' };
   const response = await fetch('/__/firebase/init.json', { cache: 'no-store', signal: AbortSignal.timeout(15000) });
@@ -31,6 +36,7 @@ async function start() {
   let storeUid;
   let session = 0;
   let leaving = false;
+  let answeringInvite = false;
   let screen;
   let day;
   let taskResult;
@@ -51,6 +57,7 @@ async function start() {
     stop?.();
     stop = undefined;
     storeUid = undefined;
+    answeringInvite = false;
     if (store) {
       void store.close().catch(() => {});
       store = undefined;
@@ -58,12 +65,12 @@ async function start() {
     clearCommands();
   }
 
-  function show(state, family) {
+  function show(state, family, invitation) {
     if (screen?.family?.scope !== family?.scope) clearCommands();
-    screen = { state, family };
+    screen = { state, family, invitation };
     const authenticated = Boolean(auth.currentUser && !leaving);
     if (state !== 'today') {
-      render({ state, authenticated });
+      render({ state, authenticated, invitation });
       return;
     }
 
@@ -112,10 +119,11 @@ async function start() {
     }
   }
 
-  async function refresh() {
+  async function refresh(ignoredInvitationId) {
     if (leaving) return;
     clearSession();
-    const uid = auth.currentUser?.uid;
+    const user = auth.currentUser;
+    const uid = user?.uid;
     if (!navigator.onLine) return show('offline');
     if (!uid) return show('login');
     show('checking');
@@ -127,7 +135,9 @@ async function start() {
       if (!current()) return;
       store = openStore(app, emulator);
       storeUid = uid;
-      stop = watchFamily(store, uid, current, show);
+      stop = watchFamily(store, uid, current, (state, family, invitation) => {
+        if (!answeringInvite) show(state, family, invitation?.id === ignoredInvitationId ? undefined : invitation);
+      }, invitationEmail(user));
     } catch {
       if (current()) show('error');
     }
@@ -135,6 +145,27 @@ async function start() {
 
   function sameFamily(scope) {
     return screen?.state === 'today' && screen.family.scope === scope && navigator.onLine && !leaving;
+  }
+
+  async function answerInvite(action) {
+    const user = auth.currentUser;
+    const email = invitationEmail(user);
+    if (!store || !email || answeringInvite || user.uid !== storeUid || !navigator.onLine ||
+        screen?.state !== 'denied' || screen.invitation?.id !== action.id || typeof action.accept !== 'boolean') return;
+    const request = session;
+    const current = () => request === session && auth.currentUser?.uid === user.uid && navigator.onLine && !leaving;
+    answeringInvite = true;
+    show('checking');
+    try {
+      await store.answerInvite({ uid: user.uid, email, id: action.id, accept: action.accept, isCurrent: current });
+      if (current()) await refresh();
+    } catch (error) {
+      if (!current()) return;
+      if (error.code === 'permission-denied') await refresh(action.id);
+      else show('error');
+    } finally {
+      if (current()) answeringInvite = false;
+    }
   }
 
   async function complete(action) {
@@ -212,6 +243,7 @@ async function start() {
       case 'switchAccount': return logout();
       case 'completeTask': return complete(action);
       case 'requestReward': return requestReward(action);
+      case 'answerInvite': return answerInvite(action);
       case 'markArticleSeen': {
         if (!store || auth.currentUser?.uid !== storeUid || !sameFamily(action.scope)) return;
         const { familyId, news } = screen.family;
@@ -228,9 +260,9 @@ async function start() {
     }
   };
 
-  onAuthStateChanged(auth, refresh);
-  window.addEventListener('offline', refresh);
-  window.addEventListener('online', refresh);
+  onAuthStateChanged(auth, () => refresh());
+  window.addEventListener('offline', () => refresh());
+  window.addEventListener('online', () => refresh());
   window.addEventListener('pagehide', () => {
     clearSession();
     show('checking');

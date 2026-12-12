@@ -10,6 +10,7 @@ const string = (value, max) => typeof value === 'string' && value.trim().length 
 const stars = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
 const online = snapshot => !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites;
 const ready = (items = []) => ({ status: 'ready', items });
+const invitationLifetime = 24 * 60 * 60 * 1000;
 
 function parseToday(data) {
   if (!string(data?.childName, 80) || !stars(data.starBalance, 1_000_000) ||
@@ -85,11 +86,51 @@ function reconcileWatches(watches, ids, watch) {
   }
 }
 
+function watchInvitation(store, address, isCurrent, show) {
+  let watching = true;
+  let expiration;
+  const awaitingServer = setTimeout(() => publish(), 8_000);
+
+  function publish(invitation) {
+    if (watching && isCurrent()) show('denied', undefined, invitation);
+  }
+
+  const stop = store.watch(['familyInvites', address], snapshot => {
+    if (!watching || !isCurrent() || !online(snapshot)) return;
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+    const { id, inviter, parent, createdAt } = snapshot.data() ?? {};
+    const remaining = createdAt?.toMillis?.() + invitationLifetime - Date.now();
+    if (!validId(id) || !string(inviter, 254) || typeof parent !== 'boolean' || !Number.isFinite(remaining) || remaining <= 0) {
+      publish();
+      return;
+    }
+    publish({ id, inviter, parent });
+    expiration = setTimeout(() => publish(), Math.min(remaining, 2_147_483_647));
+  }, () => {
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+    publish();
+  });
+
+  return () => {
+    watching = false;
+    stop();
+    clearTimeout(awaitingServer);
+    clearTimeout(expiration);
+  };
+}
+
 // Every listener and its queued callbacks belong to one online family and one login session.
-export function watchFamily(store, uid, isCurrent, show) {
+export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
   let open = true;
   let family = null;
+  let stopInvite;
   const current = () => open && isCurrent();
+  const clearInvitation = () => {
+    stopInvite?.();
+    stopInvite = undefined;
+  };
   const clearFamily = () => {
     const previous = family;
     family = null;
@@ -98,6 +139,7 @@ export function watchFamily(store, uid, isCurrent, show) {
   const failure = error => {
     if (!current()) return;
     clearFamily();
+    clearInvitation();
     show(error.code === 'permission-denied' || error.code === 'unauthenticated' ? 'denied' : 'error');
   };
   const stopMember = store.watch(['memberships', uid], snapshot => {
@@ -105,9 +147,18 @@ export function watchFamily(store, uid, isCurrent, show) {
     const membership = snapshot.data();
     if (!online(snapshot) || membership?.active !== true || !validId(membership.familyId)) {
       clearFamily();
-      show(!online(snapshot) ? 'connecting' : 'denied');
+      if (online(snapshot) && !snapshot.exists() && invitationEmail) {
+        if (!stopInvite) {
+          show('checking');
+          stopInvite = watchInvitation(store, invitationEmail, current, show);
+        }
+      } else {
+        clearInvitation();
+        show(!online(snapshot) ? 'connecting' : 'denied');
+      }
       return;
     }
+    clearInvitation();
     if (family?.id === membership.familyId) return;
     clearFamily();
     show('checking');
@@ -119,6 +170,7 @@ export function watchFamily(store, uid, isCurrent, show) {
     open = false;
     stopMember();
     clearFamily();
+    clearInvitation();
   };
 }
 

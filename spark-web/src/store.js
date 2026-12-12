@@ -23,6 +23,19 @@ export function openStore(app, emulator) {
       const article = doc(db, 'families', familyId, 'newsHistory', articleId);
       return setDoc(article, { seenAt: serverTimestamp() }, { merge: true });
     },
+    answerInvite({ uid, email, id, accept, isCurrent }) {
+      const offer = doc(db, 'familyInvites', email);
+      return runTransaction(db, async transaction => {
+        const invitation = (await transaction.get(offer)).data();
+        if (invitation?.id !== id || !isCurrent()) return;
+        if (accept) {
+          const { familyId, parent } = invitation;
+          transaction.set(doc(db, 'memberships', uid), { familyId, active: true });
+          if (parent) transaction.set(doc(db, 'families', familyId, 'reviewers', uid), { active: true });
+        }
+        transaction.delete(offer);
+      });
+    },
     submit(options) {
       return submitTask({ db, ...options });
     },

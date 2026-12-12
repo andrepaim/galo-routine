@@ -3,7 +3,7 @@ import test from 'node:test';
 import { routineWeekday } from '../../firebase/routine-schedule.mjs';
 import { currentDay, watchFamily } from '../src/family.js';
 
-function setup() {
+function setup(invitationEmail) {
   const streams = [];
   const screen = [];
   let signedIn = true;
@@ -23,7 +23,9 @@ function setup() {
     watch(path, next, fail) { return createWatch(path, next, fail, false); },
     watchList(path, next, fail) { return createWatch(path, next, fail, true); },
     watchNewsHistory(familyId, next, fail) { return createWatch(['families', familyId, 'newsHistory'], next, fail, true); }
-  }, 'adult-a', () => signedIn, (state, data) => screen.push([state, data]));
+  }, 'adult-a', () => signedIn, (state, data, invitation) => {
+    screen.push(invitation ? [state, data, invitation] : [state, data]);
+  }, invitationEmail);
   const stream = (...path) => streams.findLast(item => item.path.join('/') === path.join('/'));
   return { streams, stream, screen, stop, expire: () => { signedIn = false; } };
 }
@@ -63,6 +65,39 @@ test('only online active membership opens its one family and only a server view 
     assert.deepEqual(screen.at(-1)[1].today, routine);
     view.push({ ...routine, tasks: [{}] });
     assert.deepEqual(screen.at(-1), ['error', undefined]);
+  } finally {
+    stop();
+  }
+});
+
+test('only an unenrolled verified account can see its live server invitation', () => {
+  const email = 'guest@example.invalid';
+  const { stream, screen, stop } = setup(email);
+  try {
+    const memberStream = stream('memberships', 'adult-a');
+    const invitation = () => stream('familyInvites', email);
+    const details = { id: 'invite', inviter: 'owner@example.invalid', parent: true };
+    const invite = age => ({ ...details, familyId: 'private', createdAt: { toMillis: () => Date.now() - age } });
+
+    memberStream.push(undefined, true);
+    assert.equal(invitation(), undefined);
+    memberStream.push({ ...member, active: false });
+    assert.equal(invitation(), undefined);
+    memberStream.push(undefined);
+    const watching = invitation();
+    assert.deepEqual(screen.at(-1), ['checking', undefined]);
+    watching.push(invite(0), true);
+    assert.deepEqual(screen.at(-1), ['checking', undefined]);
+    watching.push(invite(25 * 60 * 60 * 1000));
+    assert.deepEqual(screen.at(-1), ['denied', undefined]);
+    watching.push(invite(0));
+    assert.deepEqual(screen.at(-1), ['denied', undefined, details]);
+
+    memberStream.push(member);
+    assert.ok(watching.stopped);
+    watching.push(invite(0));
+    stream(...todayPath).push(routine);
+    assert.equal(screen.at(-1)[0], 'today');
   } finally {
     stop();
   }
