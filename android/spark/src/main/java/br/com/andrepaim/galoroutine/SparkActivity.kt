@@ -236,6 +236,7 @@ class SparkActivity : AppCompatActivity() {
                     publishSnapshot()
                 }
             }
+            is SparkAction.WithdrawTask -> if (!review.isOpen) withdrawTask(action)
             is SparkAction.RequestReward -> if (!review.isOpen && canUseServer()) requestReward(action)
         }
     }
@@ -577,6 +578,9 @@ class SparkActivity : AppCompatActivity() {
         val tasks = today.tasks.map { task ->
             val json = task.toChildJson()
             if (task.id in queued && task.status in setOf("pending", "rejected")) json.put("status", "queued")
+            if (!usingSaved) task.withdrawal?.let {
+                json.put("withdrawal", JSONObject().put("day", it.day).put("submissionId", it.submissionId))
+            }
             json
         }
         val extras = view.extras
@@ -899,42 +903,69 @@ class SparkActivity : AppCompatActivity() {
         SparkSubmission.PROOF_MISMATCH -> R.string.spark_proof_mismatch
     }
 
-    private fun requestReward(action: SparkAction.RequestReward) {
-        val firebase = cloud ?: return
+    private fun withdrawTask(action: SparkAction.WithdrawTask) {
         val account = uid ?: return
         val view = family ?: return
+        if (!canUseServer()) {
+            refresh()
+            return
+        }
+        if (view.today?.tasks?.none { it.id == action.taskId && it.withdrawal == action.submission } != false) {
+            showFamily(view, action, changeResult(action, message = R.string.spark_withdraw_stale))
+            return
+        }
+        runOnlineChange(view, account, action, R.string.spark_withdraw_error, R.string.spark_withdraw_stale) { firebase ->
+            when (firebase.withdrawTask(account, view.familyId, action)) {
+                SparkWithdrawal.WITHDRAWN -> changeResult(action, ok = true, fresh = true)
+                SparkWithdrawal.ACKNOWLEDGED -> changeResult(action, ok = true)
+                SparkWithdrawal.STALE, SparkWithdrawal.DENIED -> changeResult(action, message = R.string.spark_withdraw_stale)
+            }
+        }
+    }
+
+    private fun requestReward(action: SparkAction.RequestReward) {
+        val account = uid ?: return
+        val view = family ?: return
+        val reward = view.extras.rewards.firstOrNull { it.id == action.rewardId }
+        if (reward == null) {
+            showFamily(view, action, changeResult(action, message = R.string.spark_change_unavailable))
+            return
+        }
+        runOnlineChange(view, account, action, R.string.spark_change_error) { firebase ->
+            when (val change = firebase.requestReward(account, view.familyId, action, reward.details)) {
+                SparkRewardChange.FRESH -> changeResult(action, ok = true, fresh = true)
+                SparkRewardChange.ACKNOWLEDGED -> changeResult(action, ok = true)
+                else -> changeResult(action, message = change.rewardError())
+            }
+        }
+    }
+
+    private fun runOnlineChange(view: SparkFirebase.FamilyView, account: String, action: SparkAction.Change,
+                                errorMessage: Int, deniedMessage: Int = errorMessage,
+                                apply: suspend (SparkFirebase) -> JSONObject) {
+        val firebase = cloud ?: return
         val request = generation
         if (!isCurrentRead(firebase, account, request)) return
         if (changeJob?.isActive == true) {
             showFamily(view, action, changeResult(action, message = R.string.spark_change_busy))
             return
         }
-        val reward = view.extras.rewards.firstOrNull { it.id == action.rewardId }
-        if (reward == null) {
-            showFamily(view, action, changeResult(action, message = R.string.spark_change_unavailable))
-            return
-        }
         // A news update may publish while a retry with the same request ID is in progress.
         baseSnapshot.remove(action.resultKey)
         changeJob = scope.launch {
             val result = try {
-                withTimeout(15_000) {
-                    when (val change = firebase.requestReward(account, view.familyId, action, reward.details)) {
-                        SparkRewardChange.FRESH -> changeResult(action, ok = true, fresh = true)
-                        SparkRewardChange.ACKNOWLEDGED -> changeResult(action, ok = true)
-                        else -> changeResult(action, message = change.rewardError())
-                    }
-                }
+                withTimeout(15_000) { apply(firebase) }
             } catch (_: TimeoutCancellationException) {
-                changeResult(action, message = R.string.spark_change_error)
+                changeResult(action, message = errorMessage)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                if ((error as? FirebaseFirestoreException)?.code == Code.UNAUTHENTICATED) {
+                val code = (error as? FirebaseFirestoreException)?.code
+                if (code == Code.UNAUTHENTICATED) {
                     if (isCurrentRead(firebase, account, request)) showReadError(error)
                     return@launch
                 }
-                changeResult(action, message = R.string.spark_change_error)
+                changeResult(action, message = if (code == Code.PERMISSION_DENIED) deniedMessage else errorMessage)
             }
             try {
                 val updated = withTimeout(15_000) { firebase.readToday(account) }

@@ -29,6 +29,9 @@ const back = () => {
   return event.defaultPrevented;
 };
 const withReview = (review: OfficialReview) => ({ ...base, review });
+const submissionId = '3d4cd468-0794-4d76-ad03-98f45b47dfc3';
+const withOwnSubmission: OfficialSnapshot = { ...base, today: { ...base.today!, tasks: tasks.map(task =>
+  task.id === 'cachorro' ? { ...task, withdrawal: { day, submissionId } } : task) } };
 
 it('shows the header, the day hero and every task without rewards or footer links on Hoje', () => {
   host();
@@ -97,6 +100,49 @@ it('shows a failed completion under the header in the danger colour', () => {
   expect(alert).toHaveTextContent('Sem conexão.');
   expect(alert).toHaveClass('text-danger');
   expect(screen.getByRole('button', { name: /Hora de brincar/ })).toBeEnabled();
+});
+
+it('confirms withdrawal of the exact submission, then lets the child send the task again', () => {
+  const { dispatch, update } = host(withOwnSubmission);
+  const row = () => screen.getByRole('button', { name: /Andar com o cachorro/ });
+  fireEvent.click(row());
+  const dialog = within(screen.getByRole('dialog', { name: 'Retirar envio?' }));
+  fireEvent.click(dialog.getByRole('button', { name: 'Manter envio' }));
+  expect(dispatch).not.toHaveBeenCalled();
+
+  fireEvent.click(row());
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Retirar envio' }));
+  const command = dispatch.mock.lastCall?.[0];
+  expect(command).toEqual({ type: 'withdrawTask', taskId: 'cachorro', day, submissionId, requestId: expect.any(String) });
+  expect(row()).toBeDisabled();
+  if (command?.type !== 'withdrawTask') throw new Error('Missing withdrawal');
+  update({ ...base, withdrawal: { requestId: command.requestId, ok: true }, today: { ...base.today!,
+    tasks: tasks.map(task => task.id === 'cachorro' ? { ...task, status: 'pending' } : task) } });
+  expect(screen.getByText('Envio retirado.')).toBeVisible();
+  expect(screen.getByLabelText('Saldo de estrelas: 20')).toBeVisible();
+  fireEvent.click(row());
+  fireEvent.click(screen.getByRole('button', { name: 'Fiz sim!' }));
+  expect(dispatch.mock.lastCall?.[0]).toMatchObject({ type: 'completeTask', taskId: 'cachorro', day });
+  expect(dispatch.mock.lastCall?.[0]).not.toMatchObject({ requestId: submissionId });
+});
+
+it('keeps approval and cached states separate from withdrawal', () => {
+  const { dispatch, update } = host(withOwnSubmission);
+  const row = () => screen.getByRole('button', { name: /Andar com o cachorro/ });
+  fireEvent.click(row());
+  update({ ...base, today: { ...base.today!, tasks: tasks.map(task => task.id === 'cachorro' ? { ...task, status: 'done' } : task) } });
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Retirar envio' }));
+  expect(screen.getByRole('alert')).toHaveTextContent('Este envio mudou ou já foi revisado.');
+  expect(dispatch).not.toHaveBeenCalled();
+  expect(row()).toBeDisabled();
+
+  update({ ...withOwnSubmission, offline: true });
+  expect(row()).not.toHaveAccessibleName(/Retirar envio/);
+  expect(row()).toBeDisabled();
+  update({ ...withOwnSubmission, today: { ...withOwnSubmission.today!, tasks: withOwnSubmission.today!.tasks.map(task =>
+    task.id === 'cachorro' ? { ...task, status: 'queued' } : task) } });
+  expect(row()).toHaveAccessibleName(/Aguardando sincronização/);
+  expect(row()).toBeDisabled();
 });
 
 it('opens the account sheet from the crest and closes it with Back, Escape or the scrim', () => {

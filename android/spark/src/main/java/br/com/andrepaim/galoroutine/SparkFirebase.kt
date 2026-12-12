@@ -61,7 +61,7 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
             .collection("views").document("today").get(Source.SERVER).await()
         val base = snapshot.data?.let(SparkToday::parse) ?: return FamilyView(familyId, null)
         while (true) {
-            val result = readSparkRoutine(firestore, familyId, base)
+            val result = readSparkRoutine(firestore, uid, familyId, base)
             check(this.uid == uid)
             if (result.date == sparkDay()) return result
         }
@@ -109,6 +109,12 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         check(this.uid == uid)
         val operation = currentCoroutineContext()[Job]
         return submitSparkTask(firestore, uid, familyId, command, proof) { operation?.isActive == true && this.uid == uid }
+    }
+
+    suspend fun withdrawTask(uid: String, familyId: String, command: SparkAction.WithdrawTask): SparkWithdrawal {
+        check(this.uid == uid)
+        val operation = checkNotNull(currentCoroutineContext()[Job])
+        return withdrawSparkTask(firestore, uid, familyId, command) { operation.isActive && this.uid == uid }
     }
 
     suspend fun requestReward(

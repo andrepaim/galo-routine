@@ -44,6 +44,30 @@ test('the date and weekday change at midnight in São Paulo', () => {
   assert.equal(routineWeekday(monday), 1);
 });
 
+test('only the owner of a live pending submission gets a withdrawal target', () => {
+  const { stream, screen, stop } = setup();
+  const day = currentDay();
+  const dayPath = [...family, 'taskDays', day];
+  const id = '5bb7a3be-1247-4d8b-9eb0-7a848a7d95f3';
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    stream(...dayPath, 'tasks').push([{ id: 'task', data: () => ({ name: 'Ler', starValue: 2 }) }]);
+    const completion = stream(...dayPath, 'completions', 'task');
+    const row = () => screen.at(-1)[1].today.tasks[0];
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'adult-a' });
+    assert.deepEqual(row().withdrawal, { day, submissionId: id });
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'another-member' });
+    assert.equal(row().withdrawal, undefined);
+    completion.push({ status: 'approved', submissionId: id, submittedBy: 'adult-a' });
+    assert.equal(row().withdrawal, undefined);
+    completion.push({ status: 'pending', submissionId: id, submittedBy: 'adult-a' }, true);
+    assert.equal(row().withdrawal, undefined);
+  } finally {
+    stop();
+  }
+});
+
 test('only online active membership opens its one family and only a server view can be shown', () => {
   const { streams, stream, screen, stop } = setup();
   try {

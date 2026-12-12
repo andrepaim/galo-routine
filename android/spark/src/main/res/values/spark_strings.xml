@@ -12,6 +12,8 @@
     <string name="spark_change_unavailable">Este item não está disponível. Atualize a rotina e tente novamente.</string>
     <string name="spark_change_error">Não foi possível enviar o pedido. Tente novamente.</string>
     <string name="spark_task_changed">Esta tarefa mudou. Confira os dados e tente novamente.</string>
+    <string name="spark_withdraw_stale">Este envio mudou ou já foi revisado.</string>
+    <string name="spark_withdraw_error">Não foi possível retirar o envio. Tente novamente.</string>
     <string name="spark_save_task_error">Não foi possível salvar a tarefa neste aparelho. Tente novamente.</string>
     <string name="spark_saved_day_closed">O prazo terminou antes do envio da tarefa salva.</string>
     <string name="spark_saved_submit_denied">A família não recebeu uma tarefa salva. Atualize a rotina e confira se ainda pode enviá-la.</string>
