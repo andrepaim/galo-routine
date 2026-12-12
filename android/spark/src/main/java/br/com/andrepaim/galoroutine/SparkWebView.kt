@@ -26,6 +26,7 @@ internal class SparkWebView(activity: Activity, onAction: (SparkAction) -> Unit)
     private var page: WebView? = null
     private var reply: JavaScriptReplyProxy? = null
     private var snapshot = JSONObject().put("state", "boot")
+    // Pitch behind every state: the routine and the access screens share the ground and system bars.
     private val accessColor = activity.getColor(R.color.spark_access_background)
 
     val root = FrameLayout(activity).apply {
@@ -52,7 +53,6 @@ internal class SparkWebView(activity: Activity, onAction: (SparkAction) -> Unit)
 
     fun show(value: JSONObject) {
         snapshot = value
-        root.setBackgroundColor(if (value.optString("state") == "today") ROUTINE_BAR_COLOR else accessColor)
         publish()
     }
 
@@ -164,7 +164,6 @@ internal class SparkWebView(activity: Activity, onAction: (SparkAction) -> Unit)
         private const val DOMAIN = WebViewAssetLoader.DEFAULT_DOMAIN
         private const val ORIGIN = "https://$DOMAIN"
         private const val PAGE_URL = "$ORIGIN/official/index.html"
-        private val ROUTINE_BAR_COLOR = Color.rgb(16, 17, 16)
         private const val CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data:; font-src 'self' data:; connect-src 'none'; base-uri 'none'; " +
             "frame-ancestors 'none'; form-action 'none'"

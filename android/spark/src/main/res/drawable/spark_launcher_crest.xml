@@ -1,0 +1,4 @@
+<!-- Keeps the crest inside the adaptive icon's 66dp safe zone. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/spark_crest"
+    android:inset="18%" />

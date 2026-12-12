@@ -1,6 +1,6 @@
-import { FamilyAccess } from '../components/FamilyAccess';
 import type { OfficialState } from './contract';
-import './auth-screen.css';
+import { AccessScreen } from './ui/AccessScreen';
+import { Button } from './ui/Button';
 
 interface AuthScreenProps {
   state: OfficialState;
@@ -10,6 +10,8 @@ interface AuthScreenProps {
   onSwitchAccount?: () => void;
   detail?: string;
 }
+
+const tagline = 'Complete tarefas, ganhe estrelas, conquiste recompensas!';
 
 const messages = {
   boot: ['Carregando…', 'Aguarde enquanto a rotina abre.'],
@@ -39,7 +41,9 @@ const primaryLabels: Partial<Record<OfficialState, string>> = {
 
 export function AuthScreen({ state, authenticated, onPrimary, onSignOut, onSwitchAccount, detail }: AuthScreenProps) {
   if (state === 'today') return null;
-  if (state === 'login') return <FamilyAccess onGoogleSignIn={onPrimary} detail={detail} showFamilyNote />;
+  if (state === 'login') {
+    return <AccessScreen description={tagline} detail={detail} onGoogleSignIn={onPrimary} showFamilyNote />;
+  }
 
   const [title, description] = messages[state];
   const offerGoogle = state === 'loginError' || state === 'popupBlocked';
@@ -48,18 +52,18 @@ export function AuthScreen({ state, authenticated, onPrimary, onSignOut, onSwitc
   const showSignOut = authenticated && onSignOut && !['denied', 'loggingOut', 'logoutError'].includes(state);
 
   return (
-    <FamilyAccess
+    <AccessScreen
       title={title}
       description={state === 'setupError' && detail ? detail : description}
       detail={state === 'setupError' ? undefined : detail}
       onGoogleSignIn={offerGoogle ? onPrimary : undefined}
     >
       {primaryAction && primaryLabel && (
-        <button className="family-access__primary" type="button" onClick={primaryAction}>{primaryLabel}</button>
+        <Button size="lg" className="w-full" onClick={primaryAction}>{primaryLabel}</Button>
       )}
       {showSignOut && (
-        <button className="family-access__sign-out" id="logout" type="button" onClick={onSignOut}>Sair</button>
+        <Button variant="secondary" size="lg" className="w-full" id="logout" onClick={onSignOut}>Sair</Button>
       )}
-    </FamilyAccess>
+    </AccessScreen>
   );
 }
