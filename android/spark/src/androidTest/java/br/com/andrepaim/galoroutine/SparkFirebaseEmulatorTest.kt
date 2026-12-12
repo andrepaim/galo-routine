@@ -63,7 +63,7 @@ class SparkFirebaseEmulatorTest {
                 assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
                 page.back()
                 page.awaitSelector(ACCOUNT_SHEET, present = false)
-                page.awaitEnabledButton(child.task)
+                page.awaitSelector("button[data-state=pending]:enabled")
                 page.click(child.task)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
