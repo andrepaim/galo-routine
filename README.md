@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.10"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.11"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,10 +20,10 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.10)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.11)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. The operator enrolls the first owner. To add a family member, the owner opens **Área dos pais → Convidar para a família** on Android, enters the Google email and selects **Filho** or **Responsável**. The person has 24 hours to sign in and accept on Android or the web. No email is sent. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
-4. On Android Spark.10, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
+4. On Android Spark.11, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
 
 <p align="center">
   <a href="screenshots/spark/convidar-spark10.png"><img src="screenshots/spark/convidar-spark10.png" width="250" alt="The household owner creates a child invitation in Painel dos Pais"></a>
@@ -49,6 +49,15 @@ Tap a task and confirm with **Fiz sim!**. Once Firebase receives the submission,
   <a href="screenshots/spark/confirmar-spark6.png"><img src="screenshots/spark/confirmar-spark6.png" width="235" alt="Confirmation sheet for Hora de brincar, worth four stars, with Não and Fiz sim!"></a>
   <a href="screenshots/spark/estrelas-spark6.png"><img src="screenshots/spark/estrelas-spark6.png" width="235" alt="É Galo! with a gold check, flying stars and +4 after submitting Hora de brincar"></a>
   <a href="screenshots/spark/manchete-spark6.png"><img src="screenshots/spark/manchete-spark6.png" width="235" alt="Notícias do Galo sheet with an Itatiaia headline about Hulk's contract and Ler artigo completo"></a>
+</p>
+
+### Share a note or photo with a parent
+
+On Android, use **Adicionar comprovante** while online to attach a note, one photo or both before confirming. A parent can open **Ver comprovante** during review. Once the submission leaves the pending queue, the app can no longer retrieve the attachment. Firestore retains it until operator removal.
+
+<p align="center">
+  <a href="screenshots/spark/comprovante-tarefa-spark11.png"><img src="screenshots/spark/comprovante-tarefa-spark11.png" width="250" alt="Optional note and photo on the Android task confirmation sheet"></a>
+  <a href="screenshots/spark/comprovante-revisao-spark11.png"><img src="screenshots/spark/comprovante-revisao-spark11.png" width="250" alt="Unlocked review of a sample note and photo"></a>
 </p>
 
 ## Approve a task on your phone
@@ -85,7 +94,7 @@ Galo Stars checks for new headlines hourly. After a task, the most recent story 
   <a href="screenshots/spark/noticias-spark6.png"><img src="screenshots/spark/noticias-spark6.png" width="250" alt="Notícias tab with a featured O Tempo story, Ler artigo completo and two more stories under Mais notícias"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.10/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.11/official-design.html)
 
 ## Build from source
 
