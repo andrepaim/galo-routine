@@ -25,6 +25,11 @@ The official Android app appears on your phone as **Galo Stars**. The Android ap
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
 4. On Android Spark.10, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
 
+<p align="center">
+  <a href="screenshots/spark/convidar-spark10.png"><img src="screenshots/spark/convidar-spark10.png" width="250" alt="The household owner creates a child invitation in Painel dos Pais"></a>
+  <a href="screenshots/spark/aceitar-spark10.png"><img src="screenshots/spark/aceitar-spark10.png" width="250" alt="The recipient can accept, decline or switch Google accounts"></a>
+</p>
+
 ## Set up the weekly routine
 
 On the parent’s Android phone, tap the crest at the top of **Hoje**, choose **Área dos pais**, unlock, and tap **Gerenciar tarefas → Nova tarefa**. Give the task a name and emoji, set its stars, choose the weekdays, and add a time if you want one. Tap **Criar tarefa**. For example, a school-bag task set for Monday through Friday appears on school days on both Android and the companion website. The family calendar uses São Paulo time.
@@ -62,7 +67,7 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 1. On the adult’s Android phone, unlock **Área dos pais** and open **Gerenciar prêmios → Catálogo → Novo prêmio**. Enter a name and cost in stars, choose an emoji, and tap **Criar prêmio**. Open a prize in the catalog to edit or archive it.
 2. On Android or the companion website, the child opens **Prêmios** and taps **Resgatar** on a prize they can afford. The request records the price shown. The child keeps their stars while waiting for approval.
 3. In **Gerenciar prêmios → Pedidos**, tap **Aprovar** to approve and spend the saved cost once, or **Recusar** to decline. Approval requires enough stars in the current balance. When you give the child the prize, tap **Marcar como entregue** under **Aguardando entrega**.
-4. The child can follow the request in **Prêmios**: **Pedido!** while it waits, **Aprovado** until delivery, then **Prêmio entregue**, or **Pedido recusado**. On Android, tap the crest and **Atualizar** to check for a parent's decision. Each prize can have one open request. The optional **Quantidade em estoque** sets a limit. Approval uses one unit. Before delivery, **Estornar** and **Confirmar estorno** return the original stars and any stock used. After delivery, refusal or a refund, the child can request an available prize again at its current price. Update all devices before using stock or refunds.
+4. The child can follow the request in **Prêmios**: **Pedido!** while it waits, **Aprovado** until delivery, then **Prêmio entregue**, or **Pedido recusado**. On Android, tap the crest and **Atualizar** to check for a parent's decision. Each prize can have one open request. The optional **Quantidade em estoque** sets a limit. Approval uses one unit. Before delivery, **Estornar pedido** and **Confirmar estorno** return the original stars and any stock used. After delivery, refusal or a refund, the child can request an available prize again at its current price. Update all devices before using stock or refunds.
 
 <p align="center">
   <a href="screenshots/spark/pedidos-spark6.png"><img src="screenshots/spark/pedidos-spark6.png" width="270" alt="Gerenciar prêmios on Pedidos, with a request awaiting Recusar or Aprovar and a prize awaiting delivery"></a>
@@ -99,7 +104,7 @@ The default build produces `android/spark/build/outputs/apk/debug/spark-debug.ap
 
 ## Existing installations
 
-The self-hosted Node/SQLite server, React PWA and paired Android release candidate are **deprecated**. Keep the existing app and its pending queue when trying Spark, which installs alongside it. Moving a household's history and pending actions requires a separate migration. [Legacy installation, backups and operations](docs/legacy-self-hosting.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
+The self-hosted Node/SQLite server, React PWA and paired Android release candidate are **deprecated**. Keep the existing app and its pending queue when trying Spark, which installs alongside it. Moving a household's history and pending actions requires a separate migration. [Read-only history preview](docs/spark-history-preview.md) · [Legacy installation, backups and operations](docs/legacy-self-hosting.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
 
 ## License and source
 

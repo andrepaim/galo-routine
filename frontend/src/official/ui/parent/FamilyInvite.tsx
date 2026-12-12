@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { OfficialAction, OfficialReview } from '../../contract';
+import { Icon } from '../Icon';
 import { Button } from '../Button';
 import { StatusLine } from '../StatusLine';
 import { inputField, togglePill } from './styles';
@@ -24,8 +25,12 @@ export function FamilyInvite({ review, dispatch }: {
     dispatch({ type: 'invite', email: address, parent: !cancel && parent, cancel, requestId });
   }
 
-  return <details className="rounded-[20px] bg-surface px-4 py-1">
-    <summary className="cursor-pointer py-3 font-display font-extrabold text-chalk">Convidar para a família</summary>
+  return <details className="group rounded-2xl bg-surface px-4">
+    <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 text-[.9375rem] font-extrabold leading-5 text-chalk">
+      <Icon name="invite" size={22} className="shrink-0 text-gold" />
+      <span className="min-w-0 flex-1">Convidar para a família</span>
+      <Icon name="chevron" size={20} className="shrink-0 text-ash group-open:rotate-90" />
+    </summary>
     <div className="flex flex-col gap-3 pb-3">
       <p className="text-sm text-mist">O convite aparece no Galo Stars por 24 horas. Avise a pessoa para entrar com a conta indicada.</p>
       <label className="flex flex-col gap-2 text-sm font-bold text-chalk">E-mail da Conta do Google
