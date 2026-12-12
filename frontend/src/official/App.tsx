@@ -5,7 +5,7 @@ import { RewardManager } from './RewardManager';
 import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
-import type { OfficialAction, OfficialSnapshot, OfficialTask } from './contract';
+import type { OfficialAction, OfficialSnapshot, OfficialTask, TaskProofAttachment, TaskProofFields } from './contract';
 import { AccessScreen } from './ui/AccessScreen';
 import { AccountSheet } from './ui/AccountSheet';
 import { AppHeader } from './ui/AppHeader';
@@ -30,6 +30,7 @@ type TaskRequest = {
   task: OfficialTask;
   requestId: string;
   waiting: boolean;
+  proof?: TaskProofFields;
   priorResult?: OfficialSnapshot['completion'];
 };
 type RewardRequest = {
@@ -81,9 +82,11 @@ function celebrationProgress(tasks: OfficialTask[], celebrated: OfficialTask) {
 }
 
 function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispatch: Dispatch }) {
-  const { today, rewards, news, newsHistory, completion, redemption, labels, scope, offline, taskSyncNotice } = snapshot;
+  const { today, rewards, news, newsHistory, completion, redemption, labels, scope, offline, taskSyncNotice,
+    proofEnabled, proofAttachment } = snapshot;
   const [tab, setTab] = useState<Tab>(todayTab);
   const [confirm, setConfirm] = useState<OfficialTask>();
+  const [photoRequest, setPhotoRequest] = useState<{ requestId: string; phase: 'awaiting' | 'picking' | 'settled' }>();
   const [account, setAccount] = useState(false);
   const [taskRequest, setTaskRequest] = useState<TaskRequest>();
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
@@ -104,6 +107,20 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const visibleArticle = headlineAfterCompletion && headline ? overlayArticle
     : tab === newsTab && !hasOverlay && article ? embeddedArticle : undefined;
   const taskBusy = taskRequest?.waiting ?? false;
+  const canAttachProof = proofEnabled === true && !offline;
+  const attachment = proofAttachment && photoRequest && confirm && proofAttachment.requestId === photoRequest.requestId &&
+    proofAttachment.taskId === confirm.id && proofAttachment.day === confirm.day ? proofAttachment : undefined;
+  if (photoRequest && attachment) {
+    const phase = attachment.status === 'picking' ? 'picking' : 'settled';
+    if (photoRequest.phase !== phase) setPhotoRequest({ ...photoRequest, phase });
+  } else if (photoRequest?.phase === 'picking') {
+    setPhotoRequest(undefined);
+  }
+  const photoStatus = attachment ?? (photoRequest ? {
+    status: photoRequest.phase === 'settled' ? 'error' : 'picking',
+    message: photoRequest.phase === 'settled' ? 'Escolha a foto novamente para anexá-la.' : undefined,
+  } satisfies Pick<TaskProofAttachment, 'status' | 'message'> : undefined);
+  const proofFailure = confirm && taskRequest?.proof && !taskBusy ? error : undefined;
   const openArticle = offline ? undefined : (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
 
   useLayoutEffect(() => {
@@ -116,6 +133,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       setTaskRequest({ ...taskRequest, waiting: false });
     } else {
       setTaskRequest(undefined);
+      setConfirm(undefined);
+      setPhotoRequest(undefined);
       if (completion.celebrate !== false) setCelebration(taskRequest.task);
     }
   }
@@ -188,13 +207,33 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     setEmbeddedArticle(undefined);
   }
 
+  function pickPhoto() {
+    if (!canAttachProof || !confirm?.day || taskBusy) return;
+    const requestId = crypto.randomUUID();
+    setPhotoRequest({ requestId, phase: 'awaiting' });
+    dispatch({ type: 'pickTaskProof', taskId: confirm.id, day: confirm.day, scope, requestId });
+  }
+
+  const clearPhoto = useCallback(() => {
+    if (!photoRequest || !confirm?.day) return;
+    setPhotoRequest(undefined);
+    dispatch({ type: 'clearTaskProof', taskId: confirm.id, day: confirm.day, scope, requestId: photoRequest.requestId });
+  }, [confirm, dispatch, photoRequest, scope]);
+
+  const cancelConfirm = useCallback(() => {
+    if (taskBusy) return;
+    clearPhoto();
+    setConfirm(undefined);
+    setTaskRequest(previous => previous?.proof ? undefined : previous);
+  }, [clearPhoto, taskBusy]);
+
   useLayoutEffect(() => {
     const dismiss = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
       if (!hasOverlay && tab === todayTab) return;
       event.preventDefault();
       if (celebration) return;
-      if (confirm) setConfirm(undefined);
+      if (confirm) cancelConfirm();
       else if (account) setAccount(false);
       else if (headlineAfterCompletion) setHeadlineAfterCompletion(false);
       else {
@@ -208,29 +247,37 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       window.removeEventListener('galo-official-back', dismiss);
       window.removeEventListener('keydown', dismiss);
     };
-  }, [account, celebration, confirm, hasOverlay, headlineAfterCompletion, tab]);
+  }, [account, cancelConfirm, celebration, confirm, hasOverlay, headlineAfterCompletion, tab]);
 
-  function submitTask() {
+  function submitTask(proof?: TaskProofFields) {
     if (!confirm || taskBusy) return;
+    if (proof && (!canAttachProof || (proof.proofPhotoId && proof.proofPhotoId !== attachment?.photoId))) return;
     const task = today.tasks.find(item => item.id === confirm.id && item.day === confirm.day);
-    setConfirm(undefined);
     if (!task?.day || finished(task)) {
+      cancelConfirm();
       setError('Esta tarefa não está mais disponível para envio.');
       return;
     }
     if (task.name !== confirm.name || task.starValue !== confirm.starValue || task.revision !== confirm.revision) {
+      cancelConfirm();
       setError('Esta tarefa mudou. Confira os dados e tente novamente.');
       return;
+    }
+    if (!proof) {
+      clearPhoto();
+      setConfirm(undefined);
     }
     setError('');
     const requestId = taskRequest?.task.id === task.id && taskRequest.task.day === task.day
       && taskRequest.task.name === confirm.name && taskRequest.task.starValue === confirm.starValue
       && taskRequest.task.revision === confirm.revision
+      && taskRequest.proof?.proofNote === proof?.proofNote && taskRequest.proof?.proofPhotoId === proof?.proofPhotoId
       ? taskRequest.requestId : crypto.randomUUID();
-    setTaskRequest({ task, requestId, waiting: true, priorResult: completion });
+    setTaskRequest({ task, requestId, waiting: true, priorResult: completion, proof });
     dispatch({ type: 'completeTask', taskId: task.id, day: task.day, requestId,
       expectedName: confirm.name, expectedStars: confirm.starValue,
-      ...(confirm.revision === undefined ? {} : { expectedRevision: confirm.revision }) });
+      ...(confirm.revision === undefined ? {} : { expectedRevision: confirm.revision }),
+      ...(proof ? { ...proof, scope } : {}) });
   }
 
   function requestReward(rewardId: string) {
@@ -250,7 +297,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const [title, subtitle] = tab === todayTab
     ? [labels?.todayHeadline || `Oi, ${today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
     : tabHeadings[tab];
-  const review = snapshot.review;
+  const review = offline ? undefined : snapshot.review;
   const lockMessage = review?.status === 'locked' ? review.message : undefined;
   const nextTask = today.tasks.find(task => taskRowState(task) === 'pending');
   const finishedCount = today.tasks.filter(finished).length;
@@ -268,7 +315,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
             balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
           {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
-          {error && <StatusLine tone="error">{error}</StatusLine>}
+          {error && !proofFailure && <StatusLine tone="error">{error}</StatusLine>}
           {taskSyncNotice && taskSyncNotice !== error && <StatusLine tone="error">{taskSyncNotice}</StatusLine>}
           {/* An unlock that fails after the sheet closed is reported here; inside the sheet when it is open. */}
           {lockMessage && !account && <StatusLine tone="error">{lockMessage}</StatusLine>}
@@ -302,8 +349,10 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
         </div>
       </main>
       <BottomNav current={tab} todayLabel={labels?.todayTitle} inert={hasOverlay} onNavigate={navigate} />
-      {confirm && <TaskConfirmSheet task={confirm} busy={taskBusy}
-        onCancel={() => setConfirm(undefined)} onConfirm={submitTask} />}
+      {confirm && <TaskConfirmSheet task={confirm} busy={taskBusy} error={proofFailure}
+        onCancel={cancelConfirm} onConfirm={submitTask} proof={canAttachProof || (offline && proofEnabled !== undefined) ? {
+          enabled: canAttachProof, attachment: photoStatus, hasPhotoRequest: Boolean(photoRequest), onPick: pickPhoto, onClear: clearPhoto,
+        } : undefined} />}
       {account && <AccountSheet review={review} onClose={() => setAccount(false)}
         onOpenReview={() => fromAccount({ type: 'openTaskReview' })}
         onRefresh={() => fromAccount({ type: 'retry' })}
@@ -324,7 +373,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
 export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispatch: Dispatch }) {
   if (snapshot.state === 'today' && snapshot.today && snapshot.scope) {
     const review = snapshot.review;
-    if (review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
+    if (!snapshot.offline && review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
       if (review.canManageRewards && review.rewardManager) {
         return <RewardManager key={snapshot.scope} manager={review.rewardManager} dispatch={dispatch} />;
       }

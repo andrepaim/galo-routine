@@ -48,6 +48,28 @@ interface CommandResult {
   message?: string;
 }
 
+export interface TaskProofFields {
+  proofNote?: string;
+  proofPhotoId?: string;
+}
+
+export interface TaskProofAttachment {
+  requestId: string;
+  taskId: string;
+  day: string;
+  status: 'picking' | 'ready' | 'error';
+  photoId?: string;
+  message?: string;
+}
+
+export interface ReviewProof {
+  requestId: string;
+  status: 'loading' | 'ready' | 'empty' | 'error';
+  note?: string;
+  preview?: string;
+  message?: string;
+}
+
 export interface ReviewItem {
   id: string;
   submissionId: string;
@@ -55,6 +77,7 @@ export interface ReviewItem {
   starValue: number;
   emoji?: string;
   submittedAt?: string;
+  hasProof?: boolean;
 }
 
 export interface RoutineTaskFields {
@@ -122,6 +145,7 @@ export interface OfficialReview {
   busy?: boolean;
   message?: string;
   result?: CommandResult;
+  proof?: ReviewProof;
 }
 
 export interface OfficialSnapshot {
@@ -130,6 +154,8 @@ export interface OfficialSnapshot {
   authenticated?: boolean;
   canRetry?: boolean;
   offline?: boolean;
+  proofEnabled?: boolean;
+  proofAttachment?: TaskProofAttachment;
   taskSyncNotice?: string;
   scope?: string;
   labels?: { appTitle?: string; todayTitle?: string; todayHeadline?: string; todayBalance?: string; todayTasks?: string };
@@ -149,8 +175,11 @@ export type OfficialAction =
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
-  | { type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
-      expectedStars?: number; expectedRevision?: number }
+  | ({ type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;
+      expectedStars?: number; expectedRevision?: number; scope?: string } & TaskProofFields)
+  | { type: 'pickTaskProof' | 'clearTaskProof'; taskId: string; day: string; scope: string; requestId: string }
+  | { type: 'loadTaskProof'; day: string; taskId: string; submissionId: string; requestId: string }
+  | { type: 'clearReviewProof' }
   | { type: 'requestReward'; rewardId: string; requestId: string }
   | { type: 'loadTaskReview'; day: string }
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }

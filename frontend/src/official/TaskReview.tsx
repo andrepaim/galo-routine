@@ -7,6 +7,7 @@ import { FamilyInvite } from './ui/parent/FamilyInvite';
 import { ApprovalCard } from './ui/parent/ApprovalCard';
 import { NavTile } from './ui/parent/ManagerRow';
 import { EmptyCard, ParentClosing, ParentPage, ParentTitle, PillButton, SectionTitle } from './ui/parent/ParentPage';
+import { TaskProofSheet } from './ui/parent/TaskProofSheet';
 import { togglePill } from './ui/parent/styles';
 import { capsLabel } from './ui/styles';
 
@@ -32,6 +33,7 @@ export function TaskReview({ review, childName, dispatch }: {
   const pendingRequestId = useRef<string>(undefined);
   const [request, setRequest] = useState<{ id: string; approve: boolean }>();
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string }>();
+  const [proofRequest, setProofRequest] = useState<{ requestId: string; itemId: string; submissionId: string }>();
   const [closing, setClosing] = useState(false);
   if (refreshingSnapshot && review !== refreshingSnapshot && review.day === selectedDay) {
     setRefreshingSnapshot(undefined);
@@ -47,6 +49,14 @@ export function TaskReview({ review, childName, dispatch }: {
   const loading = Boolean(refreshingSnapshot) || review.status === 'loading'
     || (review.day !== selectedDay && review.status !== 'error');
   const items = review.items ?? [];
+  const proofItem = proofRequest && !loading && review.status === 'ready' &&
+    items.find(item => item.id === proofRequest.itemId && item.submissionId === proofRequest.submissionId && item.hasProof);
+  if (proofRequest && !proofItem) setProofRequest(undefined);
+  const proof = proofRequest && review.proof?.requestId === proofRequest.requestId ? review.proof : undefined;
+  const closeProof = useCallback(() => {
+    setProofRequest(undefined);
+    dispatch({ type: 'clearReviewProof' });
+  }, [dispatch]);
   const lock = useCallback(() => {
     setClosing(true);
     dispatch({ type: 'closeTaskReview' });
@@ -60,7 +70,8 @@ export function TaskReview({ review, childName, dispatch }: {
     const back = (event: Event) => {
       if (event instanceof KeyboardEvent && event.key !== 'Escape') return;
       event.preventDefault();
-      lock();
+      if (proofItem) closeProof();
+      else lock();
     };
     window.addEventListener('galo-official-back', back);
     window.addEventListener('keydown', back);
@@ -68,7 +79,7 @@ export function TaskReview({ review, childName, dispatch }: {
       window.removeEventListener('galo-official-back', back);
       window.removeEventListener('keydown', back);
     };
-  }, [lock]);
+  }, [closeProof, lock, proofItem]);
 
   function load(day: string) {
     if (!day || day > today || busy || pendingRequestId.current) return;
@@ -87,10 +98,17 @@ export function TaskReview({ review, childName, dispatch }: {
     dispatch({ type: 'reviewTask', day: selectedDay, taskId: item.id, submissionId: item.submissionId, approve, requestId });
   }
 
+  function openProof(item: ReviewItem) {
+    if (!item.hasProof || pendingRequestId.current || busy || loading || review.status !== 'ready') return;
+    const requestId = crypto.randomUUID();
+    setProofRequest({ requestId, itemId: item.id, submissionId: item.submissionId });
+    dispatch({ type: 'loadTaskProof', day: selectedDay, taskId: item.id, submissionId: item.submissionId, requestId });
+  }
+
   if (closing) return <ParentClosing>Voltando para o modo filho…</ParentClosing>;
 
-  return (
-    <ParentPage>
+  return (<>
+    <ParentPage inert={Boolean(proofItem)}>
       <PillButton icon="back" onClick={lock}>Voltar para o filho</PillButton>
       <ParentTitle title="Painel dos Pais" subtitle={childName} />
 
@@ -135,8 +153,14 @@ export function TaskReview({ review, childName, dispatch }: {
               {items.map(item => <ApprovalCard key={item.id} name={item.name} stars={item.starValue}
                 emoji={item.emoji} fallback="today"
                 time={submissionTime(item.submittedAt)} busy={busy}
-                onApprove={() => decide(item, true)} onReject={() => decide(item, false)} />)}
+                onApprove={() => decide(item, true)} onReject={() => decide(item, false)}>
+                {item.hasProof && <Button variant="secondary" size="sm" icon="lock" disabled={busy}
+                  aria-label={`Ver comprovante de ${item.name}`} onClick={() => openProof(item)}>
+                  Ver comprovante
+                </Button>}
+              </ApprovalCard>)}
             </section>}
     </ParentPage>
-  );
+    {proofItem && <TaskProofSheet taskName={proofItem.name} proof={proof} onClose={closeProof} />}
+  </>);
 }
