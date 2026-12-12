@@ -43,6 +43,7 @@ internal class SparkReviewSession(
     }
 
     private val keyguard by lazy { activity.getSystemService(KeyguardManager::class.java) }
+    private val pin = SparkParentPin(activity)
     private var resumed = false
     private var account: Account? = null
     private var isOwner = false
@@ -97,7 +98,19 @@ internal class SparkReviewSession(
 
     fun pause() {
         resumed = false
-        if (unlock != null) lock()
+        if (unlock != null || pin.visible) lock()
+    }
+
+    fun configurePin() {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (snapshot?.optString("status") != "ready" || writingRequest != null || pin.visible) return
+        pin.prompt(pin.key(target.uid, target.familyId), true, { currentUnlock(target) === permit }) { saved ->
+            if (saved && currentUnlock(target) === permit) {
+                snapshot?.put("parentPin", true)
+                publish()
+            }
+        }
     }
 
     fun open() {
@@ -110,6 +123,18 @@ internal class SparkReviewSession(
         val pending = UnlockRequest(target)
         request = pending
         show("unlocking")
+        val key = pin.key(target.uid, target.familyId)
+        if (pin.enabled(key)) {
+            pin.prompt(key, false, { resumed && request === pending && hasGrant && target.firebase.uid == target.uid }) { ok ->
+                if (request === pending) {
+                    if (ok) {
+                        pending.authenticatedAt = SystemClock.elapsedRealtime()
+                        finishUnlock()
+                    } else lock()
+                }
+            }
+            return
+        }
         try {
             val prompt = BiometricPrompt.Builder(activity)
                 .setTitle(activity.getString(R.string.spark_review_unlock_title))
@@ -590,6 +615,7 @@ internal class SparkReviewSession(
     }
 
     private fun reset(keepPrompt: Boolean) {
+        pin.dismiss()
         isOwner = false
         inviteWork?.cancel()
         inviteWork = null
@@ -617,6 +643,7 @@ internal class SparkReviewSession(
             .put("day", day?.toString())
             .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
             .put("canInvite", isOwner && unlock != null)
+            .put("parentPin", account?.takeIf { unlock != null }?.let { pin.enabled(pin.key(it.uid, it.familyId)) })
             .put("canManageRoutine", unlock != null)
             .put("manager", manager)
             .put("canManageRewards", unlock != null)

@@ -202,6 +202,7 @@ class SparkActivity : AppCompatActivity() {
             }
             is SparkAction.Invite -> if (canUseServer()) review.invite(action)
             is SparkAction.AnswerInvite -> answerInvite(action)
+            SparkAction.ConfigurePin -> if (canUseServer()) review.configurePin()
             SparkAction.CloseTaskReview -> review.lock()
             is SparkAction.LoadTaskReview -> review.load(action.day)
             is SparkAction.LoadTaskProof -> if (canUseServer()) review.loadProof(action)
@@ -590,6 +591,7 @@ class SparkActivity : AppCompatActivity() {
             .put("authenticated", true)
             .put("scope", familyScope)
             .put("offline", usingSaved)
+            .put("needsRoutine", !usingSaved && view.templateRevisions.isEmpty() && tasks.isEmpty())
             .put("taskSyncNotice", (R.string.spark_proof_send_error.takeIf { proofRetry != null }
                 ?: local?.notice?.let(::submissionMessage))?.let(::getString))
             .put("today", JSONObject().put("childName", today.childName).put("starBalance", today.starBalance)

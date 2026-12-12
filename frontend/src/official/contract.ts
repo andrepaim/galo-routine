@@ -134,6 +134,7 @@ export interface RewardManagerState {
 }
 
 export interface OfficialReview {
+  parentPin?: boolean;
   canInvite?: boolean;
   inviteResult?: CommandResult;
   canManageRewards?: boolean;
@@ -155,6 +156,7 @@ export interface OfficialSnapshot {
   authenticated?: boolean;
   canRetry?: boolean;
   offline?: boolean;
+  needsRoutine?: boolean;
   proofEnabled?: boolean;
   proofAttachment?: TaskProofAttachment;
   taskSyncNotice?: string;
@@ -174,7 +176,7 @@ export interface OfficialSnapshot {
 export type OfficialAction =
   | { type: 'invite'; email: string; parent: boolean; cancel: boolean; requestId: string }
   | { type: 'answerInvite'; id: string; accept: boolean }
-  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
+  | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'configurePin' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
   | ({ type: 'completeTask'; taskId: string; day: string; requestId: string; expectedName?: string;

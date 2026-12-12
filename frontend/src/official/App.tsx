@@ -12,6 +12,7 @@ import { AppHeader } from './ui/AppHeader';
 import { BottomNav } from './ui/BottomNav';
 import { Celebration } from './ui/Celebration';
 import { childTabs, taskRowState, type ChildTab } from './ui/childModel';
+import { FirstRoutine } from './ui/parent/Starters';
 import { EmptyState } from './ui/EmptyState';
 import { pickHeadline, recentlyShownArticles } from './ui/news';
 import { NewsSheet } from './ui/NewsSheet';
@@ -358,7 +359,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {taskBusy && <p role="status" className="sr-only">{withdrawRequest ? 'Retirando envio…' : 'Enviando tarefa…'}</p>}
           <div key={tab} className="flex flex-col gap-4">
             {tab === todayTab && (today.tasks.length === 0 ? (
-              <EmptyState icon="star" title="Dia Livre!">Nenhuma tarefa para hoje. Aproveite!</EmptyState>
+              snapshot.needsRoutine && review
+                ? <FirstRoutine waiting={review.status === 'unlocking'} open={() => dispatch({ type: 'openTaskReview' })} />
+                : <EmptyState icon="star" title="Dia Livre!">Nenhuma tarefa para hoje. Aproveite!</EmptyState>
             ) : (
               <>
                 <TodayHero finished={finishedCount} total={today.tasks.length}

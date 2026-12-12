@@ -124,6 +124,11 @@ export function TaskReview({ review, childName, dispatch }: {
 
       {review.canInvite && <FamilyInvite review={review} dispatch={dispatch} />}
 
+      {review.parentPin !== undefined && <NavTile icon="lock" disabled={busy || review.status !== 'ready'}
+        onClick={() => dispatch({ type: 'configurePin' })}>
+        {review.parentPin ? 'Alterar PIN dos pais' : 'Criar PIN dos pais'}
+      </NavTile>}
+
       <section className="flex flex-col gap-1.5 rounded-[20px] bg-surface px-3.5 pb-3.5 pt-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">
           <label className={capsLabel} htmlFor="review-day">Dia da revisão</label>

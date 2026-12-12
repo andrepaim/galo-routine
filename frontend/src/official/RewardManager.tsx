@@ -1,3 +1,4 @@
+import { Starters } from './ui/parent/Starters';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { FamilyRewardRequest, ManagedReward, OfficialAction, RewardFields, RewardManagerState } from './contract';
 import { Button } from './ui/Button';
@@ -195,6 +196,12 @@ export function RewardManager({ manager, dispatch }: {
         </div>
         {section === 'catalog' ? <>
           <Button id="reward-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Novo prêmio</Button>
+        <Starters kind="reward" busy={busy} names={manager.items.map(item => item.name)}
+          choose={fields => {
+            retry.current = undefined;
+            setFeedback(undefined);
+            setDraft({ ...fields, id: null, revision: 0, cost: String(fields.starCost), stock: '' });
+          }} />
           <section className="flex flex-col gap-3">
             <SectionTitle>Prêmios ativos ({active.length})</SectionTitle>
             {!active.length && <EmptyCard>Nenhum prêmio ativo.</EmptyCard>}

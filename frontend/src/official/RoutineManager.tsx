@@ -1,3 +1,4 @@
+import { Starters } from './ui/parent/Starters';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { DAY_NAMES } from '../constants';
 import type { OfficialAction, RoutineManagerState, RoutineTask, RoutineTaskFields } from './contract';
@@ -155,6 +156,12 @@ export function RoutineManager({ manager, dispatch }: {
         <Button variant="secondary" icon="refresh" className="self-start" onClick={() => dispatch({ type: 'loadRoutineManager' })}>Tentar novamente</Button>
       </> : !draft ? <>
         <Button id="routine-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Nova tarefa</Button>
+        <Starters kind="task" busy={busy} names={manager.items.map(item => item.name)}
+          choose={fields => {
+            retry.current = undefined;
+            setFeedback(undefined);
+            setDraft({ ...openDraft(), ...fields, stars: String(fields.starValue) });
+          }} />
         <section className="flex flex-col gap-3">
           <SectionTitle>Tarefas ativas ({active.length})</SectionTitle>
           {active.length === 0 && <EmptyCard>Nenhuma tarefa ativa.</EmptyCard>}

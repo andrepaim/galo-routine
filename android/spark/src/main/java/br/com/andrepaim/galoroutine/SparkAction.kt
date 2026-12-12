@@ -12,6 +12,7 @@ internal sealed interface SparkAction {
     data object Retry : SparkAction
     data object SignOut : SparkAction
     data object SwitchAccount : SparkAction
+    data object ConfigurePin : SparkAction
     data object OpenTaskReview : SparkAction
     data object CloseTaskReview : SparkAction
     data class LoadTaskReview(val day: LocalDate) : SparkAction
@@ -137,6 +138,7 @@ internal sealed interface SparkAction {
                 "signOut" -> SignOut.onlyWithType(envelope)
                 "switchAccount" -> SwitchAccount.onlyWithType(envelope)
                 "openTaskReview" -> OpenTaskReview.onlyWithType(envelope)
+                "configurePin" -> ConfigurePin.onlyWithType(envelope)
                 "closeTaskReview" -> CloseTaskReview.onlyWithType(envelope)
                 "invite" -> {
                     val email = (envelope.opt("email") as? String)?.trim()?.lowercase() ?: return null
