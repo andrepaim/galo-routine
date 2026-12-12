@@ -6,7 +6,8 @@ import { StatusLine } from './ui/StatusLine';
 import { ApprovalCard } from './ui/parent/ApprovalCard';
 import { NavTile } from './ui/parent/ManagerRow';
 import { EmptyCard, ParentClosing, ParentPage, ParentTitle, PillButton, SectionTitle } from './ui/parent/ParentPage';
-import { capsLabel, togglePill } from './ui/parent/styles';
+import { togglePill } from './ui/parent/styles';
+import { capsLabel } from './ui/styles';
 
 const zone = 'America/Sao_Paulo';
 const timeFormat = new Intl.DateTimeFormat('pt-BR', { timeZone: zone, hour: '2-digit', minute: '2-digit' });

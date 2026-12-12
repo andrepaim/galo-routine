@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
 const glyphs = {
   today: <path d="M3.5 6l1.5 1.5L7.5 5M3.5 12l1.5 1.5 2.5-2.5M3.5 18l1.5 1.5 2.5-2.5M11.5 6.5h9M11.5 12.5h9M11.5 18.5h9" />,
@@ -26,11 +26,13 @@ interface IconProps {
   /** Width and height in px. */
   size?: number;
   className?: string;
+  /** E.g. a rem width and height so the icon follows the text scale. */
+  style?: CSSProperties;
   /** Accessible name; without it the icon is decorative and hidden. */
   title?: string;
 }
 
-export function Icon({ name, size = 24, className, title }: IconProps) {
+export function Icon({ name, size = 24, className, style, title }: IconProps) {
   return (
     <svg
       width={size}
@@ -42,6 +44,7 @@ export function Icon({ name, size = 24, className, title }: IconProps) {
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
+      style={style}
       focusable="false"
       {...(title ? { role: 'img', 'aria-label': title } : { 'aria-hidden': true })}
     >

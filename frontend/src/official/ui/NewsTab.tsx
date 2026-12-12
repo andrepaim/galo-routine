@@ -3,6 +3,8 @@ import type { GaloNewsItem } from '../../lib/types';
 import { Icon } from './Icon';
 import { NewsBody, StripeTrim } from './NewsCard';
 import { newsDate } from './news';
+import { StatusLine } from './StatusLine';
+import { capsLabel } from './styles';
 
 interface NewsTabProps {
   items: GaloNewsItem[];
@@ -10,13 +12,15 @@ interface NewsTabProps {
   featuredId?: string;
   /** Shown when there is nothing to feature. */
   statusMessage: string;
+  /** The news failed to load: the status line is an alert in `danger`. */
+  error?: boolean;
   /** A "Mais notícias" row was tapped. */
   onFeature: (id: string) => void;
   onOpenArticle: (item: GaloNewsItem) => void;
 }
 
 /** Content of the Notícias tab: the featured story, then the other stories. */
-export function NewsTab({ items, featuredId, statusMessage, onFeature, onOpenArticle }: NewsTabProps) {
+export function NewsTab({ items, featuredId, statusMessage, error = false, onFeature, onOpenArticle }: NewsTabProps) {
   const featured = items.find(item => item.id === featuredId) ?? items[0];
   const heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef(false);
@@ -30,7 +34,7 @@ export function NewsTab({ items, featuredId, statusMessage, onFeature, onOpenArt
   }, [featured?.id]);
 
   if (!featured) {
-    return <p role="status" className="m-0 py-2 text-[0.9375rem] leading-[1.375rem] text-mist">{statusMessage}</p>;
+    return <StatusLine tone={error ? 'error' : 'info'}>{statusMessage}</StatusLine>;
   }
 
   const others = items.filter(item => item.id !== featured.id);
@@ -44,7 +48,7 @@ export function NewsTab({ items, featuredId, statusMessage, onFeature, onOpenArt
       </article>
       {others.length > 0 && (
         <section aria-labelledby="more-news" className="flex flex-col gap-2.5">
-          <h2 id="more-news" className="m-0 font-score text-[0.875rem] font-bold uppercase leading-[1.125rem] tracking-[0.1em] text-mist">
+          <h2 id="more-news" className={`m-0 ${capsLabel}`}>
             Mais notícias
           </h2>
           <ul className="m-0 flex list-none flex-col gap-2.5 p-0">

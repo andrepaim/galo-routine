@@ -158,12 +158,12 @@ export function RoutineManager({ manager, dispatch }: {
         <section className="flex flex-col gap-3">
           <SectionTitle>Tarefas ativas ({active.length})</SectionTitle>
           {active.length === 0 && <EmptyCard>Nenhuma tarefa ativa.</EmptyCard>}
-          <ul className="grid gap-3">{active.map(task =>
+          <ul className="grid grid-cols-1 gap-3">{active.map(task =>
             <li key={task.id}><ManagerRow {...row(task)} data-task-id={task.id} disabled={busy} onClick={() => edit(task)} /></li>)}</ul>
         </section>
         {archived.length > 0 && <section className="flex flex-col gap-3">
           <SectionTitle>Tarefas arquivadas ({archived.length})</SectionTitle>
-          <ul className="grid gap-3">{archived.map(task => <li key={task.id}><ManagerRow {...row(task)} /></li>)}</ul>
+          <ul className="grid grid-cols-1 gap-3">{archived.map(task => <li key={task.id}><ManagerRow {...row(task)} /></li>)}</ul>
         </section>}
       </> : <>
         {stale && !busy && <StatusLine tone="error">A tarefa mudou. Volte à lista para abrir a versão atual.</StatusLine>}

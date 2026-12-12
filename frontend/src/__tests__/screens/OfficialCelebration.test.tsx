@@ -44,3 +44,11 @@ it('shows the real balance for an approved task and "Dia completo!" for the last
   const status = screen.getAllByRole('status').find(node => node.textContent?.includes('Dia completo!'));
   expect(status).toHaveTextContent('Agora você tem 24 estrelas');
 });
+
+it('matches the celebrated task after the host drops its day, so it is neither counted twice nor left unapproved', () => {
+  complete(requestId => ({ ...base, completion: { requestId, ok: true },
+    today: { ...base.today!, starBalance: 24,
+      tasks: tasks.map(t => t.id === 'brincar' ? { ...t, status: 'done' as const, day: undefined } : t) } }));
+  const status = screen.getAllByRole('status').find(node => node.textContent?.includes('Golaço!'));
+  expect(status).toHaveTextContent('Agora você tem 24 estrelas');
+});

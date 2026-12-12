@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { formatNumber, starUnit } from './stars';
 
 interface CelebrationProps {
   taskName: string;
@@ -35,7 +36,6 @@ const particles: ReadonlyArray<readonly [number, Throw, Shape, number]> = [
 const reach: Record<Throw, number> = { a: 130, b: 200, c: 285 };
 const halfSize: Record<Shape, number> = { star: 12, strip: 10, dot: 5 };
 const cheers = ['Arrasou!', 'Golaço!', 'Que jogada!', 'É Galo!'];
-const number = new Intl.NumberFormat('pt-BR');
 
 const maxParticles = particles.length;
 const fadeOutAt = 2100;
@@ -105,7 +105,7 @@ export function Celebration({ taskName, stars, finishedCount, dayComplete, appro
     return () => window.removeEventListener('resize', measure);
   }, [count]);
 
-  const balance = `${number.format(starBalance)} ${Math.abs(starBalance) === 1 ? 'estrela' : 'estrelas'}`;
+  const balance = `${formatNumber(starBalance)} ${starUnit(starBalance)}`;
 
   return (
     <div
@@ -118,7 +118,8 @@ export function Celebration({ taskName, stars, finishedCount, dayComplete, appro
         aria-label="Continuar"
         onClick={finish}
         className="absolute inset-0 h-full w-full cursor-pointer outline-none"
-        style={{ background: `radial-gradient(circle at 50% ${burst.glowY}px, rgba(255,199,44,.22) 0, rgba(12,12,13,.96) 260px)` }}
+        // The glow sits on a near-opaque pitch base, so the page behind barely shows through the word.
+        style={{ background: `radial-gradient(circle at 50% ${burst.glowY}px, rgba(255,199,44,.22) 0, rgba(12,12,13,.96) 260px), rgba(12,12,13,.95)` }}
       />
       <div
         className="pointer-events-none relative flex h-full flex-col items-center justify-center overflow-y-auto px-6 pb-6"
@@ -158,7 +159,7 @@ export function Celebration({ taskName, stars, finishedCount, dayComplete, appro
           <p className="gs-pop gs-edge-gold mt-2.5 flex min-h-14 items-center gap-2 rounded-full bg-gold py-1 pl-[18px] pr-6 font-score text-[2.25rem] font-bold leading-10 text-gold-ink shadow-[0_4px_0_var(--gs-edge)]"
             style={{ animationDelay: '.4s' }}>
             <Icon name="star" size={28} className="shrink-0" />
-            <span>+{number.format(stars)}<span className="sr-only"> {Math.abs(stars) === 1 ? 'estrela' : 'estrelas'}</span></span>
+            <span>+{formatNumber(stars)}<span className="sr-only"> {starUnit(stars)}</span></span>
           </p>
           <p className="gs-rise m-0 mt-1.5 text-[0.9375rem] leading-5 text-mist" style={{ animationDelay: '.65s' }}>
             {approved ? `Agora você tem ${balance}` : 'Esperando o OK de um responsável'}

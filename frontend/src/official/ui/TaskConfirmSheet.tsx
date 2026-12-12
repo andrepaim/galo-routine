@@ -3,6 +3,7 @@ import { Button } from './Button';
 import { EmojiTile } from './EmojiTile';
 import { Icon } from './Icon';
 import { Sheet } from './Sheet';
+import { starUnit } from './stars';
 
 interface TaskConfirmSheetProps {
   task: Pick<OfficialTask, 'name' | 'starValue' | 'emoji'>;
@@ -23,7 +24,7 @@ export function TaskConfirmSheet({ task, busy, onCancel, onConfirm }: TaskConfir
       </div>
       <p className="inline-flex min-h-9 items-center gap-1.5 rounded-[18px] bg-gold/[.14] pl-2.5 pr-3.5 font-score text-xl font-bold leading-6 text-gold">
         <Icon name="star" size={18} className="shrink-0" />
-        +{task.starValue} {task.starValue === 1 ? 'estrela' : 'estrelas'}
+        +{task.starValue} {starUnit(task.starValue)}
       </p>
       <div className="mt-2 flex w-full flex-wrap gap-3">
         <Button variant="secondary" size="lg" disabled={busy} onClick={onCancel} className="flex-[1_1_6rem]">Não</Button>

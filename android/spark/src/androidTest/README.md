@@ -22,7 +22,25 @@ adb shell am instrument -w -e class br.com.andrepaim.galoroutine.SparkFirebaseEm
   br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-The parent review test checks the unavailable-credential message on an emulator without a screen lock. For the full review path, set a throwaway screen-lock PIN on the disposable emulator and supply it as `sparkDevicePin`. The test enters it in the Android system prompt, then checks approval, rejection of a previous day's task, return to the child view, background lock, and reviewer revocation. Pass `sparkScreenshots` to capture the populated review queue in the emulator's app-specific external files directory.
+The parents' entry ("Área dos pais") and "Sair" (`#logout`) live in the "Conta e opções" sheet behind the crest, so the tests open that sheet first. The parent review test checks the unavailable-credential message on an emulator without a screen lock. For the full review path, set a throwaway screen-lock PIN on the disposable emulator and supply it as `sparkDevicePin`. The test enters it in the Android system prompt, then checks approval, rejection of a previous day's task, return to the child view, background lock, and reviewer revocation.
+
+Pass `sparkScreenshots` to write PNG captures to the emulator's app-specific external files directory; without it the captures do nothing. One run of the whole class with a PIN produces this set:
+
+| File | Screen | Test |
+| --- | --- | --- |
+| `entrar-spark6.png` | Sign-in | `familyUsesRoutineAndLosesAccessAfterRevocation` |
+| `hoje-spark6.png` | Hoje | same |
+| `premios-spark6.png` | Prêmios | same |
+| `noticias-spark6.png` | Notícias | same |
+| `confirmar-spark6.png` | Task confirmation | same |
+| `estrelas-spark6.png` | Celebration, mid-burst | same |
+| `manchete-spark6.png` | Headline after a task | same |
+| `conta-spark6.png` | "Conta e opções" with "Área dos pais" | `reviewerUnlocksAndDecidesChildSubmissions` |
+| `aprovacoes-spark6.png` | Parent review queue (needs the PIN) | same |
+| `tarefa-spark6.png` | Task form | `parentSchedulesEditsAndArchivesWithoutPublishingADay` |
+| `gerenciar-spark6.png` | Routine list | same |
+| `catalogo-spark6.png` | Reward catalogue | `parentApprovesOneDebitAndDeliversTheChildsPrize` |
+| `pedidos-spark6.png` | Reward requests | same |
 
 ```sh
 adb shell locksettings set-pin 2468
@@ -30,10 +48,10 @@ adb shell am instrument -w \
   -e class 'br.com.andrepaim.galoroutine.SparkFirebaseEmulatorTest#reviewerUnlocksAndDecidesChildSubmissions' \
   -e sparkDevicePin 2468 -e sparkScreenshots true \
   br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner
-adb pull /sdcard/Android/data/br.com.andrepaim.galoroutine.spark.emulatortest/files/android-parent-review.png
+adb pull /sdcard/Android/data/br.com.andrepaim.galoroutine.spark.emulatortest/files/aprovacoes-spark6.png
 adb shell locksettings clear --old 2468
 ```
 
-The same disposable-emulator setup runs `parentSchedulesEditsAndArchivesWithoutPublishingADay`. It creates a weekday task from the parent UI, edits it to include today, submits it as a separate child, and then edits and archives it before approval. The test checks the original credit and the absence of an operator-published day. With `sparkScreenshots` enabled it writes `android-routine-form.png` and `android-routine-manager.png`.
+The same disposable-emulator setup runs `parentSchedulesEditsAndArchivesWithoutPublishingADay`. It creates a weekday task from the parent UI, edits it to include today, submits it as a separate child, and then edits and archives it before approval. The test checks the original credit and the absence of an operator-published day. With `sparkScreenshots` enabled it writes `tarefa-spark6.png` and `gerenciar-spark6.png`.
 
-The reward test, `parentApprovesOneDebitAndDeliversTheChildsPrize`, uses separate child and parent accounts. It edits the catalog on the parent phone, requests two prizes as the child, double-taps approval and replays the approved request. It verifies a single 10-star debit, declines the second request, marks the first prize as delivered, and checks both statuses as the child. With `sparkScreenshots` enabled it captures `pedidos-spark5.png` and `catalogo-spark5.png`.
+The reward test, `parentApprovesOneDebitAndDeliversTheChildsPrize`, uses separate child and parent accounts. It edits the catalog on the parent phone, requests two prizes as the child, double-taps approval and replays the approved request. It verifies a single 10-star debit, declines the second request, marks the first prize as delivered, and checks both statuses as the child. With `sparkScreenshots` enabled it captures `pedidos-spark6.png` and `catalogo-spark6.png`.

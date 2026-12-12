@@ -1,3 +1,5 @@
+import { capsText } from './styles';
+
 interface TodayHeroProps {
   /** Done or waiting for approval. */
   finished: number;
@@ -32,7 +34,7 @@ export function TodayHero({ finished, total, childName, heading }: TodayHeroProp
         </div>
         <div className="flex min-w-[8.5rem] flex-1 flex-col">
           <h2 id="today-hero-title"
-            className="font-score text-[0.875rem] font-bold uppercase leading-[1.125rem] tracking-[0.1em] text-chalk-ink">
+            className={`${capsText} text-chalk-ink`}>
             {heading || 'Tarefas de hoje'}
             <span className="sr-only">: {finished} de {total}</span>
           </h2>

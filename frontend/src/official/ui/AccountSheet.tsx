@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { OfficialReview } from '../contract';
 import { Icon, type IconName } from './Icon';
 import { Sheet } from './Sheet';
+import { StatusLine } from './StatusLine';
 
 interface AccountSheetProps {
   /** `snapshot.review`: the parents' entry exists only when the family view offers it. */
@@ -37,7 +38,7 @@ export function AccountSheet({ review, onClose, onOpenReview, onRefresh, onSignO
   return (
     <Sheet label="Conta e opções" onClose={onClose} className="flex flex-col gap-2 px-5">
       {lockMessage && (
-        <p role="alert" className="px-1 pb-1 text-[0.9375rem] font-extrabold leading-[1.375rem] text-danger">{lockMessage}</p>
+        <StatusLine tone="error" className="px-1 pb-1">{lockMessage}</StatusLine>
       )}
       {review && (
         <Row icon="lock" chevron disabled={review.status === 'unlocking'} onClick={onOpenReview}>Área dos pais</Row>

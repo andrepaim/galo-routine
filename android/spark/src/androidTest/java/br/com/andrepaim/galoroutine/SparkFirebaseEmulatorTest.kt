@@ -57,17 +57,17 @@ class SparkFirebaseEmulatorTest {
                 val page = SparkPage(scenario)
                 page.awaitText("Entrar com Google")
                 assertEquals("\"https://appassets.androidplatform.net\"", page.evaluate("location.origin"))
-                page.capture("android-login.png")
+                page.capture("entrar-spark6.png")
                 assertEquals(ownerUid, signIn(auth, first))
                 val firstLabels = page.awaitText(first.task)
                 assertTrue("Oi, Vitor!" in firstLabels)
                 assertAbsent(firstLabels, second)
                 assertPermissionDenied(firestore, second.todayPath)
-                page.capture("android-today.png")
+                page.capture("hoje-spark6.png")
 
                 page.click("Prêmios", "nav a")
                 page.awaitText(first.reward)
-                page.capture("android-rewards.png")
+                page.capture("premios-spark6.png")
                 page.click("Resgatar")
                 page.awaitText("Pedido!")
                 val reward = await(firestore.document("${first.familyPath}/rewardRequests/videogame").get(Source.SERVER))
@@ -76,22 +76,22 @@ class SparkFirebaseEmulatorTest {
 
                 page.click("Notícias", "nav a")
                 page.awaitText(HEADLINE)
-                page.capture("android-news.png")
+                page.capture("noticias-spark6.png")
                 page.back()
                 page.awaitText(first.task)
 
                 page.click(first.task)
                 page.awaitText("Completar tarefa?")
-                page.capture("android-confirm.png")
+                page.capture("confirmar-spark6.png")
                 page.back()
                 page.awaitSelector("[aria-modal=true]", present = false)
                 page.click(first.task)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
-                page.awaitText("Arrasou!")
-                page.capture("android-stars.png")
+                awaitCelebration(page)
+                page.capture("estrelas-spark6.png")
                 page.awaitText(HEADLINE)
-                page.capture("android-headline.png")
+                page.capture("manchete-spark6.png")
                 val submitted = await(firestore.document("${first.dayPath}/completions/task").get(Source.SERVER))
                 assertEquals("pending", submitted.getString("status"))
                 assertEquals(ownerUid, submitted.getString("submittedBy"))
@@ -114,7 +114,7 @@ class SparkFirebaseEmulatorTest {
                 assertAbsent(secondLabels, first)
                 assertPermissionDenied(firestore, first.todayPath)
 
-                page.click("Sair", "#logout")
+                signOut(page)
                 assertAbsent(page.awaitText("Entrar com Google"), first, second)
                 assertNull(auth.currentUser)
             }
@@ -158,14 +158,18 @@ class SparkFirebaseEmulatorTest {
                 val page = SparkPage(scenario)
                 page.awaitText("Entrar com Google")
                 assertEquals(childUid, signIn(auth, child))
-                assertFalse(REVIEW_ENTRY in page.awaitText(child.task))
+                page.awaitText(child.task)
+                openAccount(page)
+                assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
+                page.back()
+                page.awaitSelector("[aria-modal=true]", present = false)
                 assertPermissionDenied(pending.get(Source.SERVER))
 
                 for (task in todayTasks) {
                     page.click(task.name)
                     page.awaitText("Completar tarefa?")
                     page.click("Fiz sim!")
-                    page.awaitText("Arrasou!")
+                    awaitCelebration(page)
                     page.awaitSelector("[aria-label='Notícias do Galo'][aria-modal=true]")
                     page.back()
                     page.awaitSelector("[aria-modal=true]", present = false)
@@ -175,10 +179,11 @@ class SparkFirebaseEmulatorTest {
                 }
                 assertEquals(20L, await(balance.get(Source.SERVER)).getLong("starBalance"))
 
-                page.click("Sair", "#logout")
+                signOut(page)
                 page.awaitText("Entrar com Google")
                 assertEquals(reviewerUid, signIn(auth, reviewer))
                 assertLocked(page)
+                page.capture("conta-spark6.png")
                 val instrumentation = InstrumentationRegistry.getInstrumentation()
                 val secure = instrumentation.targetContext.getSystemService(KeyguardManager::class.java).isDeviceSecure
                 val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
@@ -203,7 +208,7 @@ class SparkFirebaseEmulatorTest {
                 page.awaitSelector(decisionButton("Recusar", todayTasks.last().name))
                 assertEquals(3, await(pending.get(Source.SERVER)).size())
                 todayTasks.forEach { page.awaitText(it.emoji) }
-                page.capture("android-parent-review.png")
+                page.capture("aprovacoes-spark6.png")
 
                 page.click("", decisionButton("Aprovar", child.task), times = 2)
                 page.awaitText("Tarefa aprovada.")
@@ -244,8 +249,10 @@ class SparkFirebaseEmulatorTest {
                 unlock(page, pin)
                 page.awaitSelector(decisionButton("Aprovar", todayTasks.last().name))
                 publishReviewer(child.familyPath, reviewerUid, active = false)
-                assertFalse(REVIEW_ENTRY in page.awaitText("Oi, Vitor!"))
+                page.awaitText("Oi, Vitor!")
                 page.awaitSelector(decisionButton("Aprovar", todayTasks.last().name), present = false)
+                openAccount(page)
+                page.awaitNoText(REVIEW_ENTRY)
                 assertPermissionDenied(pending.get(Source.SERVER))
                 assertEquals(22L, await(balance.get(Source.SERVER)).getLong("starBalance"))
             }
@@ -289,7 +296,7 @@ class SparkFirebaseEmulatorTest {
                     page.awaitSelector("#routine-name")
                 }
                 fun switchAccount(account: DemoAccount) {
-                    page.click("Sair", "#logout")
+                    signOut(page)
                     page.awaitText("Entrar com Google")
                     signIn(auth, account)
                     page.awaitText(child.task)
@@ -306,7 +313,7 @@ class SparkFirebaseEmulatorTest {
                 for (weekday in 1..7) {
                     if (weekday != tomorrow) page.click("", "#routine-day-$weekday[aria-pressed=true]")
                 }
-                page.capture("android-routine-form.png")
+                page.capture("tarefa-spark6.png")
                 page.click("", "#routine-save")
                 page.awaitSelector("[data-task-id]")
                 page.awaitText(name)
@@ -336,7 +343,7 @@ class SparkFirebaseEmulatorTest {
                 page.click("", "#routine-save")
                 page.awaitText(name)
                 page.awaitSelector("[data-task-id=${JSONObject.quote(id)}]")
-                page.capture("android-routine-manager.png")
+                page.capture("gerenciar-spark6.png")
                 page.click("", "#routine-lock")
                 assertLocked(page)
                 switchAccount(child)
@@ -346,7 +353,7 @@ class SparkFirebaseEmulatorTest {
                 page.click(name)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
-                page.awaitText("Arrasou!")
+                awaitCelebration(page)
                 page.awaitText(HEADLINE)
                 page.back()
                 page.awaitSelector("[aria-modal=true]", false)
@@ -405,8 +412,7 @@ class SparkFirebaseEmulatorTest {
                     page.awaitSelector("#reward-catalog")
                 }
                 fun switchTo(account: DemoAccount) {
-                    page.awaitSelector("#logout")
-                    page.click("Sair", "#logout")
+                    signOut(page)
                     page.awaitText("Entrar com Google")
                     signIn(auth, account)
                     page.awaitText(child.task)
@@ -423,13 +429,15 @@ class SparkFirebaseEmulatorTest {
                 page.click("", "#reward-save")
                 page.awaitText("Prêmio salvo.")
                 page.awaitSelector(decisionButton("Editar", prize))
-                page.capture("catalogo-spark5.png")
+                page.capture("catalogo-spark6.png")
                 page.click("", "#reward-lock")
                 switchTo(child)
                 page.click("Prêmios", "nav a")
                 page.awaitText(prize)
                 page.click("Resgatar")
-                page.awaitText("Pedido! Aguardando aprovação")
+                page.awaitText("Pedido!")
+                page.awaitText("Aguardando aprovação")
+                page.awaitSelector("[data-reward-id='videogame'][data-state='pending']")
                 val pending = await(request.get(Source.SERVER))
                 assertEquals("pending", pending.getString("status"))
                 assertEquals(childUid, pending.getString("requestedBy"))
@@ -437,7 +445,7 @@ class SparkFirebaseEmulatorTest {
                 page.awaitEnabledButton("Resgatar")
                 page.click("Resgatar")
                 page.awaitText("Filme à noite")
-                page.awaitText("Pedido! Aguardando aprovação")
+                page.awaitSelector("[data-reward-id='filme'][data-state='pending']")
                 val deadline = SystemClock.elapsedRealtime() + 10_000
                 while (!await(second.get(Source.SERVER)).exists() && SystemClock.elapsedRealtime() < deadline) {
                     SystemClock.sleep(80)
@@ -450,7 +458,7 @@ class SparkFirebaseEmulatorTest {
                 val decline = decisionButton("Recusar", "Filme à noite")
                 page.awaitSelector(approve)
                 page.awaitSelector(decline)
-                page.capture("pedidos-spark5.png")
+                page.capture("pedidos-spark6.png")
                 assertEquals(20L, balance())
                 page.click("", approve, times = 2)
                 page.awaitText("Pedido aprovado.")
@@ -482,13 +490,37 @@ class SparkFirebaseEmulatorTest {
         } finally { auth.signOut() }
     }
 
+    /** Opens "Conta e opções" from the crest unless it is already open; "Área dos pais" and "Sair" live there. */
+    private fun openAccount(page: SparkPage) {
+        if (page.evaluate("document.querySelector(${JSONObject.quote(ACCOUNT_SHEET)}) !== null") != "true") {
+            page.awaitSelector(ACCOUNT_BUTTON)
+            page.click("", ACCOUNT_BUTTON)
+        }
+        page.awaitSelector(ACCOUNT_SHEET)
+    }
+
+    /** "Sair" (`#logout`) in the account sheet; the sheet closes as the session ends. */
+    private fun signOut(page: SparkPage) {
+        openAccount(page)
+        page.click("Sair", "#logout")
+    }
+
+    /** The celebration's word depends on the tasks finished today; the waiting line proves the stars were not added early. */
+    private fun awaitCelebration(page: SparkPage) {
+        page.awaitAnyText(*CHEERS)
+        page.awaitText("Esperando o OK de um responsável")
+    }
+
+    /** Leaves the account sheet open on the child's view, showing an enabled "Área dos pais". */
     private fun assertLocked(page: SparkPage) {
+        openAccount(page)
         assertFalse("Painel dos Pais" in page.awaitText(REVIEW_ENTRY))
         page.awaitEnabledButton(REVIEW_ENTRY)
         page.awaitSelector("button[aria-label^='Aprovar ']", present = false)
     }
 
     private fun unlock(page: SparkPage, pin: String) {
+        openAccount(page)
         page.awaitEnabledButton(REVIEW_ENTRY)
         page.click(REVIEW_ENTRY)
         awaitCredentialPrompt()
@@ -695,6 +727,9 @@ class SparkFirebaseEmulatorTest {
         const val AUTH_PORT = 9099
         const val FIRESTORE_PORT = 8085
         const val REVIEW_ENTRY = "Área dos pais"
+        const val ACCOUNT_BUTTON = "main:not([inert]) button[aria-label='Conta e opções']"
+        const val ACCOUNT_SHEET = "[role=dialog][aria-label='Conta e opções']"
+        val CHEERS = arrayOf("Arrasou!", "Golaço!", "Que jogada!", "É Galo!", "Dia completo!")
         const val HEADLINE = "É BICAMPEÃO! Galo conquista a Copa do Brasil Sub-20"
         private var emulatorConfigured = false
     }

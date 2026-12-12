@@ -2,6 +2,7 @@ import type { OfficialTask } from '../contract';
 import { taskRowState, type TaskRowState } from './childModel';
 import { EmojiTile } from './EmojiTile';
 import { Icon, type IconName } from './Icon';
+import { starUnit } from './stars';
 import './today.css';
 
 const statusText: Record<Exclude<TaskRowState, 'pending'>, { icon?: IconName; text: string; className: string }> = {
@@ -75,7 +76,7 @@ export function TaskRow({ task, next = false, busy = false, onPick }: TaskRowPro
         <span className={`gs-task-coin flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-full px-1.5 font-score text-xl font-bold leading-none ${coinClass[state]}`}>
           +{task.starValue}
           {' '}
-          <span className="sr-only">{task.starValue === 1 ? 'estrela' : 'estrelas'}</span>
+          <span className="sr-only">{starUnit(task.starValue)}</span>
         </span>
       </span>
     </button>
