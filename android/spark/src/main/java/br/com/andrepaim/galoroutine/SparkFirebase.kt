@@ -251,6 +251,8 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
         }
     }
 
+    val invitations = SparkInvitations(auth, firestore)
+
     private fun membership(uid: String) = firestore.collection("memberships").document(uid)
 
     data class FamilyView(

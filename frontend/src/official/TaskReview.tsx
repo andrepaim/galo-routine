@@ -3,6 +3,7 @@ import { familyDate } from '../lib/utils/time';
 import type { OfficialAction, OfficialReview, ReviewItem } from './contract';
 import { Button } from './ui/Button';
 import { StatusLine } from './ui/StatusLine';
+import { FamilyInvite } from './ui/parent/FamilyInvite';
 import { ApprovalCard } from './ui/parent/ApprovalCard';
 import { NavTile } from './ui/parent/ManagerRow';
 import { EmptyCard, ParentClosing, ParentPage, ParentTitle, PillButton, SectionTitle } from './ui/parent/ParentPage';
@@ -102,6 +103,8 @@ export function TaskReview({ review, childName, dispatch }: {
             onClick={() => dispatch({ type: 'openRewardManager' })}>Gerenciar prêmios</NavTile>}
         </div>
       )}
+
+      {review.canInvite && <FamilyInvite review={review} dispatch={dispatch} />}
 
       <section className="flex flex-col gap-1.5 rounded-[20px] bg-surface px-3.5 pb-3.5 pt-2.5">
         <div className="flex flex-wrap items-center justify-between gap-x-3">

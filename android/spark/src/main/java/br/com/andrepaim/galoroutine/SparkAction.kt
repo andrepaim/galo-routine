@@ -24,6 +24,8 @@ internal sealed interface SparkAction {
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
     data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
+    data class Invite(val email: String, val parent: Boolean, val cancel: Boolean, val requestId: String) : SparkAction
+    data class AnswerInvite(val id: String, val accept: Boolean) : SparkAction
     data object OpenRoutineManager : SparkAction
     data object CloseRoutineManager : SparkAction
     data object LoadRoutineManager : SparkAction
@@ -123,6 +125,14 @@ internal sealed interface SparkAction {
                 "switchAccount" -> SwitchAccount.onlyWithType(envelope)
                 "openTaskReview" -> OpenTaskReview.onlyWithType(envelope)
                 "closeTaskReview" -> CloseTaskReview.onlyWithType(envelope)
+                "invite" -> {
+                    val email = (envelope.opt("email") as? String)?.trim()?.lowercase() ?: return null
+                    if (email.length > 254 || !email.matches(Regex("[^@/ ]+@[^@/ ]+[.][^@/ ]+"))) return null
+                    Invite(email, envelope.opt("parent") as? Boolean ?: return null,
+                        envelope.opt("cancel") as? Boolean ?: return null, envelope.uuid("requestId") ?: return null)
+                }
+                "answerInvite" -> AnswerInvite(envelope.uuid("id") ?: return null,
+                    envelope.opt("accept") as? Boolean ?: return null)
                 "openRoutineManager" -> OpenRoutineManager.onlyWithType(envelope)
                 "closeRoutineManager" -> CloseRoutineManager.onlyWithType(envelope)
                 "loadRoutineManager" -> LoadRoutineManager.onlyWithType(envelope)

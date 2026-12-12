@@ -5,6 +5,7 @@ import { Button } from './ui/Button';
 interface AuthScreenProps {
   state: OfficialState;
   authenticated?: boolean;
+  onCheckInvite?: () => void;
   onPrimary?: () => void;
   onSignOut?: () => void;
   onSwitchAccount?: () => void;
@@ -39,7 +40,7 @@ const primaryLabels: Partial<Record<OfficialState, string>> = {
   setupError: 'Recarregar',
 };
 
-export function AuthScreen({ state, authenticated, onPrimary, onSignOut, onSwitchAccount, detail }: AuthScreenProps) {
+export function AuthScreen({ state, authenticated, onCheckInvite, onPrimary, onSignOut, onSwitchAccount, detail }: AuthScreenProps) {
   if (state === 'today') return null;
   if (state === 'login') {
     return <AccessScreen description={tagline} detail={detail} onGoogleSignIn={onPrimary} showFamilyNote />;
@@ -60,6 +61,9 @@ export function AuthScreen({ state, authenticated, onPrimary, onSignOut, onSwitc
     >
       {primaryAction && primaryLabel && (
         <Button size="lg" className="w-full" onClick={primaryAction}>{primaryLabel}</Button>
+      )}
+      {state === 'denied' && onCheckInvite && (
+        <Button variant="secondary" className="w-full" onClick={onCheckInvite}>Verificar convite</Button>
       )}
       {showSignOut && (
         <Button variant="secondary" size="lg" className="w-full" id="logout" onClick={onSignOut}>Sair</Button>

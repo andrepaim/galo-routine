@@ -16,6 +16,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -42,6 +43,8 @@ internal class SparkReviewSession(
     private val keyguard by lazy { activity.getSystemService(KeyguardManager::class.java) }
     private var resumed = false
     private var account: Account? = null
+    private var isOwner = false
+    private var inviteWork: Job? = null
     private var hasGrant = false
     private var grantWatch: ListenerRegistration? = null
     private var request: UnlockRequest? = null
@@ -188,6 +191,30 @@ internal class SparkReviewSession(
                 result(action, R.string.spark_review_write_error)
             }
             read(target, permit, date, outcome)
+        }
+    }
+
+    fun invite(action: SparkAction.Invite) {
+        val target = account ?: return
+        val permit = currentUnlock(target) ?: return
+        if (!isOwner || inviteWork?.isActive == true) return
+        inviteWork = scope.launch {
+            val ok = try {
+                withTimeout(SERVER_TIMEOUT) {
+                    target.firebase.invitations.send(target.familyId, target.uid, action, permit::isValid)
+                }
+                true
+            } catch (_: TimeoutCancellationException) {
+                false
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
+            if (currentUnlock(target) === permit) {
+                snapshot?.put("inviteResult", JSONObject().put("requestId", action.requestId).put("ok", ok))
+                publish()
+            }
         }
     }
 
@@ -478,6 +505,12 @@ internal class SparkReviewSession(
         try {
             val queue = withTimeout(SERVER_TIMEOUT) { target.firebase.readTaskReview(target.uid, target.familyId, date) }
             if (currentUnlock(target) !== permit) return
+            if (!isOwner) {
+                isOwner = withTimeoutOrNull(SERVER_TIMEOUT) {
+                    target.firebase.invitations.isOwner(target.familyId, target.uid)
+                } == true
+                if (currentUnlock(target) !== permit) return
+            }
             items = queue
             writingRequest = null
             show("ready", result = result)
@@ -498,6 +531,9 @@ internal class SparkReviewSession(
     }
 
     private fun reset(keepPrompt: Boolean) {
+        isOwner = false
+        inviteWork?.cancel()
+        inviteWork = null
         unlock?.revoked = true
         unlock = null
         expiry?.cancel()
@@ -520,6 +556,7 @@ internal class SparkReviewSession(
         snapshot = if (!hasGrant) null else JSONObject().put("status", status)
             .put("day", day?.toString())
             .put("items", if (status == "ready") JSONArray(items.map(SparkTaskReviewItem::toJson)) else null)
+            .put("canInvite", isOwner && unlock != null)
             .put("canManageRoutine", unlock != null)
             .put("manager", manager)
             .put("canManageRewards", unlock != null)

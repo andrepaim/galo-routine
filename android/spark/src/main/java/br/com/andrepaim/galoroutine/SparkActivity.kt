@@ -180,6 +180,8 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.SignOut -> requestSignOut()
             SparkAction.SwitchAccount -> requestSignOut(switchAccount = true)
             SparkAction.OpenTaskReview -> if (canUseServer()) review.open()
+            is SparkAction.Invite -> if (canUseServer()) review.invite(action)
+            is SparkAction.AnswerInvite -> answerInvite(action)
             SparkAction.CloseTaskReview -> review.lock()
             is SparkAction.LoadTaskReview -> review.load(action.day)
             is SparkAction.ReviewTask -> review.decide(action)
@@ -326,7 +328,17 @@ class SparkActivity : AppCompatActivity() {
                 val view = withTimeout(15_000) { firebase.readToday(uid) }
                 if (!isCurrentRead(firebase, uid, request)) return@launch
                 if (view == null) {
-                    denyAccess()
+                    dismissSignOutDialog()
+                    savedRoutine.clear()
+                    clearFamilyScope()
+                    showPublic("checking")
+                    val offer = withTimeoutOrNull(8_000) { firebase.invitations.find(uid) }
+                    if (!isCurrentRead(firebase, uid, request)) return@launch
+                    showPublic("denied")
+                    if (offer != null) {
+                        baseSnapshot.put("invitation", offer)
+                        publishSnapshot()
+                    }
                 } else {
                     acceptFamily(view, uid)
                     review.bind(firebase, uid, view.familyId)
@@ -354,6 +366,27 @@ class SparkActivity : AppCompatActivity() {
                 throw cancelled
             } catch (error: Exception) {
                 if (isCurrentRead(firebase, uid, request)) showReadError(error)
+            }
+        }
+    }
+
+    private fun answerInvite(action: SparkAction.AnswerInvite) {
+        val offer = baseSnapshot.optJSONObject("invitation") ?: return
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        if (offer.optString("id") != action.id || baseSnapshot.optString("state") != "denied") return
+        val request = generation
+        showPublic("checking")
+        readJob = scope.launch {
+            try {
+                withTimeout(15_000) { firebase.invitations.answer(account, action) }
+                if (isCurrentRead(firebase, account, request)) refresh()
+            } catch (_: TimeoutCancellationException) {
+                if (isCurrentRead(firebase, account, request)) showReadError()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (isCurrentRead(firebase, account, request)) showReadError(error)
             }
         }
     }

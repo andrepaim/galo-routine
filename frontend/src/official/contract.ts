@@ -110,6 +110,8 @@ export interface RewardManagerState {
 }
 
 export interface OfficialReview {
+  canInvite?: boolean;
+  inviteResult?: CommandResult;
   canManageRewards?: boolean;
   rewardManager?: RewardManagerState;
   canManageRoutine?: boolean;
@@ -138,9 +140,12 @@ export interface OfficialSnapshot {
   completion?: CommandResult & { celebrate?: boolean };
   redemption?: CommandResult;
   review?: OfficialReview;
+  invitation?: { id: string; inviter: string; parent: boolean };
 }
 
 export type OfficialAction =
+  | { type: 'invite'; email: string; parent: boolean; cancel: boolean; requestId: string }
+  | { type: 'answerInvite'; id: string; accept: boolean }
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'openTaskReview' | 'closeTaskReview'
       | 'openRoutineManager' | 'closeRoutineManager' | 'loadRoutineManager'
       | 'openRewardManager' | 'closeRewardManager' | 'loadRewardManager' }
