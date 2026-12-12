@@ -484,12 +484,11 @@ class SparkActivity : AppCompatActivity() {
                             SparkSubmission.CHANGED -> changeResult(action, message = R.string.spark_task_changed)
                         }
                         is SparkAction.RequestReward -> when (
-                            firebase.requestReward(account, view.familyId, action, checkNotNull(reward).details)
+                            val change = firebase.requestReward(account, view.familyId, action, checkNotNull(reward).details)
                         ) {
                             SparkRewardChange.FRESH -> changeResult(action, ok = true, fresh = true)
                             SparkRewardChange.ACKNOWLEDGED -> changeResult(action, ok = true)
-                            SparkRewardChange.STALE -> changeResult(action, message = R.string.spark_reward_stale)
-                            SparkRewardChange.INSUFFICIENT -> changeResult(action, message = R.string.spark_reward_insufficient)
+                            else -> changeResult(action, message = change.rewardError())
                         }
                     }
                 }

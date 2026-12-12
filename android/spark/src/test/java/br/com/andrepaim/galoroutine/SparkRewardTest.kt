@@ -22,10 +22,29 @@ class SparkRewardTest {
         assertEquals(
             listOf(
                 SparkReward("edited", original, SparkRewardStatus.PENDING),
-                SparkReward("archived", original, SparkRewardStatus.APPROVED),
+                SparkReward("archived", original, SparkRewardStatus.APPROVED, archived = true),
                 SparkReward("available", edited, null),
             ),
             projectSparkRewards(catalog, requests),
+        )
+    }
+
+    @Test
+    fun terminalRequestsKeepTheirStatusAndUseTheOfferAvailableForTheNextRequest() {
+        val offers = listOf(
+            SparkRewardOffer("film", edited, archived = false, revision = 2, stock = 1),
+            SparkRewardOffer("archived", edited, archived = true, revision = 3, stock = 0),
+        )
+        val requests = listOf(
+            SparkRequestedReward("film", "first", original, SparkRewardStatus.REFUNDED, null),
+            SparkRequestedReward("archived", "second", original, SparkRewardStatus.DECLINED, null),
+        )
+        assertEquals(
+            listOf(
+                SparkReward("film", edited, SparkRewardStatus.REFUNDED, stock = 1),
+                SparkReward("archived", original, SparkRewardStatus.DECLINED, stock = 0, archived = true),
+            ),
+            projectSparkRewards(offers, requests),
         )
     }
 

@@ -45,6 +45,8 @@ internal sealed interface SparkAction {
         override val revision: Int,
         val details: SparkRewardDetails,
         override val requestId: String,
+        val stock: Int? = null,
+        val updatesStock: Boolean = false,
     ) : EditReward
 
     data class ArchiveReward(
@@ -201,11 +203,14 @@ internal sealed interface SparkAction {
         private fun JSONObject.revision() = opt("revision").scheduleInteger()?.takeIf { it >= 0 }
 
         private fun JSONObject.parseSaveReward(): SaveReward? {
-            if (length() != 8 || !has("rewardId")) return null
+            val updatesStock = has("stock")
+            if (length() != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
             val rewardId = if (isNull("rewardId")) null else id("rewardId") ?: return null
             val revision = revision() ?: return null
             if (rewardId == null && revision != 0) return null
             val requestId = uuid("requestId") ?: return null
+            val stock = if (isNull("stock")) null else
+                opt("stock").scheduleInteger()?.takeIf { it in 0..SPARK_REWARD_STOCK_LIMIT } ?: return null
             val details = try {
                 SparkRewardDetails.fromFields(mapOf(
                     "name" to (opt("name") as? String)?.trim(),
@@ -216,7 +221,7 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveReward(rewardId, revision, details, requestId)
+            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock)
         }
 
         private fun JSONObject.parseSaveRoutineTask(): SaveRoutineTask? {

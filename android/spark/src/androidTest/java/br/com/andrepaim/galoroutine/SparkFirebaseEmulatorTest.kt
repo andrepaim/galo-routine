@@ -553,6 +553,93 @@ class SparkFirebaseEmulatorTest {
         } finally { auth.signOut() }
     }
 
+    @Test
+    fun trackedPrizeCanBeRefundedOnceAndRequestedAgain() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Ler um livro", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val catalogPath = "${child.familyPath}/rewardCatalog/videogame"
+        val catalog = db.document(catalogPath)
+        val request = db.document("${child.familyPath}/rewardRequests/videogame")
+        val today = db.document(child.todayPath)
+        val card = "[data-reward-id=videogame]"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            publish(child, childUid)
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            writeFixture(catalogPath, JSONObject().put("name", string(child.reward))
+                .put("emoji", string("🎮")).put("description", string("")).put("starCost", integer(10))
+                .put("archived", field("booleanValue", false)).put("revision", integer(1)).put("stock", integer(1)))
+            signIn(auth, child)
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                fun switchTo(account: DemoAccount) {
+                    signOut(page)
+                    page.awaitText("Entrar com Google")
+                    signIn(auth, account)
+                    page.awaitText(child.task)
+                }
+                fun balance() = await(today.get(Source.SERVER)).getLong("starBalance")
+                fun stock() = await(catalog.get(Source.SERVER)).getLong("stock")
+                page.awaitText(child.task)
+                page.click("Prêmios", "nav a")
+                page.awaitText("1 disponível")
+                page.click("Resgatar", "$card button")
+                page.awaitSelector("$card[data-state=pending]")
+                val firstId = requireNotNull(await(request.get(Source.SERVER)).getString("requestId"))
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+
+                switchTo(parent)
+                unlock(page, checkNotNull(pin))
+                page.awaitEnabledButton("Gerenciar prêmios")
+                page.click("", "#manage-rewards")
+                page.awaitSelector(decisionButton("Aprovar", child.reward))
+                page.click("", decisionButton("Aprovar", child.reward))
+                page.awaitText("Pedido aprovado.")
+                assertEquals(0L, stock())
+                assertEquals(10L, balance())
+                val debit = db.document("${child.familyPath}/rewardLedger/$firstId")
+                val approved = await(debit.get(Source.SERVER)).data
+                assertEquals(true, approved?.get("stockConsumed"))
+                page.click("", decisionButton("Estornar", child.reward))
+                page.click("Confirmar estorno", times = 2)
+                page.awaitText("Pedido estornado. Estrelas devolvidas.")
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+                assertEquals(3L, await(catalog.get(Source.SERVER)).getLong("revision"))
+                val receipt = db.document("${child.familyPath}/rewardRefunds/$firstId")
+                assertEquals(10L, await(receipt.get(Source.SERVER)).getLong("stars"))
+                assertEquals(approved, await(debit.get(Source.SERVER)).data)
+                val retry = SparkAction.ReviewReward("videogame", firstId, SparkRewardDecision.REFUND, UUID.randomUUID().toString())
+                assertEquals(SparkRewardChange.ACKNOWLEDGED, runBlocking {
+                    reviewSparkReward(db, parentUid, child.familyId, retry) { true }
+                })
+
+                page.click("", "#reward-lock")
+                switchTo(child)
+                page.click("Prêmios", "nav a")
+                page.awaitText("Pedido estornado")
+                page.click("Resgatar", "$card button")
+                page.awaitSelector("$card[data-state=pending]")
+                val replacement = await(request.get(Source.SERVER))
+                assertEquals("pending", replacement.getString("status"))
+                assertFalse(firstId == replacement.getString("requestId"))
+                val archived = await(db.document("${child.familyPath}/rewardRequestHistory/$firstId").get(Source.SERVER))
+                assertEquals("refunded", archived.getString("status"))
+                assertEquals("videogame", archived.getString("rewardId"))
+                assertEquals(parentUid, archived.getString("refundedBy"))
+                assertEquals(1L, stock())
+                assertEquals(20L, balance())
+            }
+        } finally { auth.signOut() }
+    }
+
     /** Opens "Conta e opções" from the crest unless it is already open; "Área dos pais" and "Sair" live there. */
     private fun openAccount(page: SparkPage) {
         if (page.evaluate("document.querySelector(${JSONObject.quote(ACCOUNT_SHEET)}) !== null") != "true") {
