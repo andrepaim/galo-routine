@@ -271,6 +271,60 @@ test('a managed prize shows its saved cost and live approval and delivery status
   }
 });
 
+test('a refunded prize can be requested again and preserves the first receipt', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  const email = `repeat-${randomUUID()}@example.invalid`;
+  try {
+    await context.route('https://unpkg.com/material-components-web@10/dist/**', route => route.abort());
+    await context.route('https://fonts.googleapis.com/**', route => route.abort());
+    await page.goto('/');
+    await chooseAccount(page, email);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+
+    const { uid } = await getAuth(admin).getUserByEmail(email);
+    const db = getFirestore(admin);
+    const family = db.collection('families').doc(randomUUID());
+    const today = family.collection('views').doc('today');
+    const catalog = family.collection('rewardCatalog').doc('film');
+    const request = family.collection('rewardRequests').doc(catalog.id);
+    const offer = { name: 'Escolher um filme', emoji: '🎬', description: '', starCost: 3 };
+    await Promise.all([
+      db.doc(`memberships/${uid}`).set({ active: true, familyId: family.id }),
+      today.set({ childName: 'Galo', starBalance: 5, tasks: [] }),
+      catalog.set({ ...offer, archived: false, revision: 1, stock: 1 }),
+    ]);
+
+    await page.getByRole('link', { name: 'Meus prêmios' }).click();
+    const redeem = page.getByRole('button', { name: 'Resgatar' });
+    await expect(page.getByText('1 disponível')).toBeVisible();
+    await redeem.click();
+    await expect(page.getByText('Aguardando aprovação')).toBeVisible();
+    await expect(redeem).toHaveCount(0);
+    const first = (await request.get()).data();
+    const reviewer = 'test-reviewer';
+    await db.batch().update(request, { status: 'approved', reviewedBy: reviewer, reviewedAt: new Date() })
+      .update(today, { starBalance: 2 }).update(catalog, { stock: 0, revision: 2 }).commit();
+    await expect(page.getByText('Aguardando entrega')).toBeVisible();
+    await expect(redeem).toHaveCount(0);
+
+    await db.batch().update(request, { status: 'refunded', refundedBy: reviewer, refundedAt: new Date() })
+      .update(today, { starBalance: 5 }).update(catalog, { stock: 1, revision: 3, starCost: 4 }).commit();
+    const refunded = (await request.get()).data();
+    await expect(page.getByText('Pedido estornado')).toBeVisible();
+    await expect(page.getByText('4 estrelas', { exact: true })).toBeVisible();
+    await redeem.click();
+    await expect(page.getByText('Aguardando aprovação')).toBeVisible();
+    const second = (await request.get()).data();
+    expect(second).toMatchObject({ status: 'pending', requestedBy: uid, offer: { ...offer, starCost: 4 } });
+    expect(second.requestId).not.toBe(first.requestId);
+    const history = family.collection('rewardRequestHistory');
+    expect((await history.doc(first.requestId).get()).data()).toEqual({ ...refunded, rewardId: catalog.id });
+    expect((await history.get()).size).toBe(1);
+  } finally {
+    await deleteApp(admin);
+  }
+});
+
 test('a recurring task can be submitted without publishing a day and preserves the confirmed details', async ({ page, context }) => {
   const admin = initializeApp({ projectId: project });
   const email = `scheduled-${randomUUID()}@example.invalid`;

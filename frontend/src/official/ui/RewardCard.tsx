@@ -2,15 +2,16 @@ import type { OfficialReward } from '../contract';
 import { Button } from './Button';
 import { EmojiTile } from './EmojiTile';
 import { Icon } from './Icon';
+import { isTerminalRewardStatus, terminalRewardLabels } from './rewardStatus';
 import { StarAmount } from './StarAmount';
 
-export type RewardCardState = 'affordable' | 'locked' | 'soldOut' | 'pending' | 'approved' | 'delivered' | 'declined';
+export type RewardCardState = 'affordable' | 'locked' | 'soldOut' | 'pending' | 'approved' | 'archived';
 
-/** One state per card; a request (any status) wins over price and stock. */
-function rewardState(reward: OfficialReward, starBalance: number): RewardCardState {
-  if (reward.requestStatus) return reward.requestStatus;
-  if (reward.requested) return 'pending';
-  if (reward.availability === 'limited' && (reward.quantity ?? 0) <= 0) return 'soldOut';
+function rewardState(reward: OfficialReward, starBalance: number, stock?: number): RewardCardState {
+  if (reward.requestStatus === 'approved') return 'approved';
+  if (reward.requestStatus === 'pending' || (!reward.requestStatus && reward.requested)) return 'pending';
+  if (reward.archived) return 'archived';
+  if (stock !== undefined && stock <= 0) return 'soldOut';
   return starBalance >= reward.starCost ? 'affordable' : 'locked';
 }
 
@@ -35,28 +36,24 @@ function Side({ state, onRedeem, redeeming }: { state: RewardCardState; redeemin
       return <span className={`${pill} ml-auto border-gold-soft-border text-gold-soft`}><Icon name="clock" size={14} className="shrink-0" />Pedido!</span>;
     case 'approved':
       return <span className={`${pill} ml-auto border-gold bg-gold/[.14] text-gold`}><Icon name="check" size={14} className="shrink-0 [stroke-width:3]" />Aprovado</span>;
-    case 'delivered':
-      return (
-        <span aria-hidden="true" className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gold text-gold-ink">
-          <Icon name="gift" size={22} />
-        </span>
-      );
-    case 'declined':
-      return <Icon name="close" size={22} className="ml-auto mr-1.5 shrink-0 text-ash" />;
+    case 'archived':
+      return null;
   }
 }
 
 const notes: Partial<Record<RewardCardState, [string, string]>> = {
   pending: ['Aguardando aprovação', 'text-mist'],
   approved: ['Aguardando entrega', 'text-mist'],
-  delivered: ['Prêmio entregue', 'text-chalk'],
-  declined: ['Pedido recusado', 'text-mist'],
   soldOut: ['Esgotado', 'text-mist'],
+  archived: ['Fora do catálogo', 'text-mist'],
 };
 
 export function RewardCard({ reward, starBalance, redeeming, onRedeem }: RewardCardProps) {
-  const state = rewardState(reward, starBalance);
+  const stock = reward.stock ?? (reward.availability === 'limited' ? reward.quantity ?? 0 : undefined);
+  const state = rewardState(reward, starBalance, stock);
   const note = notes[state];
+  const terminal = isTerminalRewardStatus(reward.requestStatus) ? terminalRewardLabels[reward.requestStatus] : undefined;
+  const showStock = stock !== undefined && stock > 0 && (state === 'affordable' || state === 'locked');
   const missing = reward.starCost - starBalance;
   const progress = reward.starCost > 0 ? Math.max(0, Math.min(1, starBalance / reward.starCost)) : 1;
   return (
@@ -69,6 +66,10 @@ export function RewardCard({ reward, starBalance, redeeming, onRedeem }: RewardC
             {reward.description && <p className="m-0 text-[0.8125rem] leading-[1.125rem] text-mist [overflow-wrap:anywhere]">{reward.description}</p>}
             <StarAmount value={reward.starCost} suffix size={18} className="!whitespace-normal" />
             {note && <p className={`m-0 text-[0.8125rem] font-bold leading-4 ${note[1]}`}>{note[0]}</p>}
+            {showStock && <p className="m-0 text-[0.8125rem] leading-4 text-mist">
+              {stock} {stock === 1 ? 'disponível' : 'disponíveis'}
+            </p>}
+            {terminal && <p className="m-0 text-[0.8125rem] font-bold leading-4 text-mist">{terminal}</p>}
           </div>
         </div>
         <Side state={state} redeeming={redeeming} onRedeem={() => onRedeem(reward)} />

@@ -1,7 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { mountOfficial } from '../../frontend/src/official/mount';
-import { currentDay, watchFamily } from './family.js';
+import { canRepeatReward, currentDay, watchFamily } from './family.js';
 
 const emulator = import.meta.env.DEV && import.meta.env.MODE === 'emulator' &&
   ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
@@ -38,7 +38,7 @@ async function start() {
   let taskInFlight;
   let rewardInFlight;
   const taskPatches = new Map();
-  const rewardPatches = new Set();
+  const rewardPatches = new Map();
 
   function clearCommands() {
     taskResult = rewardResult = taskInFlight = rewardInFlight = undefined;
@@ -78,8 +78,13 @@ async function start() {
       return { ...task, status: 'submitted' };
     });
     const items = rewards.items.map(reward => {
-      if (reward.requested) rewardPatches.delete(reward.id);
-      return rewardPatches.has(reward.id) ? { ...reward, requested: true, requestStatus: 'pending' } : reward;
+      const patch = rewardPatches.get(reward.id);
+      if (!patch) return reward;
+      if (reward.requestId !== patch.priorRequestId) {
+        rewardPatches.delete(reward.id);
+        return reward;
+      }
+      return { ...reward, requested: true, requestStatus: 'pending', requestId: patch.requestId };
     });
     render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory,
       completion: taskResult, redemption: rewardResult });
@@ -175,11 +180,12 @@ async function start() {
   }
 
   async function requestReward(action) {
-    if (!store || rewardInFlight || screen?.state !== 'today') return;
+    if (!store || rewardInFlight || screen?.state !== 'today' || auth.currentUser?.uid !== storeUid) return;
     const { scope, familyId, today, rewards } = screen.family;
     const requestId = action.requestId;
     const reward = rewards.items.find(item => item.id === action.rewardId);
-    if (!reward || reward.requested || rewardPatches.has(reward.id) || today.starBalance < reward.starCost) {
+    const outstanding = reward?.requested && !canRepeatReward(reward.requestStatus);
+    if (!reward || outstanding || rewardPatches.has(reward.id) || reward.archived || reward.stock === 0 || today.starBalance < reward.starCost) {
       rewardResult = { requestId, ok: false, message: 'Confira seu saldo e a disponibilidade do prêmio.' };
       show('today', screen.family);
       return;
@@ -189,13 +195,13 @@ async function start() {
     rewardResult = undefined;
     show('today', screen.family);
     try {
-      await store.requestReward({ uid, familyId, rewardId: reward.id, requestId, expected: reward });
+      const result = await store.requestReward({ uid, familyId, rewardId: reward.id, requestId, expected: reward });
       if (!sameFamily(scope)) return;
-      rewardPatches.add(reward.id);
+      if (!result.replayed) rewardPatches.set(reward.id, { requestId, priorRequestId: reward.requestId });
       rewardResult = { requestId, ok: true };
-    } catch {
+    } catch (error) {
       if (!sameFamily(scope)) return;
-      rewardResult = { requestId, ok: false };
+      rewardResult = { requestId, ok: false, message: error.code === 'out-of-stock' ? 'O prêmio está sem estoque.' : undefined };
     } finally {
       if (sameFamily(scope)) {
         rewardInFlight = undefined;

@@ -15,7 +15,7 @@ export interface OfficialTask {
   startTime?: string;
 }
 
-export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered';
+export type RewardRequestStatus = 'pending' | 'approved' | 'declined' | 'delivered' | 'refunded';
 
 export interface OfficialReward {
   id: string;
@@ -25,6 +25,8 @@ export interface OfficialReward {
   emoji?: string;
   availability?: 'limited' | 'unlimited';
   quantity?: number;
+  stock?: number;
+  archived?: boolean;
   requested?: boolean;
   requestStatus?: RewardRequestStatus;
 }
@@ -87,6 +89,7 @@ export interface ManagedReward extends RewardFields {
   id: string;
   archived: boolean;
   revision: number;
+  stock?: number;
 }
 
 export interface FamilyRewardRequest extends RewardFields {
@@ -144,9 +147,9 @@ export type OfficialAction =
   | { type: 'reviewTask'; day: string; taskId: string; submissionId: string; approve: boolean; requestId: string }
   | ({ type: 'saveRoutineTask'; taskId: string | null; revision: number; requestId: string } & RoutineTaskFields)
   | { type: 'archiveRoutineTask'; taskId: string; revision: number; requestId: string }
-  | ({ type: 'saveReward'; rewardId: string | null; revision: number; requestId: string } & RewardFields)
+  | ({ type: 'saveReward'; rewardId: string | null; revision: number; requestId: string; stock?: number | null } & RewardFields)
   | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
   | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
-      decision: 'approve' | 'decline' | 'deliver'; requestId: string }
+      decision: 'approve' | 'decline' | 'deliver' | 'refund'; requestId: string }
   | { type: 'openArticle'; articleId: string }
   | { type: 'markArticleSeen'; articleId: string; scope: string };

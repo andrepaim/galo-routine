@@ -189,7 +189,7 @@ test('published assignments and requests are actionable only after their online 
   }
 });
 
-test('the web catalog shows saved requests at their original price after edits and archival', () => {
+test('the web catalog keeps archived receipts and uses the current offer for repeat orders', () => {
   const { stream, screen, stop } = setup();
   try {
     stream('memberships', 'adult-a').push(member);
@@ -203,11 +203,12 @@ test('the web catalog shows saved requests at their original price after edits a
     const request = stream(...family, 'rewardRequests', 'film');
     request.push({ status: 'pending', offer: original });
     stream(...family, 'rewardRequests', 'hidden').push(undefined);
-    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3 }), managed('film', { archived: true, starCost: 8 })]);
+    catalog.push([managed('classic', { name: 'Sorvete novo', starCost: 3, stock: 1 }), managed('film', { archived: true, starCost: 8 })]);
     request.push({ status: 'delivered', offer: original });
     const rewards = screen.at(-1)[1].rewards;
-    assert.deepEqual(rewards.items.map(({ id, name, starCost, requestStatus }) => [id, name, starCost, requestStatus]), [
-      ['classic', 'Sorvete', 2, 'declined'], ['film', 'Filme em família', 4, 'delivered'],
+    assert.deepEqual(rewards.items.map(({ id, name, starCost, stock, archived, requestStatus }) =>
+      [id, name, starCost, stock, archived, requestStatus]), [
+      ['classic', 'Sorvete novo', 3, 1, false, 'declined'], ['film', 'Filme em família', 4, undefined, true, 'delivered'],
     ]);
   } finally {
     stop();

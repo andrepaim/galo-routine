@@ -44,10 +44,10 @@ describe('RewardsTab', () => {
   });
 
   it('locks a limited reward that ran out', () => {
-    tab([reward({ id: 'a', name: 'Figurinhas', availability: 'limited', quantity: 0 }),
-      reward({ id: 'b', name: 'Pipoca', availability: 'limited', quantity: 2 })]);
+    tab([reward({ id: 'a', name: 'Figurinhas', stock: 0 }), reward({ id: 'b', name: 'Pipoca', stock: 2 })]);
     expect(card('Figurinhas')).toHaveTextContent('Esgotado');
     expect(within(card('Figurinhas')).queryByRole('button')).toBeNull();
+    expect(card('Pipoca')).toHaveTextContent('2 disponíveis');
     expect(within(card('Pipoca')).getByRole('button', { name: 'Resgatar' })).toBeEnabled();
   });
 
@@ -55,13 +55,31 @@ describe('RewardsTab', () => {
     [{ requestStatus: 'pending' as const }, ['Pedido!', 'Aguardando aprovação']],
     [{ requested: true }, ['Pedido!', 'Aguardando aprovação']],
     [{ requestStatus: 'approved' as const }, ['Aprovado', 'Aguardando entrega']],
-    [{ requestStatus: 'delivered' as const }, ['Prêmio entregue']],
-    [{ requestStatus: 'declined' as const }, ['Pedido recusado']],
   ])('shows the request state %o in words without a second order', (fields, words) => {
     const { container } = tab([reward({ id: 'a', name: 'Filme', ...fields })]);
     for (const word of words) expect(within(card('Filme')).getByText(word)).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Resgatar' })).toBeNull();
     expect(container.textContent).not.toContain('⏳');
+  });
+
+  it.each([
+    ['delivered', 'Prêmio entregue'], ['declined', 'Pedido recusado'], ['refunded', 'Pedido estornado'],
+  ] as const)('keeps the %s receipt visible while allowing another order', (requestStatus, label) => {
+    const offer = reward({ id: 'a', name: 'Filme', requestStatus, requested: true, stock: 1 });
+    const { onRedeem } = tab([offer]);
+    expect(card('Filme')).toHaveTextContent(label);
+    expect(card('Filme')).toHaveTextContent('1 disponível');
+    fireEvent.click(within(card('Filme')).getByRole('button', { name: 'Resgatar' }));
+    expect(onRedeem).toHaveBeenCalledWith(offer);
+  });
+
+  it('keeps terminal receipts without a redemption action for archived or exhausted prizes', () => {
+    tab([reward({ id: 'a', name: 'Filme', requestStatus: 'delivered', archived: true }),
+      reward({ id: 'b', name: 'Pipoca', requestStatus: 'refunded', stock: 0 })]);
+    expect(card('Filme')).toHaveTextContent('Prêmio entregue');
+    expect(card('Pipoca')).toHaveTextContent('Pedido estornado');
+    expect(card('Pipoca')).toHaveTextContent('Esgotado');
+    expect(screen.queryByRole('button', { name: 'Resgatar' })).toBeNull();
   });
 
   it('falls back to the gift icon for a reward without emoji', () => {

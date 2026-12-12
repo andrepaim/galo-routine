@@ -5,6 +5,7 @@ const loading = { status: 'loading', items: [] };
 const failed = { status: 'error', items: [] };
 
 export const currentDay = routineDayId;
+export const canRepeatReward = status => ['declined', 'delivered', 'refunded'].includes(status);
 const validId = value => typeof value === 'string' && documentId.test(value);
 const string = (value, max) => typeof value === 'string' && value.trim().length > 0 && [...value].length <= max;
 const stars = (value, max) => Number.isSafeInteger(value) && value >= 0 && value <= max;
@@ -44,9 +45,10 @@ function parseManagedRewards(rows) {
     const data = row.data();
     if (!validId(row.id) || !string(data?.name, 120) || !string(data.emoji, 16) ||
         typeof data.description !== 'string' || [...data.description].length > 280 ||
-        !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean') return [];
-    const { name, emoji, description, starCost, archived } = data;
-    return [{ id: row.id, name, emoji, description, starCost, archived }];
+        !stars(data.starCost, 1_000_000) || data.starCost === 0 || typeof data.archived !== 'boolean' ||
+        (data.stock != null && !stars(data.stock, 1_000_000))) return [];
+    const { name, emoji, description, starCost, archived, stock } = data;
+    return [{ id: row.id, name, emoji, description, starCost, archived, stock: stock ?? undefined }];
   });
 }
 
@@ -178,11 +180,12 @@ function watchRoutine(store, access, attached, show, failure) {
     const rewards = catalog.status !== 'ready' ? catalog
       : catalog.items.some(item => requests.get(item.id) === 'error') ? failed
       : catalog.items.some(item => !requests.has(item.id)) ? loading
-      : ready(catalog.items.flatMap(({ archived, ...item }) => {
+      : ready(catalog.items.flatMap(item => {
         const request = requests.get(item.id);
-        if (archived && !request) return [];
-        const legacy = request && legacyCatalog.items.find(offer => offer.id === item.id);
-        return [{ ...item, ...(request?.offer ?? legacy), requested: !!request, requestStatus: request?.status }];
+        if (item.archived && !request) return [];
+        const useReceipt = request && (item.archived || !canRepeatReward(request.status));
+        const receipt = useReceipt && (request.offer ?? legacyCatalog.items.find(offer => offer.id === item.id));
+        return [{ ...item, ...receipt, requested: !!request, requestStatus: request?.status, requestId: request?.requestId }];
       }));
     show('today', {
       scope: access.scope, familyId: access.id, rewards, news, newsHistory,
