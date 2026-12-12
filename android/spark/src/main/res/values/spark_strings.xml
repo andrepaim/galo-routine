@@ -41,9 +41,13 @@
     <string name="spark_reward_write_error">Não foi possível confirmar a alteração. Tente novamente.</string>
     <string name="spark_reward_stale">Este prêmio ou pedido mudou. Confira os dados atualizados e tente novamente.</string>
     <string name="spark_reward_insufficient">Saldo de estrelas insuficiente.</string>
+    <string name="spark_reward_out_of_stock">Prêmio sem estoque.</string>
+    <string name="spark_reward_stock_locked">Finalize ou estorne o pedido aprovado antes de alterar o estoque para esse valor.</string>
+    <string name="spark_reward_balance_limit">O estorno ultrapassaria o limite do saldo de estrelas.</string>
     <string name="spark_reward_saved">Prêmio salvo.</string>
     <string name="spark_reward_archived">Prêmio arquivado.</string>
     <string name="spark_reward_approved">Pedido aprovado.</string>
     <string name="spark_reward_declined">Pedido recusado.</string>
     <string name="spark_reward_delivered">Prêmio marcado como entregue.</string>
+    <string name="spark_reward_refunded">Pedido estornado. Estrelas devolvidas.</string>
 </resources>

@@ -3,6 +3,7 @@ import {
   onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, terminate
 } from 'firebase/firestore';
 import { submitTask } from '../../firebase/task-commands.mjs';
+import { canRepeatReward } from './family.js';
 
 export function openStore(app, emulator) {
   const db = initializeFirestore(app, { localCache: memoryLocalCache() });
@@ -30,23 +31,33 @@ export function openStore(app, emulator) {
       const family = ['families', familyId];
       const member = doc(db, 'memberships', uid);
       const request = doc(db, ...family, 'rewardRequests', rewardId);
+      const history = id => doc(db, ...family, 'rewardRequestHistory', id);
       const catalog = doc(db, ...family, 'rewardCatalog', rewardId);
       const legacy = doc(db, ...family, 'rewardOffers', rewardId);
       const today = doc(db, ...family, 'views', 'today');
       const wasRequested = data => data?.requestId === requestId && data?.requestedBy === uid;
+      const wasArchived = data => wasRequested(data) && data.rewardId === rewardId;
       const write = () => runTransaction(db, async transaction => {
         const membership = (await transaction.get(member)).data();
         if (membership?.active !== true || membership.familyId !== familyId) {
           throw Object.assign(new Error('Active family membership is required.'), { code: 'permission-denied' });
         }
         const current = await transaction.get(request);
-        if (wasRequested(current.data())) return;
-        if (current.exists()) throw new Error('This prize already has a request.');
+        const previous = current.data();
+        if (wasRequested(previous)) return { replayed: true };
+        const receipt = await transaction.get(history(requestId));
+        if (wasArchived(receipt.data())) return { replayed: true };
+        if (receipt.exists() || previous?.requestId === requestId || (previous && !canRepeatReward(previous.status))) {
+          throw new Error('This prize already has a request.');
+        }
         const managed = (await transaction.get(catalog)).data();
         const starCost = managed?.starCost ?? (await transaction.get(legacy)).data()?.starCost;
         const balance = (await transaction.get(today)).data()?.starBalance;
         const offerChanged = managed && (managed.archived || managed.name !== expected.name ||
           managed.emoji !== expected.emoji || managed.description !== expected.description);
+        if (managed?.stock === 0) {
+          throw Object.assign(new Error('This prize is out of stock.'), { code: 'out-of-stock' });
+        }
         if (offerChanged || starCost !== expected.starCost || !Number.isInteger(balance) || balance < starCost) {
           throw new Error('The prize or balance has changed.');
         }
@@ -55,13 +66,17 @@ export function openStore(app, emulator) {
           const { name, emoji, description } = managed;
           data.offer = { name, emoji, description, starCost };
         }
+        if (previous) transaction.set(history(previous.requestId), { ...previous, rewardId });
         transaction.set(request, data);
+        return { replayed: false };
       });
       try {
-        await write();
+        return await write();
       } catch (error) {
-        // A concurrent request can land before the transaction's rules check.
-        if (error.code !== 'permission-denied' || !wasRequested((await getDocFromServer(request)).data())) throw error;
+        if (error.code !== 'permission-denied') throw error;
+        if (wasRequested((await getDocFromServer(request)).data()) ||
+            wasArchived((await getDocFromServer(history(requestId))).data())) return { replayed: true };
+        throw error;
       }
     },
     close() { return terminate(db); }

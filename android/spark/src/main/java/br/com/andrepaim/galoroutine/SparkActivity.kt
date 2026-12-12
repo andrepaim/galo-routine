@@ -749,11 +749,10 @@ class SparkActivity : AppCompatActivity() {
         changeJob = scope.launch {
             val result = try {
                 withTimeout(15_000) {
-                    when (firebase.requestReward(account, view.familyId, action, reward.details)) {
+                    when (val change = firebase.requestReward(account, view.familyId, action, reward.details)) {
                         SparkRewardChange.FRESH -> changeResult(action, ok = true, fresh = true)
                         SparkRewardChange.ACKNOWLEDGED -> changeResult(action, ok = true)
-                        SparkRewardChange.STALE -> changeResult(action, message = R.string.spark_reward_stale)
-                        SparkRewardChange.INSUFFICIENT -> changeResult(action, message = R.string.spark_reward_insufficient)
+                        else -> changeResult(action, message = change.rewardError())
                     }
                 }
             } catch (_: TimeoutCancellationException) {

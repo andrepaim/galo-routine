@@ -3,6 +3,7 @@ package br.com.andrepaim.galoroutine
 import org.json.JSONObject
 
 internal val sparkRewardId = Regex("[A-Za-z0-9_-]{1,80}")
+internal const val SPARK_REWARD_STOCK_LIMIT = 1_000_000
 
 internal data class SparkRewardDetails(val name: String, val emoji: String, val description: String, val starCost: Int) {
     fun fields() = mapOf("name" to name, "emoji" to emoji, "description" to description, "starCost" to starCost)
@@ -24,8 +25,10 @@ internal data class SparkRewardDetails(val name: String, val emoji: String, val 
 
 internal data class SparkRewardOffer(
     val id: String, val details: SparkRewardDetails, val archived: Boolean, val revision: Int,
+    val stock: Int? = null,
 ) {
-    fun fields() = details.fields() + mapOf("archived" to archived, "revision" to revision)
+    fun fields() = details.fields() + mapOf("archived" to archived, "revision" to revision) +
+        (stock?.let { mapOf("stock" to it) } ?: emptyMap())
     fun toJson() = JSONObject(fields()).put("id", id)
 
     companion object {
@@ -33,7 +36,10 @@ internal data class SparkRewardOffer(
             val archived = fields["archived"] as? Boolean
             val revision = fields["revision"].scheduleInteger()
             require(sparkRewardId.matches(id) && archived != null && revision != null && revision > 0)
-            return SparkRewardOffer(id, SparkRewardDetails.fromFields(fields), archived, revision)
+            val stock = fields["stock"]?.let { value ->
+                requireNotNull(value.scheduleInteger()).also { require(it in 0..SPARK_REWARD_STOCK_LIMIT) }
+            }
+            return SparkRewardOffer(id, SparkRewardDetails.fromFields(fields), archived, revision, stock)
         }
 
         fun legacy(row: Map<*, *>): SparkRewardOffer {
@@ -49,13 +55,22 @@ internal data class SparkRewardOffer(
 }
 
 internal enum class SparkRewardStatus(val value: String) {
-    PENDING("pending"), APPROVED("approved"), DECLINED("declined"), DELIVERED("delivered")
+    PENDING("pending"), APPROVED("approved"), DECLINED("declined"), DELIVERED("delivered"), REFUNDED("refunded");
+
+    val isTerminal get() = this != PENDING && this != APPROVED
 }
 
-internal enum class SparkRewardDecision(val action: String, val before: SparkRewardStatus, val after: SparkRewardStatus) {
-    APPROVE("approve", SparkRewardStatus.PENDING, SparkRewardStatus.APPROVED),
-    DECLINE("decline", SparkRewardStatus.PENDING, SparkRewardStatus.DECLINED),
-    DELIVER("deliver", SparkRewardStatus.APPROVED, SparkRewardStatus.DELIVERED),
+internal enum class SparkRewardDecision(
+    val action: String, val before: SparkRewardStatus, val after: SparkRewardStatus,
+    val actorField: String, val timeField: String,
+) {
+    APPROVE("approve", SparkRewardStatus.PENDING, SparkRewardStatus.APPROVED, "reviewedBy", "reviewedAt"),
+    DECLINE("decline", SparkRewardStatus.PENDING, SparkRewardStatus.DECLINED, "reviewedBy", "reviewedAt"),
+    DELIVER("deliver", SparkRewardStatus.APPROVED, SparkRewardStatus.DELIVERED, "deliveredBy", "deliveredAt"),
+    REFUND("refund", SparkRewardStatus.APPROVED, SparkRewardStatus.REFUNDED, "refundedBy", "refundedAt");
+
+    fun applied(status: String?) = status == after.value ||
+        (this == APPROVE && status in setOf(SparkRewardStatus.DELIVERED.value, SparkRewardStatus.REFUNDED.value))
 }
 
 internal data class SparkRequestedReward(
@@ -66,8 +81,12 @@ internal data class SparkRequestedReward(
         .put("status", status.value).put("requestedAt", requestedAt)
 }
 
-internal data class SparkReward(val id: String, val details: SparkRewardDetails, val requestStatus: SparkRewardStatus?) {
+internal data class SparkReward(
+    val id: String, val details: SparkRewardDetails, val requestStatus: SparkRewardStatus?,
+    val stock: Int? = null, val archived: Boolean = false,
+) {
     fun toJson() = JSONObject(details.fields()).put("id", id)
+        .put("stock", stock).put("archived", archived)
         .put("requestStatus", requestStatus?.value).put("requested", requestStatus == SparkRewardStatus.PENDING)
 }
 
@@ -79,8 +98,11 @@ internal fun projectSparkRewards(
     val catalogIds = visible.mapTo(mutableSetOf()) { it.id }
     return visible.map { offer ->
         val request = byId[offer.id]
-        SparkReward(offer.id, request?.details ?: offer.details, request?.status)
-    } + requests.filter { it.id !in catalogIds }.map { SparkReward(it.id, it.details, it.status) }
+        val details = if (request != null && (offer.archived || !request.status.isTerminal)) request.details else offer.details
+        SparkReward(offer.id, details, request?.status, offer.stock, offer.archived)
+    } + requests.filter { it.id !in catalogIds }.map {
+        SparkReward(it.id, it.details, it.status, archived = true)
+    }
 }
 
 internal data class SparkRewardManagerData(
@@ -88,4 +110,13 @@ internal data class SparkRewardManagerData(
     val requests: List<SparkRequestedReward> = emptyList(),
 )
 
-internal enum class SparkRewardChange { FRESH, ACKNOWLEDGED, STALE, INSUFFICIENT }
+internal enum class SparkRewardChange { FRESH, ACKNOWLEDGED, STALE, INSUFFICIENT, OUT_OF_STOCK, STOCK_LOCKED, BALANCE_LIMIT }
+
+internal fun SparkRewardChange.rewardError() = when (this) {
+    SparkRewardChange.FRESH, SparkRewardChange.ACKNOWLEDGED -> null
+    SparkRewardChange.STALE -> R.string.spark_reward_stale
+    SparkRewardChange.INSUFFICIENT -> R.string.spark_reward_insufficient
+    SparkRewardChange.OUT_OF_STOCK -> R.string.spark_reward_out_of_stock
+    SparkRewardChange.STOCK_LOCKED -> R.string.spark_reward_stock_locked
+    SparkRewardChange.BALANCE_LIMIT -> R.string.spark_reward_balance_limit
+}

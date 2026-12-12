@@ -354,8 +354,7 @@ internal class SparkReviewSession(
                         onFamilyChanged()
                         null
                     }
-                    SparkRewardChange.STALE -> R.string.spark_reward_stale
-                    SparkRewardChange.INSUFFICIENT -> R.string.spark_reward_insufficient
+                    else -> updated.rewardError()
                 }
             } catch (_: TimeoutCancellationException) {
                 R.string.spark_reward_write_error
@@ -423,6 +422,7 @@ internal class SparkReviewSession(
                 SparkRewardDecision.APPROVE -> R.string.spark_reward_approved
                 SparkRewardDecision.DECLINE -> R.string.spark_reward_declined
                 SparkRewardDecision.DELIVER -> R.string.spark_reward_delivered
+                SparkRewardDecision.REFUND -> R.string.spark_reward_refunded
             }
         }
         return JSONObject().put("requestId", action.requestId).put("ok", message == null)
