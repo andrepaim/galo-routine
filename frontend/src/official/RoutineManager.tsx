@@ -1,16 +1,16 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { DAY_NAMES } from '../constants';
-import { TaskCardContent } from '../components/tasks/TaskCard';
-import { WeekdayButtons } from '../components/tasks/WeekdayButtons';
 import type { OfficialAction, RoutineManagerState, RoutineTask, RoutineTaskFields } from './contract';
+import { Button } from './ui/Button';
+import { Icon } from './ui/Icon';
+import { StatusLine } from './ui/StatusLine';
+import { ConfirmCard, Field, FormActions, WeekdayPicker } from './ui/parent/Form';
+import { ManagerRow } from './ui/parent/ManagerRow';
+import { EmptyCard, ManagerTopBar, ParentClosing, ParentPage, SectionTitle } from './ui/parent/ParentPage';
+import { inputField, labelText } from './ui/parent/styles';
 
 type Draft = Omit<RoutineTaskFields, 'starValue'> & { taskId: string | null; revision: number; stars: string };
 const allDays = [1, 2, 3, 4, 5, 6, 7];
-const field = 'block w-full min-w-0 mt-1 rounded-xl border border-card-border bg-card-bg px-4 py-3 text-text-primary focus:border-star-gold [color-scheme:dark]';
-const label = 'block text-sm text-text-secondary';
-const primary = 'min-h-11 rounded-xl bg-star-gold px-4 py-2.5 font-bold text-galo-black disabled:opacity-60';
-const secondary = 'min-h-11 rounded-xl border border-card-border px-4 py-2.5 font-semibold text-text-secondary disabled:opacity-60';
-const archiveButton = 'min-h-11 rounded-xl border border-accent-red px-4 py-2.5 font-semibold text-accent-red disabled:opacity-60';
 
 function openDraft(task?: RoutineTask): Draft {
   return { taskId: task?.id ?? null, revision: task?.revision ?? 0, name: task?.name ?? '',
@@ -18,10 +18,18 @@ function openDraft(task?: RoutineTask): Draft {
     weekdays: task?.weekdays ?? allDays, startTime: task?.startTime ?? '' };
 }
 
-function card(task: RoutineTask) {
-  return <TaskCardContent name={task.name} icon={task.emoji} starValue={task.starValue} numericStars
-    isActive={!task.archived} timeLabel={task.startTime}
-    recurrenceLabel={task.weekdays.length === 7 ? 'Todo dia' : task.weekdays.map(day => DAY_NAMES[day % 7]).join(', ')} />;
+function recurrence(task: RoutineTask) {
+  return task.weekdays.length === 7 ? 'Todo dia' : task.weekdays.map(day => DAY_NAMES[day % 7]).join(', ');
+}
+
+function row(task: RoutineTask) {
+  return {
+    emoji: task.emoji, fallback: 'today' as const, name: task.name, stars: task.starValue, archived: task.archived,
+    meta: <>
+      <span>{recurrence(task)}</span>
+      {task.startTime && <span className="inline-flex items-center gap-1"><Icon name="clock" size={13} className="shrink-0" />{task.startTime}</span>}
+    </>,
+  };
 }
 
 export function RoutineManager({ manager, dispatch }: {
@@ -133,81 +141,71 @@ export function RoutineManager({ manager, dispatch }: {
     dispatch({ ...action, requestId: id });
   }
 
-  if (closing) return <main className="p-4 text-text-secondary" role="status">Voltando…</main>;
+  if (closing) return <ParentClosing>Voltando…</ParentClosing>;
 
   const active = manager.items.filter(task => !task.archived);
   const archived = manager.items.filter(task => task.archived);
-  return <main className="min-h-screen bg-galo-black safe-top safe-bottom">
-    <header className="flex flex-wrap items-center gap-x-3 border-b border-card-border px-4 py-2">
-      <button type="button" id="routine-back" className="min-h-11 text-text-secondary" disabled={busy} onClick={back}>← Voltar</button>
-      <h1 className="text-lg font-bold text-text-primary focus:outline-none" tabIndex={-1} ref={heading}>{title}</h1>
-      <button type="button" id="routine-lock" onClick={lock}
-        className="ml-auto min-h-11 text-sm font-semibold text-star-gold">Voltar para o filho</button>
-    </header>
-    <div className="p-4">
-      {feedback && <p className={`mb-4 ${feedback.ok ? 'text-accent-green' : 'text-accent-red'}`}
-        role={feedback.ok ? 'status' : 'alert'}>{feedback.text}</p>}
-      {manager.state === 'loading' ? <p role="status">Carregando tarefas…</p>
-        : manager.state === 'error' ? <>
-          <p role="alert" className="mb-3 text-accent-red">{manager.message || 'Não foi possível carregar as tarefas.'}</p>
-          <button type="button" className={secondary} onClick={() => dispatch({ type: 'loadRoutineManager' })}>Tentar novamente</button>
-        </> : !draft ? <>
-          <button type="button" id="routine-create" className={`${primary} mb-4 w-full`} disabled={busy}
-            onClick={() => edit()}>+ Nova tarefa</button>
-          <h2 className="mb-3 text-lg font-bold text-text-primary">Tarefas ativas ({active.length})</h2>
-          {active.length === 0 && <p className="rounded-xl border border-card-border bg-card-bg p-4 text-text-secondary">Nenhuma tarefa ativa.</p>}
+  return <ParentPage>
+    <ManagerTopBar backId="routine-back" lockId="routine-lock" backDisabled={busy} onBack={back} onLock={lock}
+      title={title} headingRef={heading} />
+    {feedback && <StatusLine tone={feedback.ok ? 'success' : 'error'} className="gs-rise">{feedback.text}</StatusLine>}
+    {manager.state === 'loading' ? <StatusLine>Carregando tarefas…</StatusLine>
+      : manager.state === 'error' ? <>
+        <StatusLine tone="error">{manager.message || 'Não foi possível carregar as tarefas.'}</StatusLine>
+        <Button variant="secondary" icon="refresh" className="self-start" onClick={() => dispatch({ type: 'loadRoutineManager' })}>Tentar novamente</Button>
+      </> : !draft ? <>
+        <Button id="routine-create" icon="plus" className="w-full" disabled={busy} onClick={() => edit()}>Nova tarefa</Button>
+        <section className="flex flex-col gap-3">
+          <SectionTitle>Tarefas ativas ({active.length})</SectionTitle>
+          {active.length === 0 && <EmptyCard>Nenhuma tarefa ativa.</EmptyCard>}
           <ul className="grid gap-3">{active.map(task =>
-            <li key={task.id}><button type="button" data-task-id={task.id}
-              className="w-full rounded-xl text-left active:scale-[0.99]" disabled={busy}
-              onClick={() => edit(task)}>{card(task)}</button></li>)}</ul>
-          {archived.length > 0 && <>
-            <h2 className="mb-3 mt-6 text-lg font-bold">Tarefas arquivadas ({archived.length})</h2>
-            <ul className="grid gap-3">{archived.map(task => <li key={task.id}>{card(task)}</li>)}</ul>
-          </>}
-        </> : <>
-          {stale && !busy && <p role="alert" className="mb-4 text-accent-red">A tarefa mudou. Volte à lista para abrir a versão atual.</p>}
-          {confirmArchive ? <div className="rounded-xl border border-card-border bg-card-bg p-4">
-            <p className="mb-4 break-words">Arquivar “{current?.name || draft.name}” e retirar a tarefa da rotina?</p>
-            <div className="flex flex-wrap gap-3">
-              <button type="button" className={secondary} onClick={back} disabled={busy}>Cancelar</button>
-              <button type="button" id="routine-confirm-archive" className={archiveButton}
-                onClick={submit} disabled={busy || Boolean(stale)}>Confirmar arquivamento</button>
-            </div>
-          </div> : <form noValidate onSubmit={event => { event.preventDefault(); submit(); }}>
-            <fieldset className="grid min-w-0 gap-4" disabled={busy || Boolean(stale)}>
-              <label className={label} htmlFor="routine-name">Nome da tarefa
-                <input id="routine-name" required className={field} placeholder="Ex: Escovar os dentes"
-                  value={draft.name} onChange={event => change('name', event.target.value)} />
-              </label>
-              <label className={label} htmlFor="routine-emoji">Emoji / Ícone
-                <input id="routine-emoji" required className={field}
+            <li key={task.id}><ManagerRow {...row(task)} data-task-id={task.id} disabled={busy} onClick={() => edit(task)} /></li>)}</ul>
+        </section>
+        {archived.length > 0 && <section className="flex flex-col gap-3">
+          <SectionTitle>Tarefas arquivadas ({archived.length})</SectionTitle>
+          <ul className="grid gap-3">{archived.map(task => <li key={task.id}><ManagerRow {...row(task)} /></li>)}</ul>
+        </section>}
+      </> : <>
+        {stale && !busy && <StatusLine tone="error">A tarefa mudou. Volte à lista para abrir a versão atual.</StatusLine>}
+        {confirmArchive ? <ConfirmCard question={<>Arquivar “{current?.name || draft.name}” e retirar a tarefa da rotina?</>}>
+          <Button variant="secondary" onClick={back} disabled={busy}>Cancelar</Button>
+          <Button variant="danger" id="routine-confirm-archive" onClick={submit} disabled={busy || Boolean(stale)}>Confirmar arquivamento</Button>
+        </ConfirmCard> : <form noValidate className="flex flex-col gap-6" onSubmit={event => { event.preventDefault(); submit(); }}>
+          <fieldset className="grid min-w-0 gap-5" disabled={busy || Boolean(stale)}>
+            <Field id="routine-name" label="Nome da tarefa">
+              <input id="routine-name" required className={inputField} placeholder="Ex: Escovar os dentes"
+                value={draft.name} onChange={event => change('name', event.target.value)} />
+            </Field>
+            <div className="flex flex-wrap items-start gap-3">
+              <Field id="routine-emoji" label="Emoji / Ícone" className="shrink-0">
+                <input id="routine-emoji" required className={`${inputField} !w-[72px] !px-1 text-center !text-2xl`}
                   value={draft.emoji} onChange={event => change('emoji', event.target.value)} />
-              </label>
-              <label className={label} htmlFor="routine-stars">Valor em estrelas
-                <input id="routine-stars" type="number" inputMode="numeric" min="0" max="1000" step="1" required className={field}
+              </Field>
+              <Field id="routine-stars" label="Valor em estrelas" className="grow basis-32">
+                <input id="routine-stars" type="number" inputMode="numeric" min="0" max="1000" step="1" required className={inputField}
                   value={draft.stars} onChange={event => change('stars', event.target.value)} />
-              </label>
-              <fieldset><legend className={label}>Dias da semana</legend>
-                <WeekdayButtons days={draft.weekdays.map(day => day % 7)} buttonId={day => `routine-day-${day || 7}`} compact onToggle={day => {
-                  const iso = day || 7;
-                  change('weekdays', allDays.filter(d => d === iso ? !draft.weekdays.includes(d) : draft.weekdays.includes(d)));
-                }} />
-              </fieldset>
-              <label className={label} htmlFor="routine-time">Horário (opcional)
-                <input id="routine-time" type="time" className={field}
-                  value={draft.startTime} onChange={event => change('startTime', event.target.value)} />
-              </label>
-            </fieldset>
-            <div className="flex flex-wrap gap-3 mt-6">
-              <button type="button" className={`${secondary} flex-1`} onClick={back} disabled={busy}>Cancelar</button>
-              <button id="routine-save" type="submit" className={`${primary} flex-1`}
-                disabled={busy || Boolean(stale)}>{draft.taskId ? 'Salvar' : 'Criar tarefa'}</button>
+              </Field>
             </div>
-            {draft.taskId && <button type="button" id="routine-archive" className={`${archiveButton} mt-4 w-full`}
-              disabled={busy || Boolean(stale)} onClick={() => { setFeedback(undefined); setConfirmArchive(true); }}>Arquivar tarefa</button>}
-          </form>}
-          {busy && <p role="status" className="mt-3 text-text-secondary">Salvando…</p>}
-        </>}
-    </div>
-  </main>;
+            <fieldset className="min-w-0"><legend className={`${labelText} mb-2 p-0`}>Dias da semana</legend>
+              <WeekdayPicker days={draft.weekdays.map(day => day % 7)} buttonId={day => `routine-day-${day || 7}`} onToggle={day => {
+                const iso = day || 7;
+                change('weekdays', allDays.filter(d => d === iso ? !draft.weekdays.includes(d) : draft.weekdays.includes(d)));
+              }} />
+            </fieldset>
+            <Field id="routine-time" label="Horário (opcional)">
+              <input id="routine-time" type="time" className={inputField}
+                value={draft.startTime} onChange={event => change('startTime', event.target.value)} />
+            </Field>
+          </fieldset>
+          <div className="flex flex-col gap-4">
+            <FormActions onCancel={back} cancelDisabled={busy}>
+              <Button id="routine-save" type="submit" disabled={busy || Boolean(stale)}>{draft.taskId ? 'Salvar' : 'Criar tarefa'}</Button>
+            </FormActions>
+            {draft.taskId && <Button variant="danger" id="routine-archive" className="w-full"
+              disabled={busy || Boolean(stale)} onClick={() => { setFeedback(undefined); setConfirmArchive(true); }}>Arquivar tarefa</Button>}
+          </div>
+        </form>}
+        {busy && <StatusLine>Salvando…</StatusLine>}
+      </>}
+  </ParentPage>;
 }
