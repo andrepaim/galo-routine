@@ -38,6 +38,16 @@ interface Collection<T> {
   items: T[];
 }
 
+export interface ClubMatch {
+  date: string;
+  time: string;
+  competition: string;
+  venue: string;
+  side: 'home' | 'away';
+  opponent: string;
+  source: 'Atlético' | 'ESPN';
+}
+
 export interface OfficialNewsHistory extends Collection<string> {
   /** IDs in most recently seen order, with tokens to identify newly confirmed views. */
   seenAt?: Record<string, string>;
@@ -82,6 +92,7 @@ export interface ReviewItem {
 }
 
 export interface RoutineTaskFields {
+  matchDay?: string;
   name: string;
   emoji: string;
   starValue: number;
@@ -104,6 +115,7 @@ export interface RoutineManagerState {
 }
 
 export interface RewardFields {
+  matchDay?: string;
   name: string;
   emoji: string;
   description: string;
@@ -180,6 +192,7 @@ export interface OfficialSnapshot {
   today?: { childName: string; avatar?: string; starBalance: number; tasks: OfficialTask[] };
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
+  matches?: ClubMatch[];
   newsHistory?: OfficialNewsHistory;
   progressEnabled?: boolean;
   progress?: import('./ui/progress').ProgressResult;

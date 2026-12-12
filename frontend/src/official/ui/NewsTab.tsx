@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { GaloNewsItem } from '../../lib/types';
+import type { ClubMatch } from '../contract';
+import { MatchBoard } from './MatchBoard';
 import { Icon } from './Icon';
 import { NewsBody, StripeTrim } from './NewsCard';
 import { newsDate } from './news';
@@ -8,6 +10,8 @@ import { capsLabel } from './styles';
 
 interface NewsTabProps {
   items: GaloNewsItem[];
+  games?: ClubMatch[];
+  onNext?: () => void;
   /** The story shown as the card; falls back to the first item. */
   featuredId?: string;
   alreadyRead?: boolean;
@@ -21,7 +25,7 @@ interface NewsTabProps {
 }
 
 /** Content of the Notícias tab: the featured story, then the other stories. */
-export function NewsTab({ items, featuredId, alreadyRead, statusMessage, error = false, onFeature, onOpenArticle }: NewsTabProps) {
+export function NewsTab({ games, onNext, items, featuredId, alreadyRead, statusMessage, error = false, onFeature, onOpenArticle }: NewsTabProps) {
   const featured = items.find(item => item.id === featuredId) ?? items[0];
   const heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef(false);
@@ -35,7 +39,8 @@ export function NewsTab({ items, featuredId, alreadyRead, statusMessage, error =
   }, [featured?.id]);
 
   if (!featured) {
-    return <StatusLine tone={error ? 'error' : 'info'}>{statusMessage}</StatusLine>;
+    return <><StatusLine tone={error ? 'error' : 'info'}>{statusMessage}</StatusLine>
+      {games && <MatchBoard games={games} />}</>;
   }
 
   const others = items.filter(item => item.id !== featured.id);
@@ -45,8 +50,14 @@ export function NewsTab({ items, featuredId, alreadyRead, statusMessage, error =
         <StripeTrim />
         <div className="flex flex-col gap-3 p-[18px]">
           <NewsBody news={featured} alreadyRead={alreadyRead} onOpenArticle={onOpenArticle} headingRef={heading} />
+          {others.length > 0 && onNext && <button type="button"
+            onClick={() => { picked.current = true; onNext(); }}
+            className="flex min-h-11 items-center justify-center gap-2 font-extrabold text-mist">
+            Próxima manchete <Icon name="chevron" size={16} />
+          </button>}
         </div>
       </article>
+      {games && <MatchBoard games={games} />}
       {others.length > 0 && (
         <section aria-labelledby="more-news" className="flex flex-col gap-2.5">
           <h2 id="more-news" className={`m-0 ${capsLabel}`}>

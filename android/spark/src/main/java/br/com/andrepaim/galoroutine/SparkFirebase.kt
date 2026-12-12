@@ -69,12 +69,12 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
 
     fun progressFamily(familyId: String) = firestore.collection("families").document(familyId)
 
-    fun watchClubFeed(onArticles: (List<SparkArticle>?) -> Unit): ListenerRegistration =
+    fun watchClubFeed(onArticles: (List<SparkArticle>?, List<Map<String, String>>) -> Unit): ListenerRegistration =
         firestore.collection("clubFeed").document("current").addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
-                onArticles(null)
+                onArticles(null, emptyList())
             } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
-                onArticles(runCatching { snapshot.sparkArticles() }.getOrNull())
+                onArticles(runCatching { snapshot.sparkArticles() }.getOrNull(), sparkClubMatches(snapshot.get("matches")))
             }
         }
 

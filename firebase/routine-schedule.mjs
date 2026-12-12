@@ -11,7 +11,7 @@ export function routineWeekday(dayId) {
 }
 
 export function isRoutineTaskDue(task, dayId) {
-  return task?.archived === false && task.weekdays.includes(routineWeekday(dayId));
+  return task?.archived === false && (!task.matchDay || task.matchDay === dayId) && task.weekdays.includes(routineWeekday(dayId));
 }
 
 export function scheduledFields(value) {
@@ -28,9 +28,11 @@ export function scheduledFields(value) {
 export function parseRoutineTask(value) {
   const fields = scheduledFields(value);
   if (!fields) return null;
-  const { weekdays, archived } = value;
+  const { weekdays, archived, matchDay } = value;
+  if (matchDay !== undefined && (typeof matchDay !== 'string' || !/^20\d\d-\d\d-\d\d$/.test(matchDay)
+    || !Number.isFinite(Date.parse(matchDay)) || new Date(matchDay).toISOString().slice(0, 10) !== matchDay)) return null;
   if (typeof archived !== 'boolean' || !Array.isArray(weekdays) || weekdays.length === 0
     || new Set(weekdays).size !== weekdays.length
     || weekdays.some(day => !Number.isInteger(day) || day < 1 || day > 7)) return null;
-  return { ...fields, weekdays, archived };
+  return { ...fields, weekdays, archived, ...(matchDay ? {matchDay} : {}) };
 }

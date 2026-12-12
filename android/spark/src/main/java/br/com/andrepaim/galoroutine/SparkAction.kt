@@ -59,6 +59,7 @@ internal sealed interface SparkAction {
         override val requestId: String,
         val stock: Int? = null,
         val updatesStock: Boolean = false,
+        val matchDay: LocalDate? = null,
     ) : EditReward
 
     data class ArchiveReward(
@@ -85,6 +86,7 @@ internal sealed interface SparkAction {
         override val revision: Int,
         val details: SparkTaskDetails,
         val weekdays: List<Int>,
+        val matchDay: LocalDate?,
         override val requestId: String,
     ) : EditRoutine
 
@@ -295,7 +297,8 @@ internal sealed interface SparkAction {
 
         private fun JSONObject.parseSaveReward(): SaveReward? {
             val updatesStock = has("stock")
-            if (length() != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
+            val matchDay = if (has("matchDay")) parseMatchDay(opt("matchDay")) ?: return null else null
+            if (length() - (if (matchDay == null) 0 else 1) != (if (updatesStock) 9 else 8) || !has("rewardId")) return null
             val rewardId = if (isNull("rewardId")) null else id("rewardId") ?: return null
             val revision = revision() ?: return null
             if (rewardId == null && revision != 0) return null
@@ -312,11 +315,12 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock)
+            return SaveReward(rewardId, revision, details, requestId, stock, updatesStock, matchDay)
         }
 
         private fun JSONObject.parseSaveRoutineTask(): SaveRoutineTask? {
-            if (length() != (if (has("taskId")) 9 else 8)) return null
+            val matchDay = if (has("matchDay")) parseMatchDay(opt("matchDay")) ?: return null else null
+            if (length() - (if (matchDay == null) 0 else 1) != (if (has("taskId")) 9 else 8)) return null
             val taskId = if (isNull("taskId")) null else id("taskId") ?: return null
             val revision = revision() ?: return null
             if (taskId == null && revision != 0) return null
@@ -334,7 +338,8 @@ internal sealed interface SparkAction {
             } catch (_: IllegalArgumentException) {
                 return null
             }
-            return SaveRoutineTask(taskId, revision, details, weekdays, requestId)
+            if (matchDay != null && weekdays != listOf(matchDay.dayOfWeek.value)) return null
+            return SaveRoutineTask(taskId, revision, details, weekdays, matchDay, requestId)
         }
 
         private fun JSONObject.reviewDay(): LocalDate? {

@@ -219,6 +219,14 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     setEmbeddedArticle({ id, alreadyRead });
   }
 
+  function nextStory(overlay: boolean) {
+    const current = overlay ? headline : article;
+    const shown = recentlyShownArticles(pendingViews.current, newsHistory);
+    const next = pickHeadline(stories.filter(item => item.id !== current?.id),
+      offline ? [...new Set([...offlineViews.current, ...shown])] : shown);
+    if (next) (overlay ? setOverlayArticle : setEmbeddedArticle)(next);
+  }
+
   function navigate(next: Tab) {
     if (next === tab) return;
     setTab(next);
@@ -396,7 +404,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                 onRedeem={reward => requestReward(reward.id)} />
             ))}
             {tab === newsTab && (
-              <NewsTab items={article ? stories : []} featuredId={article?.id} alreadyRead={embeddedArticle?.alreadyRead}
+              <NewsTab games={snapshot.matches} onNext={() => nextStory(false)} items={article ? stories : []} featuredId={article?.id} alreadyRead={embeddedArticle?.alreadyRead}
                 statusMessage={newsStatus} error={news?.status === 'error'} onFeature={featureArticle} onOpenArticle={openArticle} />
             )}
           </div>
@@ -423,7 +431,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {...celebrationProgress(today.tasks, celebration)} starBalance={today.starBalance} onDone={finishCelebration} />
       )}
       {headlineAfterCompletion && (
-        <NewsSheet news={headline} alreadyRead={overlayArticle?.alreadyRead} statusMessage={newsStatus}
+        <NewsSheet onNext={headline && stories.length > 1 ? () => nextStory(true) : undefined}
+          news={headline} alreadyRead={overlayArticle?.alreadyRead} statusMessage={newsStatus}
           onRetry={news?.status === 'error' ? () => dispatch({ type: 'retry' }) : undefined}
           onOpenArticle={openArticle} onClose={() => setHeadlineAfterCompletion(false)} />
       )}
@@ -436,10 +445,10 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
     const review = snapshot.review;
     if (!snapshot.offline && review && (review.status === 'ready' || review.status === 'loading' || review.status === 'error')) {
       if (review.canManageRewards && review.rewardManager) {
-        return <RewardManager key={snapshot.scope} manager={review.rewardManager} dispatch={dispatch} />;
+        return <RewardManager key={snapshot.scope} manager={review.rewardManager} games={snapshot.matches} dispatch={dispatch} />;
       }
       if (review.canManageRoutine && review.manager) {
-        return <RoutineManager key={snapshot.scope} manager={review.manager} dispatch={dispatch} />;
+        return <RoutineManager key={snapshot.scope} manager={review.manager} games={snapshot.matches} dispatch={dispatch} />;
       }
       return <TaskReview key={snapshot.scope} review={review} childName={snapshot.today.childName} dispatch={dispatch} />;
     }

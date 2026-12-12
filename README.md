@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.13"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.14"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,10 +20,10 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.13)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.14)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. The operator enrolls the first owner. To add a family member, the owner opens **Área dos pais → Convidar para a família** on Android, enters the Google email and selects **Filho** or **Responsável**. The person has 24 hours to sign in and accept on Android or the web. No email is sent. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
-4. On Android Spark.13, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
+4. On Android Spark.14, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
 
 <p align="center">
   <a href="screenshots/spark/convidar-spark10.png"><img src="screenshots/spark/convidar-spark10.png" width="250" alt="The household owner creates a child invitation in Painel dos Pais"></a>
@@ -103,6 +103,15 @@ Tap the gold balance or **Conta e opções → Meu progresso**. See today's appr
 <p align="center">
   <img src="screenshots/spark/progresso-spark13.png" width="250" alt="A week of approvals and achievement badges">
   <img src="screenshots/spark/extrato-spark13.png" width="250" alt="Star statement with credits and spending">
+</p>
+
+## Matchdays
+
+In **Notícias**, browse the next game and tap **Ver calendário**. In the parent panel, select a game to draft a one-day challenge or a reward. Match rewards accept requests through the end of game day in São Paulo. [Calendar and match prizes](docs/android/spark-matches.md)
+
+<p align="center">
+  <img src="screenshots/spark/news-spark14.png" width="250" alt="Club news and next match">
+  <img src="screenshots/spark/calendar-spark14.png" width="250" alt="Club calendar with opponents, dates and venues">
 </p>
 
 ## Rewards and club news

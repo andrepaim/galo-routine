@@ -79,7 +79,7 @@ async function start() {
       return;
     }
 
-    const { scope, today, rewards, news, newsHistory } = family;
+    const { scope, today, rewards, news, newsHistory, matches } = family;
     if (withdrawnSubmission && !today.tasks.some(task => task.id === withdrawnSubmission.taskId
       && task.withdrawal?.submissionId === withdrawnSubmission.submissionId)) withdrawnSubmission = undefined;
     const tasks = today.tasks.map(({ completionId, ...task }) => {
@@ -101,7 +101,7 @@ async function start() {
       }
       return { ...reward, requested: true, requestStatus: 'pending', requestId: patch.requestId };
     });
-    render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory,
+    render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory, matches,
       progressEnabled: true, progress: progressResult,
       completion: taskResult, withdrawal: withdrawalResult, redemption: rewardResult });
   }
