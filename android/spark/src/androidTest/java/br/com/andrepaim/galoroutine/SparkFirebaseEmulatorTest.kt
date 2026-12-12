@@ -915,15 +915,25 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun writeFixture(path: String, fields: JSONObject) {
-        val request = fixtureRequest(path)
-        try {
-            request.requestMethod = "PATCH"
-            request.setRequestProperty("Content-Type", "application/json")
-            request.doOutput = true
-            request.outputStream.use { it.write(field("fields", fields).toString().toByteArray()) }
-            assertEquals("Firestore fixture write for $path", 200, request.responseCode)
-        } finally {
-            request.disconnect()
+        // After disableNetwork, the emulator can fail a seed PATCH with HTTP 500 while
+        // removing a closed listen stream. Retry only this idempotent, emulator-only write.
+        val body = field("fields", fields).toString().toByteArray()
+        for (attempt in 1..3) {
+            val request = fixtureRequest(path)
+            val code = try {
+                request.requestMethod = "PATCH"
+                request.setRequestProperty("Content-Type", "application/json")
+                request.doOutput = true
+                request.outputStream.use { it.write(body) }
+                request.responseCode
+            } finally {
+                request.disconnect()
+            }
+            if (code != 500 || attempt == 3) {
+                assertEquals("Firestore fixture write for $path", 200, code)
+                return
+            }
+            SystemClock.sleep(250L * attempt)
         }
     }
 
