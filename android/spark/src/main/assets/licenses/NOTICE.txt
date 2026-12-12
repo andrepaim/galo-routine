@@ -11,3 +11,7 @@ in the matching source tag.
 https://github.com/bonisoft3/pronto
 
 The Sign in with Google button uses Google's provided brand icon.
+
+The interface bundles the Nunito and Barlow Condensed fonts under the SIL Open
+Font License, version 1.1. Their copyright notices and the license text are in
+official/licenses/fonts.md.
