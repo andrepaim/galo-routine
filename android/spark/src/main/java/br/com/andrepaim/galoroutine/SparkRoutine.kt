@@ -10,45 +10,27 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
-import org.json.JSONObject
-import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
-internal data class SparkArticle(
-    val id: String, val title: String, val summary: String, val source: String,
-    val publishedAt: String, val url: String,
-) {
-    fun toJson(): JSONObject = JSONObject().put("id", id).put("title", title).put("summary", summary)
-        .put("source", source).put("publishedAt", publishedAt).put("url", url)
-}
-
 internal data class SparkExtras(
-    val rewards: List<SparkReward> = emptyList(), val news: List<SparkArticle> = emptyList(),
-    val rewardsStatus: String = "ready", val newsStatus: String = "ready",
+    val rewards: List<SparkReward> = emptyList(), val rewardsStatus: String = "ready",
     val rewardRevisions: Map<String, Int> = emptyMap(),
 )
 
 private val documentId = Regex("[A-Za-z0-9_-]{1,80}")
 
-internal suspend fun DocumentReference.rows(): List<Map<*, *>> {
-    val data = get(Source.SERVER).await()
-    if (!data.exists()) return emptyList()
-    val items = data.get("items") as? List<*> ?: error("Expected published items")
+internal suspend fun DocumentReference.rows() = get(Source.SERVER).await().rows()
+
+internal fun DocumentSnapshot.rows(): List<Map<*, *>> {
+    if (!exists()) return emptyList()
+    val items = get("items") as? List<*> ?: error("Expected published items")
     return items.map { it as? Map<*, *> ?: error("Invalid published item") }
 }
 
-private fun Map<*, *>.text(key: String) = (this[key] as String).also { require(it.isNotBlank()) }
+internal fun Map<*, *>.text(key: String) = (this[key] as String).also { require(it.isNotBlank()) }
 internal fun Map<*, *>.itemId() = text("id").also { require(documentId.matches(it)) }
-
-private suspend fun news(db: FirebaseFirestore) = db.collection("clubFeed").document("current").rows().map { row ->
-    val url = URI(row.text("url"))
-    require(url.scheme == "https" && !url.host.isNullOrBlank() && url.userInfo == null)
-    val date = row.text("publishedAt")
-    Instant.parse(date)
-    SparkArticle(row.itemId(), row.text("title"), row["summary"] as? String ?: "", row.text("source"), date, url.toString())
-}
 
 private suspend fun <T> section(empty: T, load: suspend () -> T): Pair<String, T> = try {
     "ready" to load()
@@ -66,7 +48,6 @@ internal suspend fun readSparkRoutine(
 ) = coroutineScope {
     val family = db.collection("families").document(familyId)
     val rewardData = async { section(SparkRewardProjection(emptyList(), emptyMap())) { readSparkRewards(family) } }
-    val newsData = async { section(emptyList<SparkArticle>()) { news(db) } }
     val details = async { family.collection("views").document("taskDetails").rows().associateBy { it.itemId() } }
     val templates = async { family.readSparkTemplates() }
     val date = sparkDay(now)
@@ -112,9 +93,8 @@ internal suspend fun readSparkRoutine(
     val available = opensFor(publishedWindow, now)
     val tasks = projectSparkTasks(date, legacy, scheduled, assignments, available, saved)
     val (rewardStatus, catalog) = rewardData.await()
-    val (newsStatus, stories) = newsData.await()
     SparkFirebase.FamilyView(
-        familyId, base.copy(tasks = tasks), SparkExtras(catalog.rewards, stories, rewardStatus, newsStatus, catalog.revisions),
+        familyId, base.copy(tasks = tasks), SparkExtras(catalog.rewards, rewardStatus, catalog.revisions),
         date, scheduled.associate { it.id to it.revision },
     )
 }

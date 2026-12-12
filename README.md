@@ -6,7 +6,7 @@
   <p>
     <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.6"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.7"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
@@ -20,7 +20,7 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 The official Android app appears on your phone as **Galo Stars**. The Android app and companion website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.6)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.7)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. A new account needs enrollment before it can open a private household. [Enrollment guide](firebase/README.md)
 3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
 
@@ -72,12 +72,14 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 
 The bottom menu opens **Hoje**, **Prêmios** and **Notícias**. In **Notícias**, the child can revisit the club headline between tasks, pick another story under **Mais notícias** and open the full story at the publisher.
 
+Galo Stars checks for new headlines hourly. After a task, the most recent story your family hasn’t seen comes first. Android and the website remember which stories appeared, even after a restart. If you’ve seen them all, the least recently shown story comes back with **Já lida**. When a source is unavailable, the last successful edition stays available.
+
 <p align="center">
   <a href="screenshots/spark/premios-spark6.png"><img src="screenshots/spark/premios-spark6.png" width="250" alt="Prêmios with Resgatar on affordable prizes, a locked prize with its progress, and requests marked Pedido!, Aprovado and Pedido recusado"></a>
   <a href="screenshots/spark/noticias-spark6.png"><img src="screenshots/spark/noticias-spark6.png" width="250" alt="Notícias tab with a featured O Tempo story, Ler artigo completo and two more stories under Mais notícias"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.6/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.7/official-design.html)
 
 ## Build from source
 

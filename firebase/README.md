@@ -114,3 +114,11 @@ node firebase/initialize-routine-templates.mjs --project "$GALO_SPARK_PROJECT_ID
 ```
 
 The initializer checks the linked Google identity, active membership, owner and known demo routine. It leaves dated assignments, submissions, balances and historical credits intact.
+
+### Hourly headlines on Spark
+
+The [club news workflow](../.github/workflows/club-news.yml) runs at minute 21 of each hour and supports manual runs on `master`. The job reads RSS sources, merges stories by stable ID and title, and keeps the newest 30. It uses the current Firestore document version to handle overlapping updates. Empty feeds and failed downloads leave the previous edition available.
+
+The workflow uses `GALO_NEWS_PUBLISHER`, a GitHub Actions secret containing a dedicated Firebase Auth refresh token. To enroll or rotate it, use the project's trusted Admin SDK to create a custom token for UID `galo-club-feed` with claim `publishNews: true`, sign in with that custom token, and set the same persistent custom claim on that user. Pass the resulting refresh token through standard input to `gh secret set GALO_NEWS_PUBLISHER`. Keep service account keys and personal credentials out of the repository and workflow. To retire this job, disable the publisher user and revoke its sessions.
+
+The publisher has access only to `clubFeed/current`. Family members store a server timestamp at `families/{familyId}/newsHistory/{articleId}` when a story appears in the celebration sheet or as the featured story. The clients read the 60 latest entries in descending order. Listing a story under **Mais notícias** leaves it unread.

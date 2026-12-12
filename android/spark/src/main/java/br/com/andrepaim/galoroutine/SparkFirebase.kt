@@ -9,14 +9,17 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseOptions
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreSettings
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.MemoryCacheSettings
 import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
@@ -58,6 +61,35 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
             if (result.date == sparkDay()) return result
         }
     }
+
+    fun watchClubFeed(onArticles: (List<SparkArticle>?) -> Unit): ListenerRegistration =
+        firestore.collection("clubFeed").document("current").addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+            if (error != null) {
+                onArticles(null)
+            } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                onArticles(runCatching { snapshot.sparkArticles() }.getOrNull())
+            }
+        }
+
+    fun watchNewsHistory(familyId: String, onHistory: (List<SparkSeenArticle>?) -> Unit): ListenerRegistration =
+        newsHistory(familyId).orderBy("seenAt", Query.Direction.DESCENDING).limit(60)
+            .addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
+                if (error != null) {
+                    onHistory(null)
+                } else if (snapshot != null && !snapshot.metadata.isFromCache && !snapshot.metadata.hasPendingWrites()) {
+                    onHistory(snapshot.documents.mapNotNull { document ->
+                        val timestamp = document.get("seenAt") as? Timestamp ?: return@mapNotNull null
+                        SparkSeenArticle(document.id, timestamp)
+                    })
+                }
+            }
+
+    suspend fun markArticleSeen(uid: String, familyId: String, articleId: String) {
+        check(this.uid == uid)
+        newsHistory(familyId).document(articleId).set(mapOf("seenAt" to FieldValue.serverTimestamp())).await()
+    }
+
+    private fun newsHistory(familyId: String) = firestore.collection("families").document(familyId).collection("newsHistory")
 
     suspend fun completeTask(uid: String, familyId: String, action: SparkAction.CompleteTask): SparkSubmission {
         check(this.uid == uid)

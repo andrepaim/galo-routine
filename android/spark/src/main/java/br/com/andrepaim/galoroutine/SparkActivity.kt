@@ -51,6 +51,7 @@ class SparkActivity : AppCompatActivity() {
     private val credentialManager by lazy { CredentialManager.create(applicationContext) }
     private lateinit var views: SparkWebView
     private lateinit var review: SparkReviewSession
+    private lateinit var news: SparkNewsSession
     private var baseSnapshot = JSONObject().put("state", "boot")
     private val pronto by lazy { SparkPronto(this) }
     private var cloud: SparkFirebase? = null
@@ -96,6 +97,7 @@ class SparkActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         views = SparkWebView(this, ::handleAction)
         review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshVisibleFamily)
+        news = SparkNewsSession(scope, ::publishSnapshot)
         setContentView(views.root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -142,6 +144,7 @@ class SparkActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         review.unbind()
+        news.unbind()
         scope.cancel()
         views.destroy()
         super.onDestroy()
@@ -168,6 +171,7 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.LoadRewardManager -> if (online && hasInternet()) review.reloadRewardManager()
             is SparkAction.ManageReward -> if (online && hasInternet()) review.manageReward(action)
             is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
+            is SparkAction.MarkArticleSeen -> if (!review.isOpen && action.scope == familyScope) news.markSeen(action.articleId)
             is SparkAction.Change -> if (!review.isOpen) changeFamily(action)
         }
     }
@@ -323,6 +327,7 @@ class SparkActivity : AppCompatActivity() {
     private fun publishSnapshot() {
         baseSnapshot.remove("review")
         review.snapshot?.let { baseSnapshot.put("review", it) }
+        if (baseSnapshot.optString("state") == "today") news.addTo(baseSnapshot)
         views.show(baseSnapshot)
     }
 
@@ -330,6 +335,7 @@ class SparkActivity : AppCompatActivity() {
         val today = view.today
         family = view.takeIf { today != null }
         if (today == null) {
+            news.unbind()
             clearFamilyScope()
             showPublic("unpublished")
             return
@@ -338,6 +344,9 @@ class SparkActivity : AppCompatActivity() {
             priorFamilyId = view.familyId
             familyScope = UUID.randomUUID().toString()
         }
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        news.bind(firebase, account, view.familyId)
         val tasks = today.tasks.map { task ->
             JSONObject().put("id", task.id).put("name", task.name).put("starValue", task.stars)
                 .put("status", task.status).put("day", task.day).put("emoji", task.emoji).put("startTime", task.startTime)
@@ -352,8 +361,6 @@ class SparkActivity : AppCompatActivity() {
             .put("labels", pronto.labels(today.childName))
             .put("rewards", JSONObject().put("status", extras.rewardsStatus)
                 .put("items", JSONArray(extras.rewards.map { it.toJson() })))
-            .put("news", JSONObject().put("status", extras.newsStatus)
-                .put("items", JSONArray(extras.news.map { it.toJson() })))
         if (action != null && result != null) snapshot.put(action.resultKey, result)
         baseSnapshot = snapshot
         publishSnapshot()
@@ -430,7 +437,7 @@ class SparkActivity : AppCompatActivity() {
         val firebase = cloud ?: return
         val account = uid ?: return
         if (!isCurrentRead(firebase, account, generation) || !hasInternet()) return
-        val article = family?.extras?.news?.firstOrNull { it.id == id } ?: return
+        val article = news.articles.firstOrNull { it.id == id } ?: return
         val url = runCatching { URI(article.url) }.getOrNull() ?: return
         if (url.scheme != "https" || url.host.isNullOrEmpty() || url.userInfo != null || url.port !in setOf(-1, 443)) return
         try {
@@ -465,6 +472,8 @@ class SparkActivity : AppCompatActivity() {
             refresh()
             return
         }
+        // A news update may publish while a retry with the same request ID is in progress.
+        baseSnapshot.remove(action.resultKey)
         changeJob = scope.launch {
             val result = try {
                 withTimeout(15_000) {
@@ -529,6 +538,7 @@ class SparkActivity : AppCompatActivity() {
     private fun endRead(keepReviewPrompt: Boolean = false) {
         generation++
         review.unbind(keepReviewPrompt)
+        news.unbind()
         readJob?.cancel()
         readJob = null
         accessWatch?.remove()

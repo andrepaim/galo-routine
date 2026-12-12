@@ -138,6 +138,9 @@ test('the official routine writes real requests and clears its screens on access
     const shownTitle = await newsDialog.getByRole('heading').textContent();
     const visibleHeadline = articles.find(item => item.title === shownTitle);
     expect(visibleHeadline).toBeDefined();
+    const history = family.collection('newsHistory');
+    const recordedArticles = async () => (await history.get()).docs.map(doc => doc.id).sort();
+    await expect.poll(recordedArticles).toEqual([visibleHeadline.id]);
     await context.route(visibleHeadline.url, route => route.fulfill({ body: 'Fonte da notícia' }));
     const popupEvent = context.waitForEvent('page');
     await read.click();
@@ -158,6 +161,7 @@ test('the official routine writes real requests and clears its screens on access
     await expect(page.getByLabel('Saldo de estrelas: ' + routine.starBalance)).toBeVisible();
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('premios.png') });
 
+    await page.reload();
     await navigation.getByRole('link', { name: 'Notícias do Galo' }).click();
     await expect(read).toBeVisible();
     await expect(page.getByRole('link', { name: 'Notícias do Galo' })).toHaveAttribute('aria-current', 'page');
@@ -165,8 +169,13 @@ test('the official routine writes real requests and clears its screens on access
     if (articles.length > 1) {
       await expect(featured).not.toHaveText(visibleHeadline.title);
       const articleText = await featured.textContent();
+      const featuredArticle = articles.find(item => item.title === articleText);
+      expect(featuredArticle).toBeDefined();
+      await expect.poll(recordedArticles).toEqual([visibleHeadline.id, featuredArticle.id].sort());
       await page.getByRole('region', { name: 'Mais notícias' }).getByRole('button').first().click();
       await expect(featured).not.toHaveText(articleText);
+    } else {
+      await expect(page.getByRole('article')).toContainText('Já lida');
     }
     await page.screenshot({ animations: 'disabled', path: testInfo.outputPath('noticias.png') });
     await navigation.getByRole('link', { name: 'Hoje' }).click();

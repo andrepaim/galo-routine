@@ -23,6 +23,7 @@ internal sealed interface SparkAction {
         val requestId: String,
     ) : SparkAction
     data class OpenArticle(val articleId: String) : SparkAction
+    data class MarkArticleSeen(val articleId: String, val scope: String) : SparkAction
     data object OpenRoutineManager : SparkAction
     data object CloseRoutineManager : SparkAction
     data object LoadRoutineManager : SparkAction
@@ -169,6 +170,10 @@ internal sealed interface SparkAction {
                 "openArticle" -> {
                     if (envelope.length() != 2) return null
                     OpenArticle(envelope.id("articleId") ?: return null)
+                }
+                "markArticleSeen" -> {
+                    if (envelope.length() != 3) return null
+                    MarkArticleSeen(envelope.id("articleId") ?: return null, envelope.uuid("scope") ?: return null)
                 }
                 "completeTask" -> {
                     if (envelope.length() != 4 && envelope.length() != 6) return null

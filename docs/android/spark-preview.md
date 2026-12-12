@@ -1,11 +1,12 @@
 # Galo Stars on Android and Firebase Spark
 
-Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.6](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.6) · [Open the companion website](https://galo-routine-spark.web.app)
+Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.7](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.7) · [Open the companion website](https://galo-routine-spark.web.app)
 
 1. On Wi-Fi or mobile data, choose **Entrar com Google** and select the enrolled Google account.
 2. On **Hoje**, choose a task published for the current day. Confirm with **Fiz sim!**. A successful first submission shows the celebration, a gold check with a burst of stars and a cheer such as **Arrasou!** or **É Galo!**, followed by a sourced Galo headline. The task shows **Aguardando aprovação** until it is reviewed, and the balance increases only after approval.
 3. Open **Prêmios** and tap **Resgatar** on an affordable reward. The card shows the request’s status: **Pedido!**, **Aprovado**, **Prêmio entregue** or **Pedido recusado**. On Android, tap the crest and **Atualizar** to see the latest decision and balance. Open **Notícias** to read club coverage, pick another story under **Mais notícias**, or follow the publisher link in the browser.
-4. Sign out with the crest and **Sair**, then choose an unenrolled account to verify access isolation. The signed-in routine needs a connection. The cloud pilot uses operator-enrolled test households.
+4. Close the app after viewing a headline, then reopen it and finish another task. The newest unseen story comes first. Android and the website share the household’s reading history. Once all the stories have appeared, the least recently seen one returns marked **Já lida**.
+5. Sign out with the crest and **Sair**, then choose an unenrolled account to verify access isolation. The signed-in routine needs a connection. The cloud pilot uses operator-enrolled test households.
 
 On the adult’s Android phone, tapping the crest shows **Área dos pais** for an explicitly enrolled reviewer. Unlock using the device’s screen-lock credential, choose the São Paulo date, and tap **Aprovar** or **Recusar** on each pending submission. An approval credits the published assignment once. A rejection has no effect on the balance. Leaving the parent view or backgrounding the app locks it. The session also expires after 15 minutes.
 
@@ -30,6 +31,6 @@ cd android
 ./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```
 
-Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.6/official-design.html)
+Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.7/official-design.html)
 
 Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).

@@ -1,6 +1,6 @@
 import {
-  collection, connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, memoryLocalCache,
-  onSnapshot, runTransaction, serverTimestamp, terminate
+  collection, connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, limit, memoryLocalCache,
+  onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, terminate
 } from 'firebase/firestore';
 import { submitTask } from '../../firebase/task-commands.mjs';
 
@@ -14,6 +14,14 @@ export function openStore(app, emulator) {
     },
     watchList(path, next, failed) {
       return onSnapshot(collection(db, ...path), metadata, next, failed);
+    },
+    watchNewsHistory(familyId, next, failed) {
+      const history = collection(db, 'families', familyId, 'newsHistory');
+      return onSnapshot(query(history, orderBy('seenAt', 'desc'), limit(60)), metadata, next, failed);
+    },
+    markArticleSeen(familyId, articleId) {
+      const article = doc(db, 'families', familyId, 'newsHistory', articleId);
+      return setDoc(article, { seenAt: serverTimestamp() }, { merge: true });
     },
     submit(options) {
       return submitTask({ db, ...options });

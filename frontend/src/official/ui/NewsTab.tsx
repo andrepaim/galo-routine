@@ -10,6 +10,7 @@ interface NewsTabProps {
   items: GaloNewsItem[];
   /** The story shown as the card; falls back to the first item. */
   featuredId?: string;
+  alreadyRead?: boolean;
   /** Shown when there is nothing to feature. */
   statusMessage: string;
   /** The news failed to load: the status line is an alert in `danger`. */
@@ -20,7 +21,7 @@ interface NewsTabProps {
 }
 
 /** Content of the Notícias tab: the featured story, then the other stories. */
-export function NewsTab({ items, featuredId, statusMessage, error = false, onFeature, onOpenArticle }: NewsTabProps) {
+export function NewsTab({ items, featuredId, alreadyRead, statusMessage, error = false, onFeature, onOpenArticle }: NewsTabProps) {
   const featured = items.find(item => item.id === featuredId) ?? items[0];
   const heading = useRef<HTMLHeadingElement>(null);
   const picked = useRef(false);
@@ -43,7 +44,7 @@ export function NewsTab({ items, featuredId, statusMessage, error = false, onFea
       <article className="flex flex-col overflow-hidden rounded-3xl bg-surface">
         <StripeTrim />
         <div className="flex flex-col gap-3 p-[18px]">
-          <NewsBody news={featured} onOpenArticle={onOpenArticle} headingRef={heading} />
+          <NewsBody news={featured} alreadyRead={alreadyRead} onOpenArticle={onOpenArticle} headingRef={heading} />
         </div>
       </article>
       {others.length > 0 && (

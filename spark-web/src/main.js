@@ -28,6 +28,7 @@ async function start() {
   google.setCustomParameters({ prompt: 'select_account' });
   let stop;
   let store;
+  let storeUid;
   let session = 0;
   let leaving = false;
   let screen;
@@ -49,6 +50,7 @@ async function start() {
     session++;
     stop?.();
     stop = undefined;
+    storeUid = undefined;
     if (store) {
       void store.close().catch(() => {});
       store = undefined;
@@ -65,7 +67,7 @@ async function start() {
       return;
     }
 
-    const { scope, today, rewards, news } = family;
+    const { scope, today, rewards, news, newsHistory } = family;
     const tasks = today.tasks.map(({ completionId, ...task }) => {
       const request = taskPatches.get(task.id);
       if (!request) return task;
@@ -79,7 +81,7 @@ async function start() {
       if (reward.requested) rewardPatches.delete(reward.id);
       return rewardPatches.has(reward.id) ? { ...reward, requested: true, requestStatus: 'pending' } : reward;
     });
-    render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news,
+    render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory,
       completion: taskResult, redemption: rewardResult });
   }
 
@@ -124,6 +126,7 @@ async function start() {
       const { openStore } = await import('./store.js');
       if (!current()) return;
       store = openStore(app, emulator);
+      storeUid = uid;
       stop = watchFamily(store, uid, current, show);
     } catch {
       if (current()) show('error');
@@ -209,6 +212,14 @@ async function start() {
       case 'switchAccount': return logout();
       case 'completeTask': return complete(action);
       case 'requestReward': return requestReward(action);
+      case 'markArticleSeen': {
+        if (!store || auth.currentUser?.uid !== storeUid || !sameFamily(action.scope)) return;
+        const { familyId, news } = screen.family;
+        if (news.status === 'ready' && news.items.some(item => item.id === action.articleId)) {
+          void store.markArticleSeen(familyId, action.articleId).catch(() => {});
+        }
+        break;
+      }
       case 'openArticle': {
         const article = screen?.family?.news.items.find(item => item.id === action.articleId);
         if (article) window.open(article.url, '_blank', 'noopener,noreferrer');
