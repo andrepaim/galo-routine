@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ChildHeader, ChildTasks } from '../components/child/ChildRoutine';
-import { TaskConfirmation } from '../components/child/TaskConfirmation';
-import { childDestinations } from '../components/child/navigation';
-import { Celebration } from './ui/Celebration';
-import { NewsSheet } from './ui/NewsSheet';
-import { NewsTab } from './ui/NewsTab';
-import { RewardsTab } from './ui/RewardsTab';
+// Celebration, headline and the Prêmios / Notícias content: still the shared components until their redesign lands.
+import { ChildRewards } from '../components/child/ChildRewards';
+import { GaloCelebration } from '../components/galo/GaloCelebration';
+import { GaloNewsCard } from '../components/galo/GaloNewsCard';
 import type { GaloNewsItem } from '../lib/types';
 import { pickNextNews } from '../lib/utils/news';
 import { RewardManager } from './RewardManager';
@@ -13,9 +10,17 @@ import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
 import { AuthScreen } from './AuthScreen';
 import type { OfficialAction, OfficialSnapshot, OfficialTask } from './contract';
+import { AccountSheet } from './ui/AccountSheet';
+import { AppHeader } from './ui/AppHeader';
+import { BottomNav } from './ui/BottomNav';
+import { childTabs, taskRowState, type ChildTab } from './ui/childModel';
+import { Icon } from './ui/Icon';
+import { TaskConfirmSheet } from './ui/TaskConfirmSheet';
+import { TaskRow } from './ui/TaskRow';
+import { TodayHero } from './ui/TodayHero';
 
 type Dispatch = (action: OfficialAction) => void;
-type Tab = typeof childDestinations[number]['path'];
+type Tab = ChildTab;
 type ReadySnapshot = OfficialSnapshot & { today: NonNullable<OfficialSnapshot['today']> };
 type TaskRequest = {
   task: OfficialTask;
@@ -30,12 +35,23 @@ type RewardRequest = {
   priorResult?: OfficialSnapshot['redemption'];
 };
 
-const todayTab = childDestinations[0].path;
-const rewardsTab = childDestinations[1].path;
-const newsTab = childDestinations[2].path;
+const todayTab = childTabs[0].path;
+const rewardsTab = childTabs[1].path;
+const newsTab = childTabs[2].path;
+const tabHeadings: Record<Exclude<Tab, typeof todayTab>, [string, string]> = {
+  [rewardsTab]: ['Prêmios', 'Troque suas estrelas'],
+  [newsTab]: ['Notícias', 'Direto do Galo'],
+};
 const dayFormat = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo',
 });
+
+const rewardStatusLabels = {
+  pending: '⏳ Pedido! Aguardando aprovação',
+  approved: 'Aprovado · Aguardando entrega',
+  declined: 'Pedido recusado',
+  delivered: 'Prêmio entregue',
+};
 
 const primaryActions: Partial<Record<OfficialSnapshot['state'], OfficialAction>> = {
   login: { type: 'login' },
@@ -54,17 +70,11 @@ function finished(task: OfficialTask) {
   return task.status === 'done' || task.status === 'submitted';
 }
 
-function taskLabel(task: OfficialTask) {
-  if (task.status === 'done') return 'Concluída';
-  if (task.status === 'submitted') return 'Aguardando aprovação';
-  if (task.status === 'rejected' && task.day) return 'Pode enviar novamente';
-  return task.day ? undefined : 'Envio indisponível';
-}
-
 function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispatch: Dispatch }) {
   const { today, rewards, news, completion, redemption, labels } = snapshot;
   const [tab, setTab] = useState<Tab>(todayTab);
   const [confirm, setConfirm] = useState<OfficialTask>();
+  const [account, setAccount] = useState(false);
   const [taskRequest, setTaskRequest] = useState<TaskRequest>();
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
   const [celebration, setCelebration] = useState<OfficialTask>();
@@ -76,7 +86,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const shownArticles = useRef<string[]>([]);
   const article = news?.status === 'ready' ? news.items.find(item => item.id === embeddedArticleId) : undefined;
   const headline = news?.status === 'ready' ? news.items.find(item => item.id === overlayArticleId) : undefined;
-  const hasOverlay = Boolean(confirm || celebration || headlineAfterCompletion);
+  const hasOverlay = Boolean(confirm || account || celebration || headlineAfterCompletion);
   const taskBusy = taskRequest?.waiting ?? false;
   const openArticle = (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
 
@@ -149,6 +159,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       event.preventDefault();
       if (celebration) return;
       if (confirm) setConfirm(undefined);
+      else if (account) setAccount(false);
       else if (headlineAfterCompletion) setHeadlineAfterCompletion(false);
       else {
         setTab(todayTab);
@@ -161,7 +172,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       window.removeEventListener('galo-official-back', dismiss);
       window.removeEventListener('keydown', dismiss);
     };
-  }, [celebration, confirm, hasOverlay, headlineAfterCompletion, tab]);
+  }, [account, celebration, confirm, hasOverlay, headlineAfterCompletion, tab]);
 
   function submitTask() {
     if (!confirm || taskBusy) return;
@@ -196,72 +207,91 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     ? 'Não foi possível carregar as notícias.'
     : news?.status === 'ready' && news.items.length === 0 ? 'Nenhuma notícia disponível.' : 'Carregando notícias…';
 
+  const [title, subtitle] = tab === todayTab
+    ? [labels?.todayHeadline || `Oi, ${today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
+    : tabHeadings[tab];
+  const review = snapshot.review;
+  const lockMessage = review?.status === 'locked' ? review.message : undefined;
+  const nextTask = today.tasks.find(task => taskRowState(task) === 'pending');
+  const finishedCount = today.tasks.filter(finished).length;
+
+  // Each row closes the sheet first; "Área dos pais" is then followed by the system credential prompt.
+  function fromAccount(action: OfficialAction) {
+    setAccount(false);
+    dispatch(action);
+  }
+
   return (
-    <div className="original-child-layout">
-      <main ref={content} className="original-child-content" inert={hasOverlay}>
-        {tab === newsTab ? (
-          <div className="p-4">
-            <NewsTab items={article && news ? news.items : []} featuredId={article?.id} statusMessage={newsStatus}
-              onFeature={setEmbeddedArticleId} onOpenArticle={openArticle} />
+    <div className="gs-shell">
+      <main ref={content} className="gs-shell-content" inert={hasOverlay}>
+        <div className="flex flex-col gap-4">
+          <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
+            balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
+          {error && <p role="alert" className="text-[0.9375rem] font-extrabold leading-[1.375rem] text-danger">{error}</p>}
+          {/* An unlock that fails after the sheet closed is reported here; inside the sheet when it is open. */}
+          {lockMessage && !account &&
+            <p role="alert" className="text-[0.9375rem] font-extrabold leading-[1.375rem] text-danger">{lockMessage}</p>}
+          {taskBusy && <p role="status" className="sr-only">Enviando tarefa…</p>}
+          <div key={tab} className="flex flex-col gap-4">
+            {tab === todayTab && (today.tasks.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 rounded-[20px] bg-surface px-6 py-8 text-center">
+                <Icon name="star" size={36} className="mb-1 text-gold" />
+                <h2 className="text-xl font-black leading-7 text-chalk">Dia Livre!</h2>
+                <p className="text-[0.9375rem] font-semibold leading-[1.375rem] text-mist">Nenhuma tarefa para hoje. Aproveite!</p>
+              </div>
+            ) : (
+              <>
+                <TodayHero finished={finishedCount} total={today.tasks.length}
+                  childName={today.childName} heading={labels?.todayTasks} />
+                <ul className="flex flex-col gap-2.5">
+                  {today.tasks.map(task => (
+                    <li key={`${task.id}:${task.day ?? ''}`}>
+                      <TaskRow task={task} next={task === nextTask} busy={taskBusy} onPick={setConfirm} />
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ))}
+            {/* Prêmios tab content: shared component until ui/RewardsTab.tsx lands. */}
+            {tab === rewardsTab && (
+              <ChildRewards rewards={rewards?.items ?? []} rewardsOnly
+                status={rewards?.status ?? 'loading'} starBalance={today.starBalance}
+                redeeming={rewardRequest?.waiting ?? false}
+                isPending={reward => Boolean(reward.requestStatus || reward.requested)}
+                requestLabel={reward => reward.requestStatus && rewardStatusLabels[reward.requestStatus]} description={reward => reward.description}
+                onRedeem={reward => requestReward(reward.id)} />
+            )}
+            {/* Notícias tab content: shared component until ui/NewsTab.tsx lands. */}
+            {tab === newsTab && (
+              article
+                ? <>
+                    <GaloNewsCard news={article} embedded onOpenArticle={openArticle} onClose={() => navigate(todayTab)} />
+                    {news && news.items.length > 1 && (
+                      <div className="flex justify-center">
+                        <button type="button" className="min-h-11 px-4 font-semibold text-star-gold underline"
+                          onClick={() => setEmbeddedArticleId(selectArticle(news.items, article.id))}>
+                          Próxima notícia
+                        </button>
+                      </div>
+                    )}
+                  </>
+                : <p role="status" className="text-mist">{newsStatus}</p>
+            )}
           </div>
-        ) : (
-          <div key={tab} className="bg-galo-black safe-top">
-            <div className="p-4 pb-12 overflow-y-auto">
-              <ChildHeader childName={today.childName} date={dayFormat.format(new Date())} starBalance={today.starBalance}
-                heading={labels?.todayHeadline} balanceLabel={labels?.todayBalance} />
-              {error && <p role="alert" className="mb-4 text-accent-red">{error}</p>}
-              {taskBusy && <p role="status" className="sr-only">Enviando tarefa…</p>}
-              {tab === todayTab && (
-                <ChildTasks tasks={today.tasks.map(task => ({ ...task, icon: task.emoji }))}
-                  isAvailable={task => Boolean(task.day) && !taskBusy}
-                  isCompleted={finished} statusLabel={taskLabel}
-                  completionStars={task => task.starValue} heading={labels?.todayTasks} onComplete={setConfirm} />
-              )}
-              {tab === rewardsTab && (
-                <RewardsTab rewards={rewards?.items ?? []} status={rewards?.status ?? 'loading'}
-                  starBalance={today.starBalance} redeeming={rewardRequest?.waiting ?? false}
-                  onRedeem={reward => requestReward(reward.id)} />
-              )}
-            </div>
-          </div>
-        )}
-        {snapshot.review?.status === 'locked' && snapshot.review.message &&
-          <p role="alert" className="px-4 pb-2 text-accent-red">{snapshot.review.message}</p>}
-        <footer className="flex flex-wrap gap-x-4 px-4 pb-3 text-sm text-text-secondary">
-          {snapshot.review && <button type="button" className="min-h-11 font-semibold text-star-gold"
-            disabled={snapshot.review.status === 'unlocking'}
-            onClick={() => dispatch({ type: 'openTaskReview' })}>Área dos pais</button>}
-          <button type="button" className="min-h-11 underline"
-            onClick={() => dispatch({ type: 'retry' })}>Atualizar</button>
-          <button id="logout" type="button" className="min-h-11 underline"
-            onClick={() => dispatch({ type: 'signOut' })}>Sair</button>
-        </footer>
+        </div>
       </main>
-      <nav className="original-child-navigation" aria-label="Navegação principal" inert={hasOverlay}>
-        {childDestinations.map(({ path, label, description, icon }) => (
-          <a key={path} href={`#${path}`} aria-current={tab === path ? 'page' : undefined}
-            aria-label={path === todayTab ? labels?.todayTitle || description : description}
-            onClick={event => { event.preventDefault(); navigate(path); }}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" width="21" height="21" fill="currentColor">
-              <path d={icon} />
-            </svg>
-            <span>{label}</span>
-          </a>
-        ))}
-      </nav>
-      {confirm && <TaskConfirmation name={confirm.name} stars={confirm.starValue} busy={taskBusy}
+      <BottomNav current={tab} todayLabel={labels?.todayTitle} inert={hasOverlay} onNavigate={navigate} />
+      {confirm && <TaskConfirmSheet task={confirm} busy={taskBusy}
         onCancel={() => setConfirm(undefined)} onConfirm={submitTask} />}
-      {celebration && (() => {
-        const same = (task: OfficialTask) => task.id === celebration.id && task.day === celebration.day;
-        const done = (task: OfficialTask) => finished(task) || same(task);
-        return <Celebration taskName={celebration.name} stars={celebration.starValue}
-          finishedCount={today.tasks.filter(done).length + (today.tasks.some(same) ? 0 : 1)}
-          dayComplete={today.tasks.every(done)}
-          approved={today.tasks.some(task => same(task) && task.status === 'done')}
-          starBalance={today.starBalance} onDone={finishCelebration} />;
-      })()}
+      {account && <AccountSheet review={review} onClose={() => setAccount(false)}
+        onOpenReview={() => fromAccount({ type: 'openTaskReview' })}
+        onRefresh={() => fromAccount({ type: 'retry' })}
+        onSignOut={() => fromAccount({ type: 'signOut' })} />}
+      {/* Celebration: shared component until ui/Celebration.tsx lands. */}
+      {celebration && <GaloCelebration taskName={celebration.name} stars={celebration.starValue} onDone={finishCelebration} />}
+      {/* Headline after a task: shared component until ui/NewsSheet.tsx lands. */}
       {headlineAfterCompletion && (
-        <NewsSheet news={headline} statusMessage={newsStatus}
+        <GaloNewsCard news={headline} statusMessage={newsStatus}
           onRetry={news?.status === 'error' ? () => dispatch({ type: 'retry' }) : undefined}
           onOpenArticle={openArticle} onClose={() => setHeadlineAfterCompletion(false)} />
       )}

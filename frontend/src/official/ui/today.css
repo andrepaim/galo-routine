@@ -1,0 +1,27 @@
+/* Task row (redesign 5.2): tile, text and coin in one line; with large text the name gets the full width. */
+.gs-task {
+  container-type: inline-size;
+}
+
+.gs-task-body {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+}
+
+/* 15rem follows the root text size: never at 100% on a 320px screen, always at 200%. */
+@container (max-width: 15rem) {
+  .gs-task-body {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      'tile . coin'
+      'text text text';
+    row-gap: 8px;
+  }
+
+  .gs-task-tile { grid-area: tile; }
+  .gs-task-text { grid-area: text; }
+  .gs-task-coin { grid-area: coin; }
+}
