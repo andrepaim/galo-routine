@@ -12,9 +12,12 @@ import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
@@ -54,6 +57,7 @@ class SparkActivity : AppCompatActivity() {
     private lateinit var views: SparkWebView
     private lateinit var review: SparkReviewSession
     private lateinit var news: SparkNewsSession
+    private lateinit var proofDraft: SparkTaskProofDraft
     private var baseSnapshot = JSONObject().put("state", "boot")
     private val pronto by lazy { SparkPronto(this) }
     private var cloud: SparkFirebase? = null
@@ -78,14 +82,23 @@ class SparkActivity : AppCompatActivity() {
     private var savedExpiry: Job? = null
     private var usingSaved = false
     private var liveTaskRequest: SparkAction.CompleteTask? = null
+    private var proofWork: Job? = null
+    private var proofInFlight: SparkAction.CompleteTask? = null
+    private var interruptedProof: SparkAction.CompleteTask? = null
+    private var pickerHidesRoutine = false
     private var signOutDialog: AlertDialog? = null
     private var family: SparkFirebase.FamilyView? = null
     private var priorFamilyId: String? = null
     private var familyScope: String? = null
+    private val pickProofPhoto = registerForActivityResult(PickVisualMedia()) { uri -> proofDraft.receive(uri) }
 
     private val authListener = FirebaseAuth.AuthStateListener { reconcileSession() }
     private val clockChanges = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF) {
+                proofDraft.discard()
+                review.clearProof()
+            }
             if (usingSaved || intent.action == Intent.ACTION_USER_PRESENT) {
                 if (!online) reconcileSession(force = true)
                 else checkSavedAccess()
@@ -112,6 +125,7 @@ class SparkActivity : AppCompatActivity() {
         views = SparkWebView(this, ::handleAction)
         review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshVisibleFamily)
         news = SparkNewsSession(scope, ::publishNewsSnapshot)
+        proofDraft = SparkTaskProofDraft(contentResolver, scope, ::canAccessDraft, ::publishSnapshot)
         setContentView(views.root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -156,9 +170,11 @@ class SparkActivity : AppCompatActivity() {
             unregisterReceiver(clockChanges)
             cloud?.auth?.removeAuthStateListener(authListener)
             dismissSignOutDialog()
-            endRead(keepReviewPrompt = true)
+            pickerHidesRoutine = proofDraft.pickerOpen
+            if (pickerHidesRoutine) views.root.visibility = View.INVISIBLE
+            endRead(keepReviewPrompt = true, keepProofPicker = pickerHidesRoutine)
             liveTaskRequest = null
-            if (uid != null) showPublic("checking")
+            if (uid != null && !pickerHidesRoutine) showPublic("checking")
         }
         super.onStop()
     }
@@ -166,6 +182,7 @@ class SparkActivity : AppCompatActivity() {
     override fun onDestroy() {
         review.unbind()
         news.unbind()
+        proofDraft.discard()
         scope.cancel()
         views.destroy()
         super.onDestroy()
@@ -179,11 +196,16 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.Retry -> refresh()
             SparkAction.SignOut -> requestSignOut()
             SparkAction.SwitchAccount -> requestSignOut(switchAccount = true)
-            SparkAction.OpenTaskReview -> if (canUseServer()) review.open()
+            SparkAction.OpenTaskReview -> if (canUseServer()) {
+                proofDraft.discard()
+                review.open()
+            }
             is SparkAction.Invite -> if (canUseServer()) review.invite(action)
             is SparkAction.AnswerInvite -> answerInvite(action)
             SparkAction.CloseTaskReview -> review.lock()
             is SparkAction.LoadTaskReview -> review.load(action.day)
+            is SparkAction.LoadTaskProof -> if (canUseServer()) review.loadProof(action)
+            SparkAction.ClearReviewProof -> review.clearProof()
             is SparkAction.ReviewTask -> review.decide(action)
             SparkAction.OpenRoutineManager -> if (canUseServer()) review.openManager()
             SparkAction.CloseRoutineManager -> review.closeManager()
@@ -198,6 +220,22 @@ class SparkActivity : AppCompatActivity() {
                 news.markSeen(action.articleId)
             }
             is SparkAction.CompleteTask -> if (!review.isOpen) enqueueTask(action)
+            is SparkAction.CompleteTaskWithProof -> if (!review.isOpen) submitWithProof(action)
+            is SparkAction.PickTaskProof -> if (!review.isOpen && proofInFlight == null && proofDraft.begin(action)) {
+                try {
+                    pickProofPhoto.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
+                } catch (_: ActivityNotFoundException) {
+                    proofDraft.pickerFailed()
+                }
+            }
+            is SparkAction.ClearTaskProof -> {
+                val current = proofDraft.target
+                if (current != null && canAccessDraft(current) && current.requestId == action.requestId &&
+                    current.scope == action.scope && current.taskId == action.taskId && current.day == action.day) {
+                    proofDraft.discard()
+                    publishSnapshot()
+                }
+            }
             is SparkAction.RequestReward -> if (!review.isOpen && canUseServer()) requestReward(action)
         }
     }
@@ -302,7 +340,8 @@ class SparkActivity : AppCompatActivity() {
         if (!foreground || accountBusy) return
         val current = firebase.uid
         if (!force && current == uid) return
-        endRead(keepReviewPrompt = keepReviewPrompt && current != null && current == uid && online)
+        val sameActiveAccount = current != null && current == uid && online
+        endRead(keepReviewPrompt = keepReviewPrompt && sameActiveAccount, keepProofPicker = pickerHidesRoutine && sameActiveAccount)
         if (current != uid) {
             dismissSignOutDialog()
             clearFamilyScope()
@@ -321,7 +360,7 @@ class SparkActivity : AppCompatActivity() {
     }
 
     private fun readToday(firebase: SparkFirebase, uid: String) {
-        if (!usingSaved) showPublic("checking") else showSaved(uid)
+        if (usingSaved) showSaved(uid) else if (!pickerHidesRoutine) showPublic("checking")
         val request = generation
         readJob = scope.launch {
             try {
@@ -410,6 +449,7 @@ class SparkActivity : AppCompatActivity() {
     }
 
     private fun showPublic(state: String, detail: Int? = null, canRetry: Boolean? = null) {
+        abandonHiddenPicker()
         usingSaved = false
         baseSnapshot = JSONObject()
             .put("state", state)
@@ -421,7 +461,9 @@ class SparkActivity : AppCompatActivity() {
 
     private fun publishSnapshot() {
         baseSnapshot.remove("review")
+        baseSnapshot.remove("proofAttachment")
         if (baseSnapshot.optString("state") == "today") {
+            if (pickerHidesRoutine && !foreground) return
             if (!foreground || accountBusy || uid == null || uid != cloud?.uid) {
                 views.show(JSONObject().put("state", "checking").put("authenticated", cloud?.uid != null))
                 return
@@ -429,6 +471,11 @@ class SparkActivity : AppCompatActivity() {
             if (!usingSaved) {
                 review.snapshot?.let { baseSnapshot.put("review", it) }
                 news.addTo(baseSnapshot)
+            }
+            val proofEnabled = canUseServer()
+            baseSnapshot.put("proofEnabled", proofEnabled)
+            if (proofEnabled) proofDraft.snapshot(getString(R.string.spark_proof_pick_error))?.let {
+                baseSnapshot.put("proofAttachment", it)
             }
         }
         views.show(baseSnapshot)
@@ -515,13 +562,16 @@ class SparkActivity : AppCompatActivity() {
             showPublic("unpublished")
             return
         }
+        if (usingSaved || priorFamilyId != view.familyId) abandonHiddenPicker()
         if (priorFamilyId != view.familyId) {
             priorFamilyId = view.familyId
             familyScope = UUID.randomUUID().toString()
+            interruptedProof = null
         }
         val firebase = cloud ?: return
         val account = uid ?: return
         if (!usingSaved) news.bind(firebase, account, view.familyId)
+        if (proofDraft.target?.let { !canAccessDraft(it) } == true) proofDraft.discard()
         val local = savedRoutine.ownedBy(account)?.takeIf { it.familyId == view.familyId }
         val queued = local?.queue.orEmpty().filter { it.day == view.date.toString() }.map { it.taskId }.toSet()
         val tasks = today.tasks.map { task ->
@@ -530,21 +580,31 @@ class SparkActivity : AppCompatActivity() {
             json
         }
         val extras = view.extras
+        val proofRetry = interruptedProof
         val snapshot = JSONObject()
             .put("state", "today")
             .put("authenticated", true)
             .put("scope", familyScope)
             .put("offline", usingSaved)
-            .put("taskSyncNotice", local?.notice?.let(::submissionMessage)?.let(::getString))
+            .put("taskSyncNotice", (R.string.spark_proof_send_error.takeIf { proofRetry != null }
+                ?: local?.notice?.let(::submissionMessage))?.let(::getString))
             .put("today", JSONObject().put("childName", today.childName).put("starBalance", today.starBalance)
                 .put("tasks", JSONArray(tasks)))
             .put("labels", pronto.labels(today.childName))
             .put("rewards", JSONObject().put("status", extras.rewardsStatus)
                 .put("items", JSONArray(extras.rewards.map { it.toJson() })))
         if (usingSaved) local?.routine?.news?.addTo(snapshot)
+        if (action == null && proofRetry != null) {
+            snapshot.put(proofRetry.resultKey, changeResult(proofRetry, message = R.string.spark_proof_send_error))
+        }
         if (action != null && result != null) snapshot.put(action.resultKey, result)
         baseSnapshot = snapshot
         publishSnapshot()
+        if (pickerHidesRoutine) {
+            pickerHidesRoutine = false
+            views.root.visibility = View.VISIBLE
+        }
+        proofDraft.readIfAllowed()
         if (!usingSaved) {
             watchRewardChanges(view, today.starBalance)
             scheduleRollover()
@@ -631,11 +691,86 @@ class SparkActivity : AppCompatActivity() {
         }
     }
 
+    private fun canAccessDraft(request: SparkAction.PickTaskProof): Boolean {
+        if (!foreground || accountBusy || cloud?.uid != uid || review.isOpen || !canUseServer() ||
+            request.scope != familyScope || request.day != sparkDay().toString()) return false
+        return family?.today?.tasks?.any {
+            it.id == request.taskId && it.day == request.day && it.status in setOf("pending", "rejected")
+        } == true
+    }
+
+    private fun abandonHiddenPicker() {
+        if (!pickerHidesRoutine) return
+        // Keep the old page hidden if the picker returns to a different access state.
+        pickerHidesRoutine = false
+        proofDraft.discard()
+        views.destroy()
+        views = SparkWebView(this, ::handleAction)
+        setContentView(views.root)
+    }
+
+    private fun submitWithProof(command: SparkAction.CompleteTaskWithProof) {
+        val action = command.completion
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        val view = family ?: return
+        val request = generation
+        if (!isCurrentRead(firebase, account, request) || command.scope != familyScope || proofInFlight != null) return
+        val task = view.today?.tasks?.firstOrNull { it.id == action.taskId && it.day == action.day }
+        val photo = command.photoId?.let { proofDraft.attachment(command) }
+        val problem = when {
+            !canUseServer() -> R.string.spark_proof_online_only
+            command.photoId != null && photo == null -> R.string.spark_proof_missing_photo
+            task == null || task.status !in setOf("pending", "rejected") || action.day != sparkDay().toString() ->
+                R.string.spark_change_unavailable
+            SparkAction.TaskExpectation(task.name, task.stars) != action.expectation || task.revision != action.revision ->
+                R.string.spark_task_changed
+            savedRoutine.ownedBy(account)?.queue.orEmpty().any { it.day == action.day && it.taskId == action.taskId } ->
+                R.string.spark_change_unavailable
+            else -> null
+        }
+        if (problem != null) {
+            showFamily(view, action, changeResult(action, message = problem))
+            return
+        }
+        interruptedProof = null
+        proofInFlight = action
+        baseSnapshot.remove(action.resultKey)
+        proofWork = scope.launch {
+            val outcome = try {
+                withTimeoutOrNull(15_000) {
+                    firebase.completeTask(account, view.familyId, action, SparkTaskProof(command.note, photo))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if ((error as? FirebaseFirestoreException)?.code == Code.UNAUTHENTICATED) {
+                    if (isCurrentRead(firebase, account, request)) showReadError(error)
+                    return@launch
+                }
+                null
+            }
+            if (!isCurrentRead(firebase, account, request)) return@launch
+            proofInFlight = null
+            val message = if (outcome == null) R.string.spark_proof_send_error else submissionMessage(outcome)
+            if (message == null) proofDraft.discard()
+            val current = family ?: return@launch
+            val fresh = outcome == SparkSubmission.FRESH
+            showFamily(current, action, changeResult(action, ok = message == null, fresh = fresh, message = message))
+            if (fresh) views.confirmAction()
+            if (message == null) refreshVisibleFamily()
+        }
+    }
+
     private fun enqueueTask(action: SparkAction.CompleteTask) {
         val firebase = cloud ?: return
         val account = uid ?: return
         val view = family ?: return
         if (!isCurrentRead(firebase, account, generation)) return
+        if (proofInFlight?.let { it.taskId == action.taskId && it.day == action.day } == true) {
+            showFamily(view, action, changeResult(action, message = R.string.spark_change_busy))
+            return
+        }
         if (usingSaved && savedRoutine.ownedBy(account)?.let(::savedView) == null) {
             checkSavedAccess()
             return
@@ -656,6 +791,7 @@ class SparkActivity : AppCompatActivity() {
             showFamily(view, action, changeResult(action, ok = true))
             return
         }
+        if (interruptedProof?.let { it.taskId == action.taskId && it.day == action.day } == true) interruptedProof = null
         if (!savedRoutine.save(data.copy(queue = data.queue + action, notice = null))) {
             showFamily(view, action, changeResult(action, message = R.string.spark_save_task_error))
             return
@@ -760,6 +896,7 @@ class SparkActivity : AppCompatActivity() {
         SparkSubmission.CLOSED -> R.string.spark_saved_day_closed
         SparkSubmission.UNAVAILABLE -> R.string.spark_change_unavailable
         SparkSubmission.DENIED -> R.string.spark_saved_submit_denied
+        SparkSubmission.PROOF_MISMATCH -> R.string.spark_proof_mismatch
     }
 
     private fun requestReward(action: SparkAction.RequestReward) {
@@ -826,6 +963,8 @@ class SparkActivity : AppCompatActivity() {
         priorFamilyId = null
         familyScope = null
         liveTaskRequest = null
+        interruptedProof = null
+        proofDraft.discard()
     }
 
     private fun isCurrentRead(firebase: SparkFirebase, uid: String, request: Long) =
@@ -836,8 +975,13 @@ class SparkActivity : AppCompatActivity() {
         signOutDialog = null
     }
 
-    private fun endRead(keepReviewPrompt: Boolean = false) {
+    private fun endRead(keepReviewPrompt: Boolean = false, keepProofPicker: Boolean = false) {
         generation++
+        proofInFlight?.let { interruptedProof = it }
+        proofInFlight = null
+        proofWork?.cancel()
+        proofWork = null
+        if (!keepProofPicker) proofDraft.discard()
         taskSync?.cancel()
         taskSync = null
         offlineRetry?.cancel()

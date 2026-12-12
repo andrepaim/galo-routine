@@ -103,10 +103,12 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
 
     private fun newsHistory(familyId: String) = firestore.collection("families").document(familyId).collection("newsHistory")
 
-    suspend fun completeTask(uid: String, familyId: String, command: SparkAction.CompleteTask): SparkSubmission {
+    suspend fun completeTask(
+        uid: String, familyId: String, command: SparkAction.CompleteTask, proof: SparkTaskProof? = null,
+    ): SparkSubmission {
         check(this.uid == uid)
         val operation = currentCoroutineContext()[Job]
-        return submitSparkTask(firestore, uid, familyId, command) { operation?.isActive == true && this.uid == uid }
+        return submitSparkTask(firestore, uid, familyId, command, proof) { operation?.isActive == true && this.uid == uid }
     }
 
     suspend fun requestReward(
@@ -132,6 +134,16 @@ internal class SparkFirebase private constructor(app: FirebaseApp, private val w
     suspend fun readTaskReview(uid: String, familyId: String, day: LocalDate): List<SparkTaskReviewItem> {
         check(this.uid == uid)
         return readSparkTaskReview(firestore, familyId, day)
+    }
+
+    suspend fun readTaskProof(uid: String, familyId: String, action: SparkAction.LoadTaskProof): SparkTaskProof? {
+        check(this.uid == uid)
+        val proof = firestore.collection("families").document(familyId)
+            .collection("taskDays").document(action.day.toString()).collection("tasks").document(action.taskId)
+            .collection("submissions").document(action.submissionId).proofDocument().get(Source.SERVER).await()
+        check(this.uid == uid)
+        if (!proof.exists()) return null
+        return SparkTaskProof(proof.getString("note"), proof.getBlob("photo"))
     }
 
     suspend fun reviewTask(

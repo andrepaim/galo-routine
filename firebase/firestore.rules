@@ -155,6 +155,10 @@ service cloud.firestore {
       return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)/submissions/$(submissionId);
     }
 
+    function taskProofPath(familyId, dayId, taskId, submissionId) {
+      return /databases/$(database)/documents/families/$(familyId)/taskDays/$(dayId)/tasks/$(taskId)/submissions/$(submissionId)/private/proof;
+    }
+
     function ledgerPath(familyId, dayId, taskId) {
       let ledgerId = dayId + '_' + taskId;
       return /databases/$(database)/documents/families/$(familyId)/taskLedger/$(ledgerId);
@@ -167,10 +171,11 @@ service cloud.firestore {
     function validCompletion(data) {
       return data.submittedBy is string && validSubmissionId(data.submissionId)
         && data.submittedAt is timestamp
+        && (!('hasProof' in data) || data.hasProof == true)
         && (data.status == 'pending'
-          ? data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt'])
+          ? data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'hasProof'])
           : data.status in ['approved', 'rejected']
-            && data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'reviewedBy', 'reviewedAt'])
+            && data.keys().hasOnly(['status', 'submittedBy', 'submissionId', 'submittedAt', 'hasProof', 'reviewedBy', 'reviewedAt'])
             && data.reviewedBy is string && data.reviewedAt is timestamp);
     }
 
@@ -204,8 +209,48 @@ service cloud.firestore {
     }
 
     function validReceipt(data) {
-      return data.keys().hasOnly(['submittedBy', 'createdAt'])
-        && data.submittedBy is string && data.createdAt is timestamp;
+      return data.keys().hasOnly(['submittedBy', 'createdAt', 'hasProof'])
+        && data.submittedBy is string && data.createdAt is timestamp
+        && (!('hasProof' in data) || data.hasProof == true);
+    }
+
+    function freshReceiptFor(data, hasProof) {
+      return validReceipt(data) && data.submittedBy == request.auth.uid && data.createdAt == request.time
+        && data.get('hasProof', false) == hasProof;
+    }
+
+    function freshCompletionFor(data, submissionId) {
+      return data.status == 'pending' && data.submittedBy == request.auth.uid
+        && data.submissionId == submissionId && data.submittedAt == request.time;
+    }
+
+    function createsReceiptFor(familyId, dayId, taskId, submissionId) {
+      let completion = getAfter(completionPath(familyId, dayId, taskId)).data;
+      return freshCompletionFor(completion, submissionId)
+        && freshReceiptFor(request.resource.data, completion.get('hasProof', false));
+    }
+
+    function validTaskProof(data) {
+      return data.keys().hasOnly(['note', 'photo']) && data.keys().hasAny(['note', 'photo'])
+        && (!('note' in data) || (data.note is string && data.note.matches('(?s).{1,500}')
+          && data.note.matches('(?s).*\\S.*') && data.note.matches('[^\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F-\\x9F]+')))
+        && (!('photo' in data) || (data.photo is bytes && data.photo.size() >= 5 && data.photo.size() <= 204800
+          && data.photo.toHexString().matches('FFD8FF.*FFD9')));
+    }
+
+    function attachesTaskProof(familyId, dayId, taskId, submissionId) {
+      let receipt = receiptPath(familyId, dayId, taskId, submissionId);
+      let completion = getAfter(completionPath(familyId, dayId, taskId)).data;
+      return freshCompletionFor(completion, submissionId) && completion.hasProof == true
+        && !exists(receipt)
+        && freshReceiptFor(getAfter(receipt).data, true)
+        && validTaskProof(request.resource.data);
+    }
+
+    function reviewsTaskProof(familyId, dayId, taskId, submissionId) {
+      let completion = get(completionPath(familyId, dayId, taskId));
+      return completion != null && completion.data.status == 'pending'
+        && completion.data.submissionId == submissionId && completion.data.get('hasProof', false);
     }
 
     function newSubmission(familyId, dayId, taskId, retry) {
@@ -215,7 +260,8 @@ service cloud.firestore {
         && data.submittedBy == request.auth.uid && data.submittedAt == request.time
         && submissionsOpen(familyId, dayId, taskId, retry)
         && !exists(receipt)
-        && getAfter(receipt).data == {'submittedBy': request.auth.uid, 'createdAt': request.time};
+        && freshReceiptFor(getAfter(receipt).data, data.get('hasProof', false))
+        && (!data.get('hasProof', false) || existsAfter(taskProofPath(familyId, dayId, taskId, data.submissionId)));
     }
 
     function reviewsSubmission(before, after) {
@@ -701,11 +747,16 @@ service cloud.firestore {
             && validSubmissionId(submissionId)
             && (resource == null || validReceipt(resource.data) && resource.data.submittedBy == request.auth.uid);
           allow create: if verifiedGoogle() && activeMember(familyId) && validDayId(dayId) && validTaskId(taskId)
-            && validSubmissionId(submissionId)
-            && request.resource.data == {'submittedBy': request.auth.uid, 'createdAt': request.time}
-            && getAfter(completionPath(familyId, dayId, taskId)).data == {
-              'status': 'pending', 'submittedBy': request.auth.uid, 'submissionId': submissionId, 'submittedAt': request.time
-            };
+            && validSubmissionId(submissionId) && createsReceiptFor(familyId, dayId, taskId, submissionId);
+
+          match /private/proof {
+            allow get: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
+              && validDayId(dayId) && validTaskId(taskId) && validSubmissionId(submissionId)
+              && reviewsTaskProof(familyId, dayId, taskId, submissionId);
+            allow create: if verifiedGoogle() && activeMember(familyId)
+              && validDayId(dayId) && validTaskId(taskId) && validSubmissionId(submissionId)
+              && attachesTaskProof(familyId, dayId, taskId, submissionId);
+          }
         }
       }
 

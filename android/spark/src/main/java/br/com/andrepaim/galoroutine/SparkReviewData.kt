@@ -20,9 +20,11 @@ internal data class SparkTaskReviewItem(
     val stars: Long,
     val submittedAt: String,
     val emoji: String?,
+    val hasProof: Boolean,
 ) {
     fun toJson(): JSONObject = JSONObject().put("id", id).put("submissionId", submissionId)
         .put("name", name).put("starValue", stars).put("submittedAt", submittedAt).put("emoji", emoji)
+        .put("hasProof", hasProof)
 }
 
 internal suspend fun readSparkTaskReview(
@@ -44,6 +46,7 @@ internal suspend fun readSparkTaskReview(
                 completion.id, checkNotNull(completion.getString("submissionId")), name, stars,
                 checkNotNull(completion.getTimestamp("submittedAt")).toDate().toInstant().toString(),
                 if (snapshot.exists()) snapshot.getString("emoji") else details.await()[completion.id]?.get("emoji") as? String,
+                completion.getBoolean("hasProof") == true,
             )
         }
     }.awaitAll()

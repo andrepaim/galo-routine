@@ -1,6 +1,8 @@
 package br.com.andrepaim.galoroutine
 
 import android.app.KeyguardManager
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
@@ -13,9 +15,11 @@ import com.google.android.gms.tasks.Tasks
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.firestore.Blob
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
@@ -492,6 +496,140 @@ class SparkFirebaseEmulatorTest {
         } finally {
             auth.signOut()
         }
+    }
+
+    @Test
+    fun submitsGeneratedPrivateProofAndOnlyReviewerCanReadIt() {
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Arrumar a mochila", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val cloud = checkNotNull(SparkFirebase.create(InstrumentationRegistry.getInstrumentation().targetContext))
+        val submission = UUID.randomUUID().toString()
+        val command = SparkAction.CompleteTask("task", child.today.toString(), submission, SparkAction.TaskExpectation(child.task, 2))
+        val note = "Comprovante sintético para o teste."
+        val proof = SparkTaskProof(note, generatedProofPhoto())
+        val path = "${child.dayPath}/tasks/task/submissions/$submission/private/proof"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val reviewerUid = signIn(auth, parent)
+            publish(child, childUid)
+            publishMembership(reviewerUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, reviewerUid, active = true)
+            signIn(auth, child)
+            assertEquals(SparkSubmission.FRESH, runBlocking {
+                cloud.completeTask(childUid, child.familyId, command, proof)
+            })
+            assertEquals(SparkSubmission.ACKNOWLEDGED, runBlocking {
+                cloud.completeTask(childUid, child.familyId, command, proof)
+            })
+            val completion = await(db.document("${child.dayPath}/completions/task").get(Source.SERVER))
+            assertEquals(true, completion.getBoolean("hasProof"))
+            assertNull(completion.get("note"))
+            assertNull(completion.get("photo"))
+            assertPermissionDenied(db, path)
+
+            signIn(auth, parent)
+            val request = SparkAction.LoadTaskProof(child.today, "task", submission, UUID.randomUUID().toString())
+            val stored = checkNotNull(runBlocking { cloud.readTaskProof(reviewerUid, child.familyId, request) })
+            assertEquals(note, stored.note)
+            assertTrue(stored.preview()?.startsWith("data:image/jpeg;base64,") == true)
+            publishReviewer(child.familyPath, reviewerUid, active = false)
+            assertPermissionDenied(db, path)
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun opensPrivateNotesAndPhotosOnlyInAnUnlockedReview() {
+        val pin = InstrumentationRegistry.getArguments().getString("sparkDevicePin")
+        assumeTrue("Use a disposable emulator with a screen-lock credential", pin != null)
+        val (auth, db) = emulator()
+        val child = DemoAccount("Vitor", "Arrumar a mochila", "Videogame")
+        val parent = DemoAccount("Responsável", "Outra tarefa", "Outro prêmio")
+        val noteTask = DemoTask("note", child.task, "🎒", "17:00", 2)
+        val photoTask = DemoTask("photo", "Guardar os lápis", "✏️", "18:00", 3)
+        val privateNote = "Separei os cadernos e guardei a mochila."
+        val photoId = UUID.randomUUID().toString()
+        val photoPreview = "img[alt='Foto anexada à tarefa'][src^='data:image/jpeg;base64,']"
+        try {
+            auth.signOut()
+            val childUid = signIn(auth, child)
+            val parentUid = signIn(auth, parent)
+            publish(child, childUid, listOf(noteTask, photoTask))
+            publishMembership(parentUid, child.familyId, active = true)
+            publishReviewer(child.familyPath, parentUid, active = true)
+            signIn(auth, child)
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(child.task)
+                page.click(noteTask.name)
+                page.awaitText("Completar tarefa?")
+                page.click("Adicionar comprovante")
+                page.awaitSelector("#completion-note")
+                page.fill("completion-note", privateNote)
+                page.click("Fiz sim!")
+                awaitCelebration(page)
+                page.awaitNoText(privateNote)
+                val noteCompletion = await(db.document("${child.dayPath}/completions/${noteTask.id}").get(Source.SERVER))
+                val noteId = checkNotNull(noteCompletion.getString("submissionId"))
+                assertEquals(true, noteCompletion.getBoolean("hasProof"))
+                assertNull(noteCompletion.get("note"))
+                val notePath = "${child.dayPath}/tasks/${noteTask.id}/submissions/$noteId/private/proof"
+                assertPermissionDenied(db, notePath)
+                page.awaitSelector("[aria-label='Notícias do Galo'][aria-modal=true]")
+                page.back()
+
+                val cloud = checkNotNull(SparkFirebase.create(InstrumentationRegistry.getInstrumentation().targetContext))
+                val command = SparkAction.CompleteTask(photoTask.id, child.today.toString(), photoId,
+                    SparkAction.TaskExpectation(photoTask.name, photoTask.stars))
+                val proof = SparkTaskProof(null, generatedProofPhoto())
+                assertEquals(SparkSubmission.FRESH, runBlocking {
+                    cloud.completeTask(childUid, child.familyId, command, proof)
+                })
+                assertPermissionDenied(db, "${child.dayPath}/tasks/${photoTask.id}/submissions/$photoId/private/proof")
+
+                signOut(page)
+                page.awaitText("Entrar com Google")
+                signIn(auth, parent)
+                page.awaitText(child.task)
+                unlock(page, checkNotNull(pin))
+                val noteButton = decisionButton("Ver comprovante de", noteTask.name)
+                val photoButton = decisionButton("Ver comprovante de", photoTask.name)
+                page.awaitSelector(noteButton)
+                page.awaitNoText(privateNote)
+                page.awaitSelector(photoPreview, present = false)
+                page.click("", noteButton)
+                page.awaitText("Comprovante da tarefa")
+                page.awaitText(privateNote)
+                page.click("Fechar")
+                page.awaitNoText(privateNote)
+                page.click("", photoButton)
+                page.awaitSelector(photoPreview)
+                scenario.moveToState(Lifecycle.State.CREATED)
+                scenario.moveToState(Lifecycle.State.RESUMED)
+                page.awaitText(child.task)
+                page.awaitSelector(photoPreview, present = false)
+                page.awaitNoText(privateNote)
+                assertLocked(page)
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    private fun generatedProofPhoto(): Blob {
+        val picture = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        val jpeg = ByteArrayOutputStream()
+        try {
+            picture.eraseColor(Color.YELLOW)
+            assertTrue(picture.compress(Bitmap.CompressFormat.JPEG, 85, jpeg))
+        } finally {
+            picture.recycle()
+        }
+        return Blob.fromBytes(jpeg.toByteArray())
     }
 
     @Test

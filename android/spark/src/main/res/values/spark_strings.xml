@@ -16,6 +16,12 @@
     <string name="spark_saved_day_closed">O prazo terminou antes do envio da tarefa salva.</string>
     <string name="spark_saved_submit_denied">A família não recebeu uma tarefa salva. Atualize a rotina e confira se ainda pode enviá-la.</string>
     <string name="spark_saved_expired">Conecte-se à internet para verificar seu acesso e atualizar a rotina.</string>
+    <string name="spark_proof_pick_error">Não foi possível preparar a foto. Escolha outra imagem.</string>
+    <string name="spark_proof_missing_photo">Selecione a foto novamente para enviar o comprovante.</string>
+    <string name="spark_proof_online_only">Conecte-se à internet para enviar a tarefa com comprovante.</string>
+    <string name="spark_proof_send_error">Não foi possível confirmar o envio do comprovante. Confira a tarefa e tente novamente.</string>
+    <string name="spark_proof_mismatch">A tarefa já foi enviada. O comprovante não foi anexado.</string>
+    <string name="spark_proof_read_error">Não foi possível carregar o comprovante. Tente novamente.</string>
     <string name="spark_pending_sign_out">Sair com tarefas por enviar?</string>
     <string name="spark_pending_sign_out_details">Há tarefas salvas neste aparelho. Você pode tentar enviar agora. Se sair, os envios ainda salvos aqui serão descartados.</string>
     <string name="spark_try_sync">Tentar enviar</string>
