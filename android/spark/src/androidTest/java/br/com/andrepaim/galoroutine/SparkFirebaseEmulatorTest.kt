@@ -76,7 +76,7 @@ class SparkFirebaseEmulatorTest {
 
                 val originalId = sendTask()
                 val receipt = firestore.document("${child.dayPath}/tasks/task/submissions/$originalId")
-                val originalReceipt = await(receipt.get(Source.SERVER)).data
+                val originalReceipt = checkNotNull(await(receipt.get(Source.SERVER)).data)
                 page.click(child.task)
                 page.awaitText("Retirar envio?")
                 page.click("Manter envio")
@@ -90,10 +90,11 @@ class SparkFirebaseEmulatorTest {
                 assertEquals(20L, await(today.get(Source.SERVER)).getLong("starBalance"))
                 assertEquals(originalReceipt, await(receipt.get(Source.SERVER)).data)
 
-                val replacement = sendTask()
-                assertFalse(originalId == replacement)
                 val stale = SparkAction.WithdrawTask("task", SparkPendingSubmission(child.today.toString(), originalId),
                     UUID.randomUUID().toString())
+                assertEquals(SparkWithdrawal.ACKNOWLEDGED, runBlocking { cloud.withdrawTask(childUid, child.familyId, stale) })
+                val replacement = sendTask()
+                assertFalse(originalId == replacement)
                 assertEquals(SparkWithdrawal.STALE, runBlocking { cloud.withdrawTask(childUid, child.familyId, stale) })
                 assertEquals(replacement, await(completion.get(Source.SERVER)).getString("submissionId"))
 

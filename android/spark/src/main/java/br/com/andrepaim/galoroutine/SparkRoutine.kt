@@ -13,6 +13,7 @@ import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 
 internal data class SparkExtras(
     val rewards: List<SparkReward> = emptyList(), val rewardsStatus: String = "ready",
@@ -127,7 +128,8 @@ internal suspend fun withdrawSparkTask(
     val member = db.collection("memberships").document(uid)
     val completion = day.collection("completions").document(action.taskId)
     val receipt = day.collection("tasks").document(action.taskId).collection("submissions").document(submissionId)
-    return db.runTransaction { transaction ->
+    val preparedWrite = AtomicBoolean()
+    suspend fun transact(): SparkWithdrawal = db.runTransaction { transaction ->
         check(isCurrent())
         if (sparkFamilyId(transaction.get(member).data) != familyId) return@runTransaction SparkWithdrawal.DENIED
         val current = transaction.get(completion)
@@ -143,8 +145,17 @@ internal suspend fun withdrawSparkTask(
         check(isCurrent())
         // Preserve the original receipt, dated assignment, and any private proof.
         transaction.delete(completion)
+        preparedWrite.set(true)
         SparkWithdrawal.WITHDRAWN
     }.await()
+
+    return try {
+        transact()
+    } catch (error: FirebaseFirestoreException) {
+        // Rules can observe a concurrent approval or withdrawal before the transaction detects the conflict.
+        if (error.code != FirebaseFirestoreException.Code.PERMISSION_DENIED || !preparedWrite.get() || !isCurrent()) throw error
+        transact()
+    }
 }
 
 internal suspend fun submitSparkTask(
