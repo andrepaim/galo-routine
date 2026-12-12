@@ -62,6 +62,8 @@ class SparkFirebaseEmulatorTest {
                 openAccount(page)
                 assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
                 page.back()
+                page.awaitSelector(ACCOUNT_SHEET, present = false)
+                page.awaitEnabledButton(child.task)
                 page.click(child.task)
                 page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
@@ -740,7 +742,13 @@ class SparkFirebaseEmulatorTest {
             val owner = root?.packageName?.toString()
             val titleVisible = owner in setOf("com.android.systemui", "com.android.settings") &&
                 containsText(root, "Desbloquear área do responsável")
-            if (titleVisible) return
+            if (titleVisible) {
+                // The prompt title precedes input focus during Android's window transition.
+                automation.waitForIdle(500, 5_000)
+                val settled = automation.rootInActiveWindow
+                if (settled?.packageName?.toString() == owner &&
+                    containsText(settled, "Desbloquear área do responsável")) return
+            }
             SystemClock.sleep(100)
         } while (SystemClock.elapsedRealtime() < deadline)
         throw AssertionError("Android's device credential prompt did not open")
