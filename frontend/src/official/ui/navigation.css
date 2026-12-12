@@ -1,0 +1,88 @@
+/* Child shell of the official app: a scrolling page above a fixed bottom bar (redesign 5.9). */
+.gs-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  background: theme('colors.pitch');
+}
+
+.gs-shell-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding:
+    calc(16px + env(safe-area-inset-top))
+    calc(16px + env(safe-area-inset-right))
+    28px
+    calc(16px + env(safe-area-inset-left));
+}
+
+.gs-nav {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: theme('colors.pitch');
+  border-top: 1px solid theme('colors.raised');
+  padding:
+    0
+    calc(8px + env(safe-area-inset-right))
+    env(safe-area-inset-bottom)
+    calc(8px + env(safe-area-inset-left));
+}
+
+.gs-nav a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  /* 76px bar; grows with large text instead of clipping the label. */
+  min-height: 75px;
+  padding: 6px 2px;
+  border-radius: 16px;
+  color: theme('colors.mist');
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 800;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.gs-nav-pill {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 32px;
+  border-radius: 16px;
+  transition: background-color 0.15s;
+}
+
+.gs-nav a[aria-current='page'] {
+  color: theme('colors.chalk.DEFAULT');
+}
+
+.gs-nav a[aria-current='page'] .gs-nav-pill {
+  background: theme('colors.gold.DEFAULT');
+  color: theme('colors.gold.ink');
+}
+
+.gs-nav a:active:not([aria-current='page']) .gs-nav-pill {
+  background: theme('colors.raised');
+}
+
+.gs-nav a:focus-visible {
+  outline: 3px solid theme('colors.gold.DEFAULT');
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gs-nav-pill {
+    transition: none;
+  }
+}

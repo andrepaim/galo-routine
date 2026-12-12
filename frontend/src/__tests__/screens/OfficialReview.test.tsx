@@ -22,6 +22,7 @@ it('requires an entitlement and a successful native unlock before showing review
   expect(screen.queryByText('Área dos pais')).toBeNull();
   expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual(['Hoje', 'Prêmios', 'Notícias']);
   update({ status: 'locked' });
+  fireEvent.click(screen.getByRole('button', { name: 'Conta e opções' }));
   fireEvent.click(screen.getByText('Área dos pais'));
   expect(dispatch).toHaveBeenLastCalledWith({ type: 'openTaskReview' });
   update({ status: 'unlocking' });
