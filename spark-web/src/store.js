@@ -34,6 +34,7 @@ export function openStore(app, emulator) {
         if (accept) {
           const { familyId, parent } = invitation;
           transaction.set(doc(db, 'memberships', uid), { familyId, active: true });
+          transaction.set(doc(db, 'families', familyId, 'memberDirectory', uid), { email });
           if (parent) transaction.set(doc(db, 'families', familyId, 'reviewers', uid), { active: true });
         }
         transaction.delete(offer);

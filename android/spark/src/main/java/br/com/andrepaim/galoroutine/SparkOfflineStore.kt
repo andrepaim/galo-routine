@@ -135,6 +135,7 @@ private fun SparkOfflineData.toJson() = JSONObject().put("account", account).put
     }))
 
 private fun SparkSavedRoutine.toJson() = JSONObject().put("date", date.toString()).put("childName", today.childName)
+    .put("avatar", today.avatar)
     .put("starBalance", today.starBalance).put("tasks", JSONArray(today.tasks.map(SparkTask::toChildJson)))
     .put("news", JSONArray(news.articles.map(SparkArticle::toJson))).put("seen", JSONArray(news.seen))
     .put("boot", lease.boot).put("verifiedAt", lease.verifiedAt).put("deadline", lease.deadline)
@@ -155,7 +156,7 @@ private fun JSONObject.offlineData() = SparkOfflineData(
         }
         val seen = saved.getJSONArray("seen")
         SparkSavedRoutine(LocalDate.parse(saved.getString("date")),
-            SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks),
+            SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks, saved.optionalText("avatar")),
             SparkSavedNews(news, List(seen.length()) { seen.getString(it) }),
             SparkOfflineLease(saved.getInt("boot"), saved.getLong("verifiedAt"), saved.getLong("deadline")),
             saved.getLong("signedInAt"))

@@ -133,8 +133,23 @@ export interface RewardManagerState {
   result?: CommandResult;
 }
 
+export interface PlayerProfile {
+  name: string;
+  nickname: string;
+  avatar: string;
+  revision: number;
+}
+
+export interface FamilyPanel {
+  state: 'loading' | 'ready' | 'error';
+  player?: PlayerProfile;
+  members?: { uid: string; email?: string; parent: boolean; owner: boolean }[];
+  result?: 'saved' | 'removed';
+}
+
 export interface OfficialReview {
   parentPin?: boolean;
+  family?: FamilyPanel;
   canInvite?: boolean;
   inviteResult?: CommandResult;
   canManageRewards?: boolean;
@@ -162,7 +177,7 @@ export interface OfficialSnapshot {
   taskSyncNotice?: string;
   scope?: string;
   labels?: { appTitle?: string; todayTitle?: string; todayHeadline?: string; todayBalance?: string; todayTasks?: string };
-  today?: { childName: string; starBalance: number; tasks: OfficialTask[] };
+  today?: { childName: string; avatar?: string; starBalance: number; tasks: OfficialTask[] };
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
   newsHistory?: OfficialNewsHistory;
@@ -174,6 +189,9 @@ export interface OfficialSnapshot {
 }
 
 export type OfficialAction =
+  | { type: 'loadFamily' }
+  | ({ type: 'savePlayer' } & PlayerProfile)
+  | { type: 'removeMember'; uid: string }
   | { type: 'invite'; email: string; parent: boolean; cancel: boolean; requestId: string }
   | { type: 'answerInvite'; id: string; accept: boolean }
   | { type: 'login' | 'retry' | 'signOut' | 'switchAccount' | 'ready' | 'configurePin' | 'openTaskReview' | 'closeTaskReview'

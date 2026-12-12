@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { before, beforeEach, after, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
-  doc, setDoc, getDocFromServer, serverTimestamp, writeBatch, deleteDoc, setLogLevel, Timestamp,
+  collection, getDocsFromServer, query, where, doc, setDoc, getDocFromServer, serverTimestamp, writeBatch, deleteDoc, setLogLevel, Timestamp,
 } from 'firebase/firestore';
 import { randomUUID } from 'node:crypto';
 
@@ -79,4 +79,84 @@ test('cancelled, expired and revoked-owner invitations cannot be used', async ()
     await setDoc(doc(context.firestore(),'memberships/owner'), {...membership,active:false});
   });
   await assertFails(accept(junior));
+});
+
+const roster = (db, id = 'family') => getDocsFromServer(query(collection(db, 'memberships'),
+  where('familyId', '==', id), where('active', '==', true)));
+const directory = 'families/family/memberDirectory/junior';
+
+function join(db) {
+  const batch = writeBatch(db);
+  batch.set(doc(db,'memberships/junior'), membership);
+  batch.set(doc(db,directory), {email:'junior@example.org'});
+  batch.set(doc(db,role), {active:true});
+  batch.delete(doc(db, invitation));
+  return batch.commit();
+}
+
+function remove(db, uid, complete = true) {
+  const batch = writeBatch(db);
+  batch.set(doc(db,'memberships/'+uid), {...membership,active:false,removedAt:serverTimestamp()});
+  if (complete) {
+    batch.delete(doc(db,'families/family/reviewers/'+uid));
+    batch.delete(doc(db,'families/family/memberDirectory/'+uid));
+  }
+  return batch.commit();
+}
+
+test('only an owner can list active family members and revoke access atomically', async () => {
+  const owner = client('owner'), junior = client('junior'), reviewer = client('reviewer');
+  await setDoc(doc(owner, invitation),invite(true));
+  await assertSucceeds(join(junior));
+  await assertSucceeds(roster(owner));
+  await assertSucceeds(getDocFromServer(doc(owner,role)));
+  await assertSucceeds(getDocFromServer(doc(owner,directory)));
+  await assertFails(getDocFromServer(doc(reviewer,role)));
+  await assertFails(roster(owner,'other'));
+  await assertFails(roster(reviewer));
+  await assertFails(getDocsFromServer(collection(owner,'memberships')));
+  for (const path of ['reviewers','memberDirectory']) {
+    await assertSucceeds(getDocsFromServer(collection(owner,'families/family/'+path)));
+    await assertFails(getDocsFromServer(collection(junior,'families/family/'+path)));
+  }
+  await assertFails(remove(reviewer,'junior'));
+  await assertFails(remove(owner,'owner',false));
+  await assertFails(remove(owner,'junior',false));
+  await assertFails(deleteDoc(doc(owner,role)));
+  await setDoc(doc(owner, invitation),invite(true));
+  await assertSucceeds(remove(owner,'junior'));
+  await assertFails(getDocFromServer(doc(junior,role)));
+  await assertFails(join(junior));
+  await setDoc(doc(owner, invitation),invite(true));
+  await assertSucceeds(join(junior));
+});
+
+test('profile belongs to the family and accepts only owner edits with the right revision', async () => {
+  const owner = client('owner'), reviewer = client('reviewer'), junior = client('junior');
+  const path = 'families/family/views/player';
+  const profile = {name:'Ana', nickname:'Aninha', avatar:'⚽', revision:1};
+  await assertFails(setDoc(doc(reviewer,path),profile));
+  await assertFails(setDoc(doc(owner,path),{...profile,starBalance:999}));
+  await assertFails(setDoc(doc(owner,path),{...profile,name:' '}));
+  await assertFails(setDoc(doc(owner,path),{...profile,avatar:'unexpected'}));
+  await assertSucceeds(setDoc(doc(owner,path),profile));
+  await assertFails(setDoc(doc(owner,path),profile));
+  await assertSucceeds(setDoc(doc(owner,path),{...profile,revision:2}));
+  await assertFails(getDocFromServer(doc(junior,path)));
+  await assertSucceeds(getDocFromServer(doc(reviewer,path)));
+});
+
+
+test('the owner can remove a child, and only the verified invited address can appear in the directory', async () => {
+  const owner = client('owner'), junior = client('junior');
+  await setDoc(doc(owner, invitation),invite());
+  await accept(junior);
+  await assertFails(setDoc(doc(junior,directory), {email:'owner@example.org'}));
+  await assertSucceeds(setDoc(doc(junior,directory), {email:'junior@example.org'}));
+  await assertSucceeds(getDocFromServer(doc(owner,role)));
+  const batch = writeBatch(owner);
+  batch.set(doc(owner,'memberships/junior'), {...membership,active:false,removedAt:serverTimestamp()});
+  batch.delete(doc(owner,directory));
+  await assertSucceeds(batch.commit());
+  await assertFails(getDocFromServer(doc(junior,'families/family/views/player')));
 });
