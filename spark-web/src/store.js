@@ -1,3 +1,4 @@
+import { createPanel } from './parent.js';
 import {
   collection, connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, limit, memoryLocalCache,
   onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, terminate
@@ -10,6 +11,7 @@ export function openStore(app, emulator) {
   if (emulator) connectFirestoreEmulator(db, '127.0.0.1', 8085);
   const metadata = { includeMetadataChanges: true };
   return {
+    db, createPanel,
     watch(path, next, failed) {
       return onSnapshot(doc(db, ...path), metadata, next, failed);
     },
