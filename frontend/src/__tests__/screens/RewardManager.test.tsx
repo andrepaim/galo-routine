@@ -92,8 +92,10 @@ it('shows each child request status in Prêmios and prevents a second order', ()
     .map(status => ({ ...offer, id: status, name: status, requestStatus: status })) } };
   render(<App snapshot={snapshots} dispatch={vi.fn()} />);
   fireEvent.click(screen.getByText('Prêmios', { selector: 'nav span' }));
-  expect(screen.getByText(/Pedido! Aguardando aprovação/)).toBeVisible();
-  expect(screen.getByText('Aprovado · Aguardando entrega')).toBeVisible();
+  expect(screen.getByText('Pedido!')).toBeVisible();
+  expect(screen.getByText('Aguardando aprovação')).toBeVisible();
+  expect(screen.getByText('Aprovado')).toBeVisible();
+  expect(screen.getByText('Aguardando entrega')).toBeVisible();
   expect(screen.getByText('Pedido recusado')).toBeVisible();
   expect(screen.getByText('Prêmio entregue')).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Resgatar' })).toBeNull();

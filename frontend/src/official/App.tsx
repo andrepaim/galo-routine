@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ChildHeader, ChildTasks } from '../components/child/ChildRoutine';
-import { ChildRewards } from '../components/child/ChildRewards';
 import { TaskConfirmation } from '../components/child/TaskConfirmation';
 import { childDestinations } from '../components/child/navigation';
-import { GaloCelebration } from '../components/galo/GaloCelebration';
-import { GaloNewsCard } from '../components/galo/GaloNewsCard';
+import { Celebration } from './ui/Celebration';
+import { NewsSheet } from './ui/NewsSheet';
+import { NewsTab } from './ui/NewsTab';
+import { RewardsTab } from './ui/RewardsTab';
 import type { GaloNewsItem } from '../lib/types';
 import { pickNextNews } from '../lib/utils/news';
 import { RewardManager } from './RewardManager';
@@ -35,13 +36,6 @@ const newsTab = childDestinations[2].path;
 const dayFormat = new Intl.DateTimeFormat('pt-BR', {
   weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo',
 });
-
-const rewardStatusLabels = {
-  pending: '⏳ Pedido! Aguardando aprovação',
-  approved: 'Aprovado · Aguardando entrega',
-  declined: 'Pedido recusado',
-  delivered: 'Prêmio entregue',
-};
 
 const primaryActions: Partial<Record<OfficialSnapshot['state'], OfficialAction>> = {
   login: { type: 'login' },
@@ -206,19 +200,10 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     <div className="original-child-layout">
       <main ref={content} className="original-child-content" inert={hasOverlay}>
         {tab === newsTab ? (
-          article
-            ? <>
-                <GaloNewsCard news={article} embedded onOpenArticle={openArticle} onClose={() => navigate(todayTab)} />
-                {news && news.items.length > 1 && (
-                  <div className="flex justify-center">
-                    <button type="button" className="min-h-11 px-4 font-semibold text-star-gold underline"
-                      onClick={() => setEmbeddedArticleId(selectArticle(news.items, article.id))}>
-                      Próxima notícia
-                    </button>
-                  </div>
-                )}
-              </>
-            : <p role="status" className="p-4 text-text-secondary">{newsStatus}</p>
+          <div className="p-4">
+            <NewsTab items={article && news ? news.items : []} featuredId={article?.id} statusMessage={newsStatus}
+              onFeature={setEmbeddedArticleId} onOpenArticle={openArticle} />
+          </div>
         ) : (
           <div key={tab} className="bg-galo-black safe-top">
             <div className="p-4 pb-12 overflow-y-auto">
@@ -232,12 +217,11 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                   isCompleted={finished} statusLabel={taskLabel}
                   completionStars={task => task.starValue} heading={labels?.todayTasks} onComplete={setConfirm} />
               )}
-              <ChildRewards rewards={rewards?.items ?? []} rewardsOnly={tab === rewardsTab}
-                status={rewards?.status ?? 'loading'} starBalance={today.starBalance}
-                redeeming={rewardRequest?.waiting ?? false}
-                isPending={reward => Boolean(reward.requestStatus || reward.requested)}
-                requestLabel={reward => reward.requestStatus && rewardStatusLabels[reward.requestStatus]} description={reward => reward.description}
-                onRedeem={reward => requestReward(reward.id)} />
+              {tab === rewardsTab && (
+                <RewardsTab rewards={rewards?.items ?? []} status={rewards?.status ?? 'loading'}
+                  starBalance={today.starBalance} redeeming={rewardRequest?.waiting ?? false}
+                  onRedeem={reward => requestReward(reward.id)} />
+              )}
             </div>
           </div>
         )}
@@ -267,9 +251,17 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       </nav>
       {confirm && <TaskConfirmation name={confirm.name} stars={confirm.starValue} busy={taskBusy}
         onCancel={() => setConfirm(undefined)} onConfirm={submitTask} />}
-      {celebration && <GaloCelebration taskName={celebration.name} stars={celebration.starValue} onDone={finishCelebration} />}
+      {celebration && (() => {
+        const same = (task: OfficialTask) => task.id === celebration.id && task.day === celebration.day;
+        const done = (task: OfficialTask) => finished(task) || same(task);
+        return <Celebration taskName={celebration.name} stars={celebration.starValue}
+          finishedCount={today.tasks.filter(done).length + (today.tasks.some(same) ? 0 : 1)}
+          dayComplete={today.tasks.every(done)}
+          approved={today.tasks.some(task => same(task) && task.status === 'done')}
+          starBalance={today.starBalance} onDone={finishCelebration} />;
+      })()}
       {headlineAfterCompletion && (
-        <GaloNewsCard news={headline} statusMessage={newsStatus}
+        <NewsSheet news={headline} statusMessage={newsStatus}
           onRetry={news?.status === 'error' ? () => dispatch({ type: 'retry' }) : undefined}
           onOpenArticle={openArticle} onClose={() => setHeadlineAfterCompletion(false)} />
       )}
