@@ -60,6 +60,7 @@ async function taskTransaction(options, change, { requiresReviewer = false } = {
       }
       return runTransaction(db, async (transaction) => {
         const result = await change(transaction, refs, { uid, dayId, taskId, submissionId });
+        if (options.valid && !options.valid()) throw new TaskCommandError("permission-denied", "Reviewer session expired.");
         preparedWrite = !result.replayed;
         return result;
       });

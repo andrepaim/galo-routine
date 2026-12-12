@@ -1,3 +1,4 @@
+import { createPanel } from './parent.js';
 import {
   collection, connectFirestoreEmulator, doc, getDocFromServer, initializeFirestore, limit, memoryLocalCache,
   onSnapshot, orderBy, query, runTransaction, serverTimestamp, setDoc, terminate
@@ -12,6 +13,7 @@ export function openStore(app, emulator) {
   const metadata = { includeMetadataChanges: true };
   return {
     readProgress: progressReader(db),
+    db, createPanel,
     watch(path, next, failed) {
       return onSnapshot(doc(db, ...path), metadata, next, failed);
     },

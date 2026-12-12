@@ -31,7 +31,7 @@ async function start() {
   if (emulator) connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   const google = new GoogleAuthProvider();
   google.setCustomParameters({ prompt: 'select_account' });
-  let stop;
+  let stop, panel;
   let store;
   let storeUid;
   let session = 0;
@@ -59,6 +59,8 @@ async function start() {
 
   function clearSession() {
     session++;
+    panel?.close();
+    panel = undefined;
     stop?.();
     stop = undefined;
     storeUid = undefined;
@@ -71,7 +73,11 @@ async function start() {
   }
 
   function show(state, family, invitation) {
-    if (screen?.family?.scope !== family?.scope) clearCommands();
+    if (screen?.family?.scope !== family?.scope || state !== 'today') {
+      panel?.close();
+      panel = undefined;
+      clearCommands();
+    }
     screen = { state, family, invitation };
     const authenticated = Boolean(auth.currentUser && !leaving);
     if (state !== 'today') {
@@ -80,6 +86,12 @@ async function start() {
     }
 
     const { scope, today, rewards, news, newsHistory, matches } = family;
+    if (!panel && store && authenticated) {
+      const uid = storeUid;
+      panel = store.createPanel({ store, user: auth.currentUser, google, familyId: family.familyId, childName: today.childName,
+        isCurrent: () => auth.currentUser?.uid === uid && sameFamily(scope),
+        update: () => show('today', screen.family) });
+    }
     if (withdrawnSubmission && !today.tasks.some(task => task.id === withdrawnSubmission.taskId
       && task.withdrawal?.submissionId === withdrawnSubmission.submissionId)) withdrawnSubmission = undefined;
     const tasks = today.tasks.map(({ completionId, ...task }) => {
@@ -102,7 +114,7 @@ async function start() {
       return { ...reward, requested: true, requestStatus: 'pending', requestId: patch.requestId };
     });
     render({ state, authenticated, scope, today: { ...today, tasks }, rewards: { ...rewards, items }, news, newsHistory, matches,
-      progressEnabled: true, progress: progressResult,
+      review: panel?.review, progressEnabled: true, progress: progressResult,
       completion: taskResult, withdrawal: withdrawalResult, redemption: rewardResult });
   }
 
@@ -305,6 +317,9 @@ async function start() {
   }
 
   handle = action => {
+    if (/^(openTaskReview|closeTaskReview|loadTaskReview|reviewTask|loadTaskProof|clearReviewProof|invite|savePlayer|removeMember|loadFamily|(?:open|close|load)(?:Routine|Reward)Manager|(?:save|archive)RoutineTask|(?:save|archive|review)Reward)$/.test(action.type)) {
+      return panel?.handle(action);
+    }
     switch (action.type) {
       case 'login': return login();
       case 'retry': return refresh();
