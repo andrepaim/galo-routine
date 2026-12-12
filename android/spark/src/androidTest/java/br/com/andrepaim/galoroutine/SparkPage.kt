@@ -19,6 +19,20 @@ import org.junit.Assert.assertTrue
 internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
 
+    fun awaitWindowFocus() {
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        do {
+            var focused = false
+            scenario.onActivity { focused = it.hasWindowFocus() }
+            if (focused) {
+                instrumentation.waitForIdleSync()
+                return
+            }
+            SystemClock.sleep(80)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Android did not return input focus to the app")
+    }
+
     fun awaitText(expected: String): String {
         val deadline = SystemClock.elapsedRealtime() + 20_000
         var labels: String

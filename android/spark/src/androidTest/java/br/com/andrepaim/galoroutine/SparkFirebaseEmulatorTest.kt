@@ -441,6 +441,10 @@ class SparkFirebaseEmulatorTest {
                 page.click(REVIEW_ENTRY)
                 awaitCredentialPrompt()
                 runShell("input keyevent KEYCODE_BACK")
+                // Opening the account sheet while the prompt is still closing loses
+                // the click when the host rebinds its authenticated session.
+                page.awaitWindowFocus()
+                page.awaitSelector(ACCOUNT_SHEET, present = false)
                 assertLocked(page)
                 unlock(page, pin)
                 page.awaitSelector(decisionButton("Aprovar", child.task))
@@ -993,6 +997,7 @@ class SparkFirebaseEmulatorTest {
         awaitCredentialPrompt()
         val keys = pin.map { "KEYCODE_$it" } + "KEYCODE_ENTER"
         runShell("input keyevent ${keys.joinToString(" ")}")
+        page.awaitWindowFocus()
         page.awaitText("Painel dos Pais")
     }
 
