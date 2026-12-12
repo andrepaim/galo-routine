@@ -3,9 +3,9 @@ import { Button, type ButtonProps } from '../Button';
 import { Icon, type IconName } from '../Icon';
 
 /** Ground of every parent screen: pitch, no bottom navigation, one 16 px column. */
-export function ParentPage({ children }: { children: ReactNode }) {
+export function ParentPage({ children, inert }: { children: ReactNode; inert?: boolean }) {
   return (
-    <main className="min-h-screen bg-pitch text-chalk safe-top safe-bottom">
+    <main inert={inert} className="min-h-screen bg-pitch text-chalk safe-top safe-bottom">
       <div className="mx-auto flex max-w-xl flex-col gap-4 px-4 pb-7 pt-4">{children}</div>
     </main>
   );

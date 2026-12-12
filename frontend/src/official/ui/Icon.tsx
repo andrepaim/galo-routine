@@ -18,6 +18,7 @@ const glyphs = {
   close: <path d="M6 6l12 12M18 6L6 18" />,
   back: <path d="M15 6l-6 6 6 6" />,
   calendar: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M8 3v4M16 3v4" /></>,
+  photo: <><rect x="4" y="4" width="16" height="16" rx="2" /><circle cx="9" cy="9" r="1.5" /><path d="m5 17 4-4 3 3 4-5 3 4" /></>,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof glyphs;
