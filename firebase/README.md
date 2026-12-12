@@ -32,7 +32,7 @@ In the table, `F` means `families/{familyId}` and `D` means `F/taskDays/{YYYY-MM
 
 The client library exports `createSubmissionId`, `submitTask`, `undoTaskSubmission` and `reviewTaskSubmission` from [task-commands.mjs](task-commands.mjs). Pass the authenticated Firestore instance, UID, family ID, day, task ID and submission ID. For review, also pass `decision` as `approved` or `rejected`. A submission can pass `expectedName` and `expectedStars` from the confirmation prompt so a concurrent edit returns `assignment-changed`. Generate an ID once per submission and reuse it on retries. A replay acknowledges the original command. Read the completion to display its current state.
 
-Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Account-bound offline replay, private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
+Approval commits the review, ledger entry and balance together. A pending submission or rejection earns zero stars. Command transactions require a connection. The Android parent screen uses the adult’s own Google account and requires the phone’s screen-lock credential. Firestore checks active membership and reviewer entitlement for every review. The Android unlock is local to the running app and expires after 15 minutes. Spark.8 Android can save child submissions locally, then recheck membership and retry the original receipt ID. It verifies current assignment details before writing a new submission. A receipt can acknowledge a previous commit after the task day closes. A new submission still needs an eligible day and assignment. Private proof storage and server-issued unlocks for shared accounts are later work. [Firestore transactions](https://firebase.google.com/docs/firestore/manage-data/transactions)
 
 ## Family prizes
 
@@ -114,3 +114,11 @@ node firebase/initialize-routine-templates.mjs --project "$GALO_SPARK_PROJECT_ID
 ```
 
 The initializer checks the linked Google identity, active membership, owner and known demo routine. It leaves dated assignments, submissions, balances and historical credits intact.
+
+### Hourly headlines on Spark
+
+The [club news workflow](../.github/workflows/club-news.yml) runs at minute 21 of each hour and supports manual runs on `master`. The job reads RSS sources, merges stories by stable ID and title, and keeps the newest 30. It uses the current Firestore document version to handle overlapping updates. Empty feeds and failed downloads leave the previous edition available.
+
+The workflow uses `GALO_NEWS_PUBLISHER`, a GitHub Actions secret containing a dedicated Firebase Auth refresh token. To enroll or rotate it, use the project's trusted Admin SDK to create a custom token for UID `galo-club-feed` with claim `publishNews: true`, sign in with that custom token, and set the same persistent custom claim on that user. Pass the resulting refresh token through standard input to `gh secret set GALO_NEWS_PUBLISHER`. Keep service account keys and personal credentials out of the repository and workflow. To retire this job, disable the publisher user and revoke its sessions.
+
+The publisher has access only to `clubFeed/current`. Family members store a server timestamp at `families/{familyId}/newsHistory/{articleId}` when a story appears in the celebration sheet or as the featured story. The clients read the 60 latest entries in descending order. Listing a story under **Mais notícias** leaves it unread.

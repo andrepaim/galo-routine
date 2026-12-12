@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { GaloNewsItem } from '../lib/types';
-import { pickNextNews } from '../lib/utils/news';
 import { RewardManager } from './RewardManager';
 import { RoutineManager } from './RoutineManager';
 import { TaskReview } from './TaskReview';
@@ -12,6 +11,7 @@ import { BottomNav } from './ui/BottomNav';
 import { Celebration } from './ui/Celebration';
 import { childTabs, taskRowState, type ChildTab } from './ui/childModel';
 import { EmptyState } from './ui/EmptyState';
+import { pickHeadline, recentlyShownArticles } from './ui/news';
 import { NewsSheet } from './ui/NewsSheet';
 import { NewsTab } from './ui/NewsTab';
 import { RewardsTab } from './ui/RewardsTab';
@@ -22,7 +22,8 @@ import { TodayHero } from './ui/TodayHero';
 
 type Dispatch = (action: OfficialAction) => void;
 type Tab = ChildTab;
-type ReadySnapshot = OfficialSnapshot & { today: NonNullable<OfficialSnapshot['today']> };
+type ReadySnapshot = OfficialSnapshot & { today: NonNullable<OfficialSnapshot['today']>; scope: string };
+type NewsPresentation = { id: string; alreadyRead: boolean };
 type TaskRequest = {
   task: OfficialTask;
   requestId: string;
@@ -78,7 +79,7 @@ function celebrationProgress(tasks: OfficialTask[], celebrated: OfficialTask) {
 }
 
 function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispatch: Dispatch }) {
-  const { today, rewards, news, completion, redemption, labels, offline, taskSyncNotice } = snapshot;
+  const { today, rewards, news, newsHistory, completion, redemption, labels, scope, offline, taskSyncNotice } = snapshot;
   const [tab, setTab] = useState<Tab>(todayTab);
   const [confirm, setConfirm] = useState<OfficialTask>();
   const [account, setAccount] = useState(false);
@@ -86,14 +87,20 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
   const [celebration, setCelebration] = useState<OfficialTask>();
   const [headlineAfterCompletion, setHeadlineAfterCompletion] = useState(false);
-  const [embeddedArticleId, setEmbeddedArticleId] = useState<string>();
-  const [overlayArticleId, setOverlayArticleId] = useState<string>();
+  const [embeddedArticle, setEmbeddedArticle] = useState<NewsPresentation>();
+  const [overlayArticle, setOverlayArticle] = useState<NewsPresentation>();
   const [error, setError] = useState('');
   const content = useRef<HTMLElement>(null);
-  const shownArticles = useRef<string[]>([]);
-  const article = news?.status === 'ready' ? news.items.find(item => item.id === embeddedArticleId) : undefined;
-  const headline = news?.status === 'ready' ? news.items.find(item => item.id === overlayArticleId) : undefined;
+  const pendingViews = useRef(new Map<string, string | undefined>());
+  const offlineViews = useRef<string[]>([]);
+  const recorded = useRef(new WeakSet<NewsPresentation>());
+  const stories = useMemo(() => news?.status === 'ready'
+    ? [...news.items].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)) : [], [news]);
+  const article = stories.find(item => item.id === embeddedArticle?.id);
+  const headline = stories.find(item => item.id === overlayArticle?.id);
   const hasOverlay = Boolean(confirm || account || celebration || headlineAfterCompletion);
+  const visibleArticle = headlineAfterCompletion && headline ? overlayArticle
+    : tab === newsTab && !hasOverlay && article ? embeddedArticle : undefined;
   const taskBusy = taskRequest?.waiting ?? false;
   const openArticle = offline ? undefined : (item: GaloNewsItem) => dispatch({ type: 'openArticle', articleId: item.id });
 
@@ -111,7 +118,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     }
   }
 
-  if (rewardRequest?.waiting && redemption?.requestId === rewardRequest.requestId && redemption !== rewardRequest.priorResult) {
+  if (offline && rewardRequest?.waiting) {
+    setRewardRequest({ ...rewardRequest, waiting: false });
+  } else if (rewardRequest?.waiting && redemption?.requestId === rewardRequest.requestId && redemption !== rewardRequest.priorResult) {
     if (redemption.ok) {
       setRewardRequest(undefined);
     } else {
@@ -126,36 +135,55 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
 
   const finishCelebration = useCallback(() => {
     setCelebration(undefined);
-    setOverlayArticleId(undefined);
+    setOverlayArticle(undefined);
     setHeadlineAfterCompletion(true);
   }, []);
 
-  const selectArticle = useCallback((items: GaloNewsItem[]) => {
-    const next = pickNextNews(items, shownArticles.current, true);
-    if (!next) return;
-    shownArticles.current = [...shownArticles.current.filter(id => id !== next.id), next.id];
-    return next.id;
-  }, []);
-
   useEffect(() => {
-    if (news?.status !== 'ready' || news.items.length === 0) return;
-    if (!(headlineAfterCompletion && !headline) && !(tab === newsTab && !article)) return;
+    if (stories.length === 0 || newsHistory?.status === 'loading') return;
+    const selectOverlay = headlineAfterCompletion && !headline;
+    const selectEmbedded = tab === newsTab && !hasOverlay && !article;
+    if (!selectOverlay && !selectEmbedded) return;
     const frame = requestAnimationFrame(() => {
-      if (headlineAfterCompletion) {
-        if (!headline) setOverlayArticleId(selectArticle(news.items));
-      } else if (tab === newsTab && !article) {
-        setEmbeddedArticleId(selectArticle(news.items));
-      }
+      const recentlyShown = recentlyShownArticles(pendingViews.current, newsHistory);
+      const next = pickHeadline(stories, offline ? [...new Set([...offlineViews.current, ...recentlyShown])] : recentlyShown);
+      if (selectOverlay) setOverlayArticle(next);
+      else setEmbeddedArticle(next);
     });
     return () => cancelAnimationFrame(frame);
-  }, [article, headline, headlineAfterCompletion, news, selectArticle, tab]);
+  }, [article, hasOverlay, headline, headlineAfterCompletion, newsHistory, offline, stories, tab]);
+
+  useEffect(() => {
+    if (!visibleArticle || recorded.current.has(visibleArticle)) return;
+    const record = () => {
+      if (document.visibilityState === 'hidden' || recorded.current.has(visibleArticle)) return;
+      recorded.current.add(visibleArticle);
+      const { id } = visibleArticle;
+      if (offline) {
+        offlineViews.current = [id, ...offlineViews.current.filter(item => item !== id)];
+        return;
+      }
+      pendingViews.current.delete(id);
+      pendingViews.current.set(id, newsHistory?.seenAt?.[id]);
+      dispatch({ type: 'markArticleSeen', articleId: id, scope });
+    };
+    if (document.visibilityState !== 'hidden') return record();
+    document.addEventListener('visibilitychange', record);
+    return () => document.removeEventListener('visibilitychange', record);
+  }, [dispatch, newsHistory, offline, scope, visibleArticle]);
+
+  function featureArticle(id: string) {
+    const alreadyRead = (offline && offlineViews.current.includes(id)) ||
+      recentlyShownArticles(pendingViews.current, newsHistory).includes(id);
+    setEmbeddedArticle({ id, alreadyRead });
+  }
 
   function navigate(next: Tab) {
     if (next === tab) return;
     setTab(next);
     setError('');
     setHeadlineAfterCompletion(false);
-    setEmbeddedArticleId(undefined);
+    setEmbeddedArticle(undefined);
   }
 
   useLayoutEffect(() => {
@@ -265,8 +293,8 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
                 onRedeem={reward => requestReward(reward.id)} />
             ))}
             {tab === newsTab && (
-              <NewsTab items={article && news ? news.items : []} featuredId={article?.id} statusMessage={newsStatus}
-                error={news?.status === 'error'} onFeature={setEmbeddedArticleId} onOpenArticle={openArticle} />
+              <NewsTab items={article ? stories : []} featuredId={article?.id} alreadyRead={embeddedArticle?.alreadyRead}
+                statusMessage={newsStatus} error={news?.status === 'error'} onFeature={featureArticle} onOpenArticle={openArticle} />
             )}
           </div>
         </div>
@@ -283,7 +311,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {...celebrationProgress(today.tasks, celebration)} starBalance={today.starBalance} onDone={finishCelebration} />
       )}
       {headlineAfterCompletion && (
-        <NewsSheet news={headline} statusMessage={newsStatus}
+        <NewsSheet news={headline} alreadyRead={overlayArticle?.alreadyRead} statusMessage={newsStatus}
           onRetry={news?.status === 'error' ? () => dispatch({ type: 'retry' }) : undefined}
           onOpenArticle={openArticle} onClose={() => setHeadlineAfterCompletion(false)} />
       )}
@@ -303,7 +331,7 @@ export function App({ snapshot, dispatch }: { snapshot: OfficialSnapshot; dispat
       }
       return <TaskReview key={snapshot.scope} review={review} childName={snapshot.today.childName} dispatch={dispatch} />;
     }
-    return <FamilyRoutine key={snapshot.scope} snapshot={{ ...snapshot, today: snapshot.today }} dispatch={dispatch} />;
+    return <FamilyRoutine key={snapshot.scope} snapshot={{ ...snapshot, today: snapshot.today, scope: snapshot.scope }} dispatch={dispatch} />;
   }
   const state = snapshot.state === 'today' ? 'error' : snapshot.state;
   const primary = snapshot.canRetry === false && primaryActions[state]?.type === 'retry'

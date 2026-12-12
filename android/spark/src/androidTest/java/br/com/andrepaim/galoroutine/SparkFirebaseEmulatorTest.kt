@@ -56,12 +56,14 @@ class SparkFirebaseEmulatorTest {
             ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
                 val page = SparkPage(scenario)
                 page.awaitText(child.task)
+                checkHeadlineLoaded(page)
                 await(firestore.disableNetwork())
                 page.awaitText("Sem conexão · mostrando o que está salvo")
                 openAccount(page)
                 assertFalse(REVIEW_ENTRY in page.awaitText("Atualizar"))
                 page.back()
                 page.click(child.task)
+                page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
                 page.awaitText("Tarefa salva · aguardando sincronização")
                 page.awaitText(HEADLINE)
@@ -69,6 +71,7 @@ class SparkFirebaseEmulatorTest {
                 page.click("Fechar")
                 page.awaitText("Aguardando sincronização")
                 page.click(archived.name)
+                page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
 
                 scenario.recreate()
@@ -127,9 +130,11 @@ class SparkFirebaseEmulatorTest {
             ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
                 val page = SparkPage(scenario)
                 page.awaitText(child.task)
+                checkHeadlineLoaded(page)
                 await(firestore.disableNetwork())
                 page.awaitText("Sem conexão · mostrando o que está salvo")
                 page.click(child.task)
+                page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
                 page.awaitText(HEADLINE)
                 page.click("Fechar")
@@ -146,9 +151,11 @@ class SparkFirebaseEmulatorTest {
                 assertAbsent(page.awaitText("Sem conexão"), child, other)
                 await(firestore.enableNetwork())
                 page.awaitText(other.task)
+                checkHeadlineLoaded(page)
                 await(firestore.disableNetwork())
                 page.awaitText("Sem conexão · mostrando o que está salvo")
                 page.click(other.task)
+                page.awaitText("Completar tarefa?")
                 page.click("Fiz sim!")
                 page.awaitText(HEADLINE)
                 page.click("Fechar")
@@ -243,6 +250,69 @@ class SparkFirebaseEmulatorTest {
                 signOut(page)
                 assertAbsent(page.awaitText("Entrar com Google"), first, second)
                 assertNull(auth.currentUser)
+            }
+        } finally {
+            auth.signOut()
+        }
+    }
+
+    @Test
+    fun remembersHeadlinesAfterRelaunchAndKeepsFamilyHistoriesSeparate() {
+        val (auth, firestore) = emulator()
+        val first = DemoAccount("Vitor", "Fazer uma leitura", "30 min de videogame")
+        val second = DemoAccount("Rafael Alves", "Guardar os lápis", "Passeio de bicicleta")
+        val newest = DemoHeadline("sub-20", HEADLINE, 1_800)
+        val next = DemoHeadline("treino", "Galo se prepara para o próximo jogo", 3_600)
+        val older = DemoHeadline("ingressos", "Atlético abre venda de ingressos", 7_200)
+        val added = DemoHeadline("coletiva", "Atlético divulga entrevista coletiva", 900)
+        val headline = "article [data-news-headline]"
+        val sheetHeadline = "[aria-label='Notícias do Galo'][aria-modal=true] [data-news-headline]"
+        try {
+            auth.signOut()
+            publish(first, signIn(auth, first))
+            publish(second, signIn(auth, second))
+            signIn(auth, first)
+            publishHeadlines(newest, next, older)
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(first.task)
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, newest.title)
+                awaitSeen(firestore, first, newest.id)
+            }
+
+            ActivityScenario.launch(SparkActivity::class.java).use { scenario ->
+                val page = SparkPage(scenario)
+                page.awaitText(first.task)
+                page.click(first.task)
+                page.awaitText("Completar tarefa?")
+                page.click("Fiz sim!")
+                awaitCelebration(page)
+                page.awaitElementText(sheetHeadline, next.title)
+                awaitSeen(firestore, first, next.id)
+                page.back()
+                page.awaitSelector("[aria-modal=true]", present = false)
+
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, older.title)
+                awaitSeen(firestore, first, older.id)
+                publishHeadlines(added, newest, next, older)
+                page.awaitText(added.title)
+                page.awaitElementText(headline, older.title)
+                page.click("Hoje", "nav a")
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, added.title)
+                awaitSeen(firestore, first, added.id)
+
+                signOut(page)
+                page.awaitText("Entrar com Google")
+                signIn(auth, second)
+                page.awaitText(second.task)
+                assertPermissionDenied(firestore, "${first.familyPath}/newsHistory/${added.id}")
+                page.click("Notícias", "nav a")
+                page.awaitElementText(headline, added.title)
+                awaitSeen(firestore, second, added.id)
             }
         } finally {
             auth.signOut()
@@ -616,6 +686,13 @@ class SparkFirebaseEmulatorTest {
         } finally { auth.signOut() }
     }
 
+    private fun checkHeadlineLoaded(page: SparkPage) {
+        page.click("Notícias", "nav a")
+        page.awaitText(HEADLINE)
+        page.back()
+        page.awaitSelector("main [data-state]")
+    }
+
     /** Opens "Conta e opções" from the crest unless it is already open; "Área dos pais" and "Sair" live there. */
     private fun openAccount(page: SparkPage) {
         if (page.evaluate("document.querySelector(${JSONObject.quote(ACCOUNT_SHEET)}) !== null") != "true") {
@@ -760,12 +837,40 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun publishHeadline() {
-        val article = JSONObject().put("id", string("copa-do-brasil-sub-20-2026")).put("title", string(HEADLINE))
-            .put("source", string("Clube Atlético Mineiro"))
-            .put("publishedAt", string("2026-12-05T02:27:00Z"))
-            .put("summary", string("O Atlético empatou no fim e derrotou o Palmeiras por 5 a 3 nos pênaltis. O Galo terminou o torneio invicto."))
-            .put("url", string("https://atletico.com.br/e-bicampeao-galo-conquista-a-copa-do-brasil-sub-20/"))
-        writeFixture("clubFeed/current", JSONObject().put("items", rows(listOf(article))))
+        publishHeadlines(DemoHeadline(
+            id = "copa-do-brasil-sub-20-2026",
+            title = HEADLINE,
+            ageSeconds = 3_600,
+            summary = "O Atlético empatou no fim e derrotou o Palmeiras por 5 a 3 nos pênaltis. O Galo terminou o torneio invicto.",
+            url = "https://atletico.com.br/e-bicampeao-galo-conquista-a-copa-do-brasil-sub-20/",
+        ))
+    }
+
+    private fun publishHeadlines(vararg articles: DemoHeadline) {
+        val now = Instant.now()
+        val items = articles.map { article ->
+            JSONObject().put("id", string(article.id)).put("title", string(article.title))
+                .put("source", string("Clube Atlético Mineiro"))
+                .put("publishedAt", string(now.minusSeconds(article.ageSeconds).toString()))
+                .put("summary", string(article.summary))
+                .put("url", string(article.url))
+        }
+        writeFixture("clubFeed/current", JSONObject().put("items", rows(items)))
+    }
+
+    private fun awaitSeen(firestore: FirebaseFirestore, family: DemoAccount, articleId: String) {
+        val document = firestore.document("${family.familyPath}/newsHistory/$articleId")
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        do {
+            val seen = await(document.get(Source.SERVER))
+            if (seen.exists() && !seen.metadata.hasPendingWrites()) {
+                assertEquals(setOf("seenAt"), seen.data?.keys)
+                assertTrue(seen.getTimestamp("seenAt") != null)
+                return
+            }
+            SystemClock.sleep(50)
+        } while (SystemClock.elapsedRealtime() < deadline)
+        throw AssertionError("Expected a saved reading record for $articleId in ${family.familyPath}")
     }
 
     private fun publishTemplate(account: DemoAccount, task: DemoTask, revision: Int, archived: Boolean) {
@@ -857,6 +962,12 @@ class SparkFirebaseEmulatorTest {
     }
 
     private fun <T> await(task: Task<T>): T = Tasks.await(task, 15, TimeUnit.SECONDS)
+
+    private data class DemoHeadline(
+        val id: String, val title: String, val ageSeconds: Long,
+        val summary: String = "Confira as últimas notícias do Galo.",
+        val url: String = "https://atletico.com.br/$id/",
+    )
 
     private data class DemoTask(val id: String, val name: String, val emoji: String, val startTime: String,
         val stars: Int, val done: Boolean = false)

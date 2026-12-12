@@ -4,6 +4,7 @@ import { initializeApp, deleteApp } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { demoFamilyId, demoKind, requireDemoTester } from './enroll-demo.mjs';
 import { validateDemoTarget } from './demo-target.mjs';
+import { mergeClubNews } from './club-news.mjs';
 import { fetchGaloNews } from '../scripts/galo-matches.mjs';
 
 const rewards = [
@@ -17,34 +18,16 @@ const taskDetails = [
   { id: 'brinquedos', emoji: '🧸', startTime: '18:00' },
 ];
 
-function publishedStory(item) {
-  if (!item || typeof item.id !== 'string' || !/^[a-zA-Z0-9_-]{1,80}$/.test(item.id) ||
-      typeof item.title !== 'string' || !item.title.trim() || typeof item.source !== 'string' ||
-      !item.source.trim() || !Number.isFinite(Date.parse(item.publishedAt))) return null;
-  const url = URL.canParse(item.url) ? new URL(item.url) : null;
-  if (url?.protocol !== 'https:' || url.username || url.password || item.url.length > 2048) return null;
-  return {
-    id: item.id, title: item.title.trim().slice(0, 220), source: item.source.trim().slice(0, 90),
-    summary: typeof item.summary === 'string' ? item.summary.slice(0, 280) : '',
-    publishedAt: new Date(item.publishedAt).toISOString(), url: url.href,
-  };
-}
-
 export async function refreshClubNews(db, fetchNews = fetchGaloNews) {
-  const fresh = (await fetchNews()).map(publishedStory).filter(Boolean);
+  const fresh = await fetchNews();
   const feed = db.doc('clubFeed/current');
   return db.runTransaction(async tx => {
     const current = (await tx.get(feed)).data()?.items ?? [];
-    if (!fresh.length) {
+    const items = mergeClubNews(fresh, current);
+    if (!items) {
       if (!current.length) throw Error('No sourced club news is available.');
       return 'Retained previous headlines.';
     }
-    const byId = new Map();
-    for (const item of [...fresh, ...current]) {
-      const clean = publishedStory(item);
-      if (clean && !byId.has(clean.id)) byId.set(clean.id, clean);
-    }
-    const items = [...byId.values()].sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)).slice(0, 30);
     if (!isDeepStrictEqual(items, current)) tx.set(feed, { items, updatedAt: FieldValue.serverTimestamp() });
     return 'Verified ' + items.length + ' sourced club headlines.';
   });

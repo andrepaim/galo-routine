@@ -1,0 +1,29 @@
+name: Update Galo headlines
+on:
+  schedule:
+    - cron: '21 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: club-news
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    if: github.repository == 'andrepaim/galo-routine' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refresh the shared club feed
+        env:
+          GALO_NEWS_PUBLISHER: ${{ secrets.GALO_NEWS_PUBLISHER }}
+        run: node firebase/refresh-club-news.mjs

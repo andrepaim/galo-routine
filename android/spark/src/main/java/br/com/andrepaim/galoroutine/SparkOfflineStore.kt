@@ -30,10 +30,17 @@ internal data class SparkOfflineLease(val boot: Int, val verifiedAt: Long, val d
 }
 
 internal data class SparkSavedRoutine(
-    val date: LocalDate, val today: SparkToday, val news: List<SparkArticle>, val lease: SparkOfflineLease,
+    val date: LocalDate, val today: SparkToday, val news: SparkSavedNews, val lease: SparkOfflineLease,
     val signedInAt: Long,
 ) {
-    fun family(familyId: String) = SparkFirebase.FamilyView(familyId, today, SparkExtras(news = news), date)
+    fun family(familyId: String) = SparkFirebase.FamilyView(familyId, today, date = date)
+}
+
+internal data class SparkSavedNews(val articles: List<SparkArticle> = emptyList(), val seen: List<String> = emptyList()) {
+    fun addTo(snapshot: JSONObject) {
+        snapshot.put("news", JSONObject().put("status", "ready").put("items", JSONArray(articles.map(SparkArticle::toJson))))
+        snapshot.put("newsHistory", JSONObject().put("status", "ready").put("items", JSONArray(seen)))
+    }
 }
 
 internal data class SparkOfflineData(
@@ -129,7 +136,7 @@ private fun SparkOfflineData.toJson() = JSONObject().put("account", account).put
 
 private fun SparkSavedRoutine.toJson() = JSONObject().put("date", date.toString()).put("childName", today.childName)
     .put("starBalance", today.starBalance).put("tasks", JSONArray(today.tasks.map(SparkTask::toChildJson)))
-    .put("news", JSONArray(news.map(SparkArticle::toJson)))
+    .put("news", JSONArray(news.articles.map(SparkArticle::toJson))).put("seen", JSONArray(news.seen))
     .put("boot", lease.boot).put("verifiedAt", lease.verifiedAt).put("deadline", lease.deadline)
     .put("signedInAt", signedInAt)
 
@@ -146,8 +153,10 @@ private fun JSONObject.offlineData() = SparkOfflineData(
             SparkArticle(row.getString("id"), row.getString("title"), row.getString("summary"), row.getString("source"),
                 row.getString("publishedAt"), row.getString("url"))
         }
+        val seen = saved.getJSONArray("seen")
         SparkSavedRoutine(LocalDate.parse(saved.getString("date")),
-            SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks), news,
+            SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks),
+            SparkSavedNews(news, List(seen.length()) { seen.getString(it) }),
             SparkOfflineLease(saved.getInt("boot"), saved.getLong("verifiedAt"), saved.getLong("deadline")),
             saved.getLong("signedInAt"))
     },

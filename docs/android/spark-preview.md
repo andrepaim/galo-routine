@@ -1,11 +1,21 @@
 # Galo Stars on Android and Firebase Spark
 
-Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.6](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.6) · [Open the companion website](https://galo-routine-spark.web.app)
+Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.7](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.7) · [Open the companion website](https://galo-routine-spark.web.app)
 
 1. On Wi-Fi or mobile data, choose **Entrar com Google** and select the enrolled Google account.
 2. On **Hoje**, choose a task published for the current day. Confirm with **Fiz sim!**. A successful first submission shows the celebration, a gold check with a burst of stars and a cheer such as **Arrasou!** or **É Galo!**, followed by a sourced Galo headline. The task shows **Aguardando aprovação** until it is reviewed, and the balance increases only after approval.
 3. Open **Prêmios** and tap **Resgatar** on an affordable reward. The card shows the request’s status: **Pedido!**, **Aprovado**, **Prêmio entregue** or **Pedido recusado**. On Android, tap the crest and **Atualizar** to see the latest decision and balance. Open **Notícias** to read club coverage, pick another story under **Mais notícias**, or follow the publisher link in the browser.
-4. Sign out with the crest and **Sair**, then choose an unenrolled account to verify access isolation. The signed-in routine needs a connection. The cloud pilot uses operator-enrolled test households.
+4. Close the app after viewing a headline, then reopen it and finish another task. The newest unseen story comes first. Android and the website share the household’s reading history. Once all the stories have appeared, the least recently seen one returns marked **Já lida**.
+5. Sign out with the crest and **Sair**, then choose an unenrolled account to verify access isolation. The cloud pilot uses operator-enrolled test households.
+
+## Complete a task offline on Android
+
+1. In Spark.8, sign in and open **Hoje** while connected. Once today's tasks appear, you can disconnect and keep using the saved routine under the same Google session. Android can show it for up to 12 hours, until midnight in São Paulo, or until the device reboots, whichever comes first.
+2. Tap a task and confirm with **Fiz sim!**. The celebration says **Tarefa salva · aguardando sincronização** and opens a saved Galo headline if one is available. The queued task remains in **Hoje** after you close the app. The displayed balance stays at its last verified value.
+3. Reconnect and open the app. Android verifies access to the family, then sends the saved tasks. A sent task shows **Aguardando aprovação**. A task whose deadline passed or whose assignment changed shows a message explaining the failed send. Tap the crest and **Atualizar** to retry a connection check.
+4. If you tap **Sair** with tasks waiting to sync, choose **Tentar enviar** to stay signed in and retry, **Cancelar** to return to the routine, or **Descartar e sair** to remove the saved tasks and end the session.
+
+**Área dos pais**, prize requests and publisher links require an internet connection. A saved headline includes its original source and date, and shared reading history updates when an article is shown online. The companion website requires a connection to view the family routine.
 
 On the adult’s Android phone, tapping the crest shows **Área dos pais** for an explicitly enrolled reviewer. Unlock using the device’s screen-lock credential, choose the São Paulo date, and tap **Aprovar** or **Recusar** on each pending submission. An approval credits the published assignment once. A rejection has no effect on the balance. Leaving the parent view or backgrounding the app locks it. The session also expires after 15 minutes.
 
@@ -15,7 +25,7 @@ In **Gerenciar prêmios → Catálogo**, tap **Novo prêmio**, enter a name and 
 
 In **Pedidos**, choose **Aprovar** or **Recusar** for a pending request. Approval spends the saved cost once, provided the family still has enough stars. A declined request spends zero. Approved prizes appear under **Aguardando entrega**. After handing over a prize, tap **Marcar como entregue**. The child sees **Prêmio entregue** in **Prêmios** on Android and the web.
 
-This pilot uses an adult-controlled device credential and an adult Google account with a reviewer grant. Server-issued unlocks for shared accounts, private photo proofs, an offline outbox and importing legacy household history remain in migration. [Firestore command contract](../../firebase/README.md) · [Canonical design reference](official-design.md)
+This pilot uses an adult-controlled device credential and an adult Google account with a reviewer grant. Server-issued unlocks for shared accounts, private photo proofs and importing legacy household history remain in migration. [Firestore command contract](../../firebase/README.md) · [Canonical design reference](official-design.md)
 
 ## Release configuration
 
@@ -30,6 +40,6 @@ cd android
 ./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```
 
-Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.6/official-design.html)
+Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.7/official-design.html)
 
 Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).

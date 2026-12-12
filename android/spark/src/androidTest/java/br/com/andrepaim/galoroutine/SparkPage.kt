@@ -54,6 +54,11 @@ internal class SparkPage(private val scenario: ActivityScenario<SparkActivity>) 
         awaitCondition(condition, present, "selector '$selector'")
     }
 
+    fun awaitElementText(selector: String, expected: String) {
+        val condition = "document.querySelector(${JSONObject.quote(selector)})?.innerText.trim() === ${JSONObject.quote(expected)}"
+        awaitCondition(condition, true, "text '$expected' in '$selector'")
+    }
+
     fun awaitEnabledButton(text: String) {
         val condition = """[...document.querySelectorAll('button:enabled')].some(
             node => node.innerText.trim() === ${JSONObject.quote(text)} && !node.closest('[inert]'))"""

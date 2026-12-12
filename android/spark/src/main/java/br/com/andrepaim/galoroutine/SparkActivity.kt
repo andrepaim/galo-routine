@@ -53,6 +53,7 @@ class SparkActivity : AppCompatActivity() {
     private val credentialManager by lazy { CredentialManager.create(applicationContext) }
     private lateinit var views: SparkWebView
     private lateinit var review: SparkReviewSession
+    private lateinit var news: SparkNewsSession
     private var baseSnapshot = JSONObject().put("state", "boot")
     private val pronto by lazy { SparkPronto(this) }
     private var cloud: SparkFirebase? = null
@@ -110,6 +111,7 @@ class SparkActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         views = SparkWebView(this, ::handleAction)
         review = SparkReviewSession(this, scope, ::publishSnapshot, ::refreshVisibleFamily)
+        news = SparkNewsSession(scope, ::publishNewsSnapshot)
         setContentView(views.root)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -153,6 +155,7 @@ class SparkActivity : AppCompatActivity() {
             connectivity.unregisterNetworkCallback(networkCallback)
             unregisterReceiver(clockChanges)
             cloud?.auth?.removeAuthStateListener(authListener)
+            dismissSignOutDialog()
             endRead(keepReviewPrompt = true)
             liveTaskRequest = null
             if (uid != null) showPublic("checking")
@@ -162,6 +165,7 @@ class SparkActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         review.unbind()
+        news.unbind()
         scope.cancel()
         views.destroy()
         super.onDestroy()
@@ -188,6 +192,9 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.LoadRewardManager -> if (canUseServer()) review.reloadRewardManager()
             is SparkAction.ManageReward -> if (canUseServer()) review.manageReward(action)
             is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
+            is SparkAction.MarkArticleSeen -> if (!review.isOpen && canUseServer() && action.scope == familyScope) {
+                news.markSeen(action.articleId)
+            }
             is SparkAction.CompleteTask -> if (!review.isOpen) enqueueTask(action)
             is SparkAction.RequestReward -> if (!review.isOpen && canUseServer()) requestReward(action)
         }
@@ -234,7 +241,10 @@ class SparkActivity : AppCompatActivity() {
             .setTitle(R.string.spark_pending_sign_out)
             .setMessage(R.string.spark_pending_sign_out_details)
             .setNegativeButton(R.string.spark_cancel, null)
-            .setNeutralButton(R.string.spark_try_sync) { _, _ -> refresh() }
+            .setNeutralButton(R.string.spark_try_sync) { _, _ ->
+                if (hasInternet()) refresh()
+                else Toast.makeText(this, R.string.spark_sync_needs_connection, Toast.LENGTH_SHORT).show()
+            }
             .setPositiveButton(R.string.spark_discard_sign_out) { _, _ ->
                 if (uid == account && cloud?.uid == account) signOut(switchAccount)
             }.show()
@@ -245,6 +255,7 @@ class SparkActivity : AppCompatActivity() {
         if (accountBusy) return
         accountBusy = true
         signInMessage = message
+        dismissSignOutDialog()
         endRead()
         if (message == null) savedRoutine.clear()
         else uid?.let(savedRoutine::ownedBy)?.let { savedRoutine.save(it.copy(routine = null)) }
@@ -291,6 +302,7 @@ class SparkActivity : AppCompatActivity() {
         if (!force && current == uid) return
         endRead(keepReviewPrompt = keepReviewPrompt && current != null && current == uid && online)
         if (current != uid) {
+            dismissSignOutDialog()
             clearFamilyScope()
             if (current != null) savedRoutine.clearOtherAccount(current)
         }
@@ -381,12 +393,29 @@ class SparkActivity : AppCompatActivity() {
                 views.show(JSONObject().put("state", "checking").put("authenticated", cloud?.uid != null))
                 return
             }
-            if (!usingSaved) review.snapshot?.let { baseSnapshot.put("review", it) }
+            if (!usingSaved) {
+                review.snapshot?.let { baseSnapshot.put("review", it) }
+                news.addTo(baseSnapshot)
+            }
         }
         views.show(baseSnapshot)
     }
 
+    private fun publishNewsSnapshot() {
+        val account = uid ?: return
+        val view = family ?: return
+        if (!foreground || !canUseServer() || cloud?.uid != account) return
+        val data = savedRoutine.ownedBy(account)?.takeIf { it.familyId == view.familyId }
+        val routine = data?.routine
+        if (routine != null) {
+            val latestNews = news.savedNews(account, view.familyId, routine.news)
+            if (latestNews != routine.news) savedRoutine.save(data.copy(routine = routine.copy(news = latestNews)))
+        }
+        publishSnapshot()
+    }
+
     private fun denyAccess() {
+        dismissSignOutDialog()
         endRead()
         savedRoutine.clear()
         clearFamilyScope()
@@ -430,8 +459,8 @@ class SparkActivity : AppCompatActivity() {
         val today = view.today ?: return bound.copy(routine = null)
         val signedInAt = cloud?.signedInAt ?: return bound.copy(routine = null)
         val date = checkNotNull(view.date)
-        val news = if (view.extras.newsStatus == "ready") view.extras.news else bound.routine?.news.orEmpty()
-        return bound.copy(routine = SparkSavedRoutine(date, today, news, savedRoutine.lease(Instant.now()), signedInAt))
+        val savedNews = news.savedNews(account, view.familyId, bound.routine?.news ?: SparkSavedNews())
+        return bound.copy(routine = SparkSavedRoutine(date, today, savedNews, savedRoutine.lease(Instant.now()), signedInAt))
     }
 
     private fun acceptFamily(view: SparkFirebase.FamilyView, account: String, action: SparkAction.Change? = null,
@@ -448,6 +477,7 @@ class SparkActivity : AppCompatActivity() {
         val today = view.today
         family = view.takeIf { today != null }
         if (today == null) {
+            news.unbind()
             clearFamilyScope()
             showPublic("unpublished")
             return
@@ -456,7 +486,10 @@ class SparkActivity : AppCompatActivity() {
             priorFamilyId = view.familyId
             familyScope = UUID.randomUUID().toString()
         }
-        val local = uid?.let(savedRoutine::ownedBy)?.takeIf { it.familyId == view.familyId }
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        if (!usingSaved) news.bind(firebase, account, view.familyId)
+        val local = savedRoutine.ownedBy(account)?.takeIf { it.familyId == view.familyId }
         val queued = local?.queue.orEmpty().filter { it.day == view.date.toString() }.map { it.taskId }.toSet()
         val tasks = today.tasks.map { task ->
             val json = task.toChildJson()
@@ -475,8 +508,7 @@ class SparkActivity : AppCompatActivity() {
             .put("labels", pronto.labels(today.childName))
             .put("rewards", JSONObject().put("status", extras.rewardsStatus)
                 .put("items", JSONArray(extras.rewards.map { it.toJson() })))
-            .put("news", JSONObject().put("status", extras.newsStatus)
-                .put("items", JSONArray(extras.news.map { it.toJson() })))
+        if (usingSaved) local?.routine?.news?.addTo(snapshot)
         if (action != null && result != null) snapshot.put(action.resultKey, result)
         baseSnapshot = snapshot
         publishSnapshot()
@@ -556,7 +588,7 @@ class SparkActivity : AppCompatActivity() {
         val firebase = cloud ?: return
         val account = uid ?: return
         if (!isCurrentRead(firebase, account, generation) || !canUseServer()) return
-        val article = family?.extras?.news?.firstOrNull { it.id == id } ?: return
+        val article = news.articles.firstOrNull { it.id == id } ?: return
         val url = runCatching { URI(article.url) }.getOrNull() ?: return
         if (url.scheme != "https" || url.host.isNullOrEmpty() || url.userInfo != null || url.port !in setOf(-1, 443)) return
         try {
@@ -595,6 +627,7 @@ class SparkActivity : AppCompatActivity() {
             showFamily(view, action, changeResult(action, message = R.string.spark_save_task_error))
             return
         }
+        baseSnapshot.remove(action.resultKey)
         if (usingSaved) {
             showFamily(view, action, changeResult(action, ok = true, fresh = true))
             views.confirmAction()
@@ -711,6 +744,8 @@ class SparkActivity : AppCompatActivity() {
             showFamily(view, action, changeResult(action, message = R.string.spark_change_unavailable))
             return
         }
+        // A news update may publish while a retry with the same request ID is in progress.
+        baseSnapshot.remove(action.resultKey)
         changeJob = scope.launch {
             val result = try {
                 withTimeout(15_000) {
@@ -764,10 +799,13 @@ class SparkActivity : AppCompatActivity() {
     private fun isCurrentRead(firebase: SparkFirebase, uid: String, request: Long) =
         foreground && !accountBusy && generation == request && firebase.uid == uid
 
-    private fun endRead(keepReviewPrompt: Boolean = false) {
-        generation++
+    private fun dismissSignOutDialog() {
         signOutDialog?.dismiss()
         signOutDialog = null
+    }
+
+    private fun endRead(keepReviewPrompt: Boolean = false) {
+        generation++
         taskSync?.cancel()
         taskSync = null
         offlineRetry?.cancel()
@@ -775,6 +813,7 @@ class SparkActivity : AppCompatActivity() {
         savedExpiry?.cancel()
         savedExpiry = null
         review.unbind(keepReviewPrompt)
+        news.unbind()
         readJob?.cancel()
         readJob = null
         accessWatch?.remove()

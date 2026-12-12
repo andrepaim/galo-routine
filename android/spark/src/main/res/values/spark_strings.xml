@@ -19,6 +19,7 @@
     <string name="spark_pending_sign_out">Sair com tarefas por enviar?</string>
     <string name="spark_pending_sign_out_details">Há tarefas salvas neste aparelho. Você pode tentar enviar agora. Se sair, os envios ainda salvos aqui serão descartados.</string>
     <string name="spark_try_sync">Tentar enviar</string>
+    <string name="spark_sync_needs_connection">Conecte-se à internet para enviar as tarefas salvas.</string>
     <string name="spark_cancel">Cancelar</string>
     <string name="spark_discard_sign_out">Descartar e sair</string>
     <string name="spark_review_unlock_title">Desbloquear área do responsável</string>

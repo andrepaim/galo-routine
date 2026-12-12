@@ -21,7 +21,8 @@ function setup() {
   }
   const stop = watchFamily({
     watch(path, next, fail) { return createWatch(path, next, fail, false); },
-    watchList(path, next, fail) { return createWatch(path, next, fail, true); }
+    watchList(path, next, fail) { return createWatch(path, next, fail, true); },
+    watchNewsHistory(familyId, next, fail) { return createWatch(['families', familyId, 'newsHistory'], next, fail, true); }
   }, 'adult-a', () => signedIn, (state, data) => screen.push([state, data]));
   const stream = (...path) => streams.findLast(item => item.path.join('/') === path.join('/'));
   return { streams, stream, screen, stop, expire: () => { signedIn = false; } };
@@ -73,15 +74,18 @@ test('switches, revocation and delayed callbacks discard the old routine', () =>
   membership.push(member);
   const oldView = stream(...todayPath);
   const oldNews = stream('clubFeed', 'current');
+  const oldHistory = stream(...family, 'newsHistory');
   oldView.push(routine);
   membership.push({ ...member, familyId: 'family-b' });
   assert.ok(oldView.stopped);
   assert.ok(oldNews.stopped);
+  assert.ok(oldHistory.stopped);
   assert.deepEqual(screen.at(-1), ['checking', undefined]);
   membership.push(member);
   oldView.push(routine);
   oldView.fail({ code: 'permission-denied' });
   oldNews.push({});
+  oldHistory.push([]);
   assert.deepEqual(screen.at(-1), ['checking', undefined]);
   const newView = stream(...todayPath);
   membership.push({ ...member, active: false });
@@ -93,6 +97,30 @@ test('switches, revocation and delayed callbacks discard the old routine', () =>
   membership.push(member);
   assert.ok(membership.stopped);
   assert.equal(streams.length, count);
+});
+
+test('news history uses confirmed family rows and retains the last known results on failure', () => {
+  const { stream, screen, stop } = setup();
+  try {
+    stream('memberships', 'adult-a').push(member);
+    stream(...todayPath).push(routine);
+    const history = stream(...family, 'newsHistory');
+    const current = () => screen.at(-1)[1].newsHistory;
+    const row = (id, seenAt) => ({ id, data: () => ({ seenAt }) });
+    const cached = [row('cached', { seconds: 50, nanoseconds: 0 })];
+    history.push(cached, true);
+    assert.deepEqual(current(), { status: 'loading', items: [] });
+    history.push([row('newer', { seconds: 42, nanoseconds: 5 }), row('wrong/id', { seconds: 42, nanoseconds: 0 }),
+      row('older', { seconds: 39, nanoseconds: 100 }), row('badTimestamp', '2026-12-10')]);
+    const confirmed = { status: 'ready', items: ['newer', 'older'], seenAt: { newer: '42:5', older: '39:100' } };
+    assert.deepEqual(current(), confirmed);
+    history.push(cached, false, true);
+    assert.deepEqual(current(), confirmed);
+    history.fail({ code: 'unavailable' });
+    assert.deepEqual(current(), { ...confirmed, status: 'error' });
+  } finally {
+    stop();
+  }
 });
 
 test('permission loss hides the current view and an auth change suppresses even queued server data', () => {

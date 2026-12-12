@@ -138,6 +138,7 @@ function watchRoutine(store, access, attached, show, failure) {
   let managedCatalog = loading;
   let catalog = loading;
   let news = loading;
+  let newsHistory = loading;
   let details = new Map();
   let templatesReady = false;
   let snapshotsReady = false;
@@ -184,7 +185,7 @@ function watchRoutine(store, access, attached, show, failure) {
         return [{ ...item, ...(request?.offer ?? legacy), requested: !!request, requestStatus: request?.status }];
       }));
     show('today', {
-      scope: access.scope, familyId: access.id, rewards, news,
+      scope: access.scope, familyId: access.id, rewards, news, newsHistory,
       today: { ...routine, tasks }
     });
   }
@@ -346,6 +347,24 @@ function watchRoutine(store, access, attached, show, failure) {
     news = failed;
     publish();
   });
+  const historyUnavailable = () => {
+    if (!attached()) return;
+    clearTimeout(historyTimer);
+    newsHistory = { ...newsHistory, status: 'error' };
+    publish();
+  };
+  const historyTimer = setTimeout(historyUnavailable, 8_000);
+  const stopNewsHistory = store.watchNewsHistory(access.id, snapshot => {
+    if (!attached() || !online(snapshot)) return;
+    clearTimeout(historyTimer);
+    const rows = snapshot.docs.flatMap(row => {
+      const time = row.data().seenAt;
+      return validId(row.id) && Number.isInteger(time?.seconds) && Number.isInteger(time?.nanoseconds)
+        ? [[row.id, `${time.seconds}:${time.nanoseconds}`]] : [];
+    });
+    newsHistory = { ...ready(rows.map(([id]) => id)), seenAt: Object.fromEntries(rows) };
+    publish();
+  }, historyUnavailable);
   const stopDetails = store.watch([...base, 'views', 'taskDetails'], snapshot => {
     if (!attached()) return;
     details = online(snapshot) ? parseDetails(snapshot.data()) : new Map();
@@ -357,8 +376,9 @@ function watchRoutine(store, access, attached, show, failure) {
 
   return () => {
     clearTimeout(dayTimer);
+    clearTimeout(historyTimer);
     for (const stop of [stopToday, stopDay, stopAssignments, stopTemplates, stopSnapshots, stopRewards, stopManagedRewards,
-      stopNews, stopDetails]) stop();
+      stopNews, stopNewsHistory, stopDetails]) stop();
     reconcileWatches(requestWatches, [], watchRequest);
     reconcileWatches(completionWatches, [], watchCompletion);
   };

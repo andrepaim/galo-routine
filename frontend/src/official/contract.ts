@@ -35,6 +35,11 @@ interface Collection<T> {
   items: T[];
 }
 
+export interface OfficialNewsHistory extends Collection<string> {
+  /** IDs in most recently seen order, with tokens to identify newly confirmed views. */
+  seenAt?: Record<string, string>;
+}
+
 interface CommandResult {
   requestId: string;
   ok: boolean;
@@ -126,6 +131,7 @@ export interface OfficialSnapshot {
   today?: { childName: string; starBalance: number; tasks: OfficialTask[] };
   rewards?: Collection<OfficialReward>;
   news?: Collection<GaloNewsItem>;
+  newsHistory?: OfficialNewsHistory;
   completion?: CommandResult & { celebrate?: boolean };
   redemption?: CommandResult;
   review?: OfficialReview;
@@ -146,4 +152,5 @@ export type OfficialAction =
   | { type: 'archiveReward'; rewardId: string; revision: number; requestId: string }
   | { type: 'reviewReward'; rewardId: string; rewardRequestId: string;
       decision: 'approve' | 'decline' | 'deliver'; requestId: string }
-  | { type: 'openArticle'; articleId: string };
+  | { type: 'openArticle'; articleId: string }
+  | { type: 'markArticleSeen'; articleId: string; scope: string };

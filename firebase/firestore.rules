@@ -417,12 +417,30 @@ service cloud.firestore {
         && (creditsApproval(familyId) || debitsReward(familyId));
     }
 
-    // These projections are written only by the trusted publisher.
+    function clubPublisher() {
+      return request.auth != null && request.auth.uid == 'galo-club-feed'
+        && request.auth.token.firebase.sign_in_provider == 'custom'
+        && request.auth.token.publishNews == true;
+    }
+
     match /clubFeed/current {
-      allow get: if verifiedGoogle()
+      allow get: if clubPublisher() || (verifiedGoogle()
         && activeMember(get(/databases/$(database)/documents/memberships/$(request.auth.uid)).data.familyId)
         && (resource == null || (resource.data.keys().hasOnly(['updatedAt', 'items'])
-          && resource.data.items is list && resource.data.items.size() <= 30));
+          && resource.data.items is list && resource.data.items.size() <= 30)));
+      allow create, update: if clubPublisher()
+        && request.resource.data.keys().hasOnly(['updatedAt', 'items'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.items is list
+        && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 30;
+    }
+
+    match /families/{familyId}/newsHistory/{articleId} {
+      allow get: if verifiedGoogle() && activeMember(familyId) && validTaskId(articleId);
+      allow list: if verifiedGoogle() && activeMember(familyId) && request.query.limit <= 60;
+      allow create, update: if verifiedGoogle() && activeMember(familyId) && validTaskId(articleId)
+        && request.resource.data.keys().hasOnly(['seenAt'])
+        && request.resource.data.seenAt == request.time;
     }
 
     match /families/{familyId}/views/{viewId} {

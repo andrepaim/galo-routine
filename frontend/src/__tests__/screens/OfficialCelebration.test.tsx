@@ -52,3 +52,16 @@ it('matches the celebrated task after the host drops its day, so it is neither c
   const status = screen.getAllByRole('status').find(node => node.textContent?.includes('Golaço!'));
   expect(status).toHaveTextContent('Agora você tem 24 estrelas');
 });
+
+it('celebrates the saved task and keeps the balance while the task is queued', () => {
+  const offline = { ...base, offline: true };
+  complete(requestId => ({ ...offline, completion: { requestId, ok: true },
+    today: { ...base.today!, tasks: tasks.map(t => t.id === 'brincar' ? { ...t, status: 'queued' } : t) } }), offline);
+  const status = screen.getAllByRole('status').find(node => node.textContent?.includes('Golaço!'));
+  expect(status).toHaveTextContent('Tarefa salva · aguardando sincronização');
+  expect(status).toHaveTextContent('+4');
+  act(() => { vi.advanceTimersByTime(2400); });
+  fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+  expect(screen.getByRole('button', { name: /Hora de brincar.*Aguardando sincronização/ })).toBeDisabled();
+  expect(screen.getByRole('img', { name: 'Saldo de estrelas: 20' })).toBeVisible();
+});

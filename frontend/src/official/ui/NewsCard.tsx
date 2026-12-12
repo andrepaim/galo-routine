@@ -10,6 +10,7 @@ export function StripeTrim() {
 
 interface NewsBodyProps {
   news?: GaloNewsItem;
+  alreadyRead?: boolean;
   /** Shown in the headline slot when there is no story. */
   statusMessage?: string;
   onOpenArticle?: (item: GaloNewsItem) => void;
@@ -22,7 +23,7 @@ interface NewsBodyProps {
 }
 
 /** Source pill and date, headline, summary and the primary action. */
-export function NewsBody({ news, statusMessage, onOpenArticle, onRetry, actionSize = 'md', headingRef, children }: NewsBodyProps) {
+export function NewsBody({ news, alreadyRead, statusMessage, onOpenArticle, onRetry, actionSize = 'md', headingRef, children }: NewsBodyProps) {
   const summary = news && newsSummary(news);
   return (
     <>
@@ -33,6 +34,7 @@ export function NewsBody({ news, statusMessage, onOpenArticle, onRetry, actionSi
           </span>
           <time dateTime={news.publishedAt} className="text-[0.75rem] leading-4 text-mist">{newsDate(news.publishedAt)}</time>
           {!onOpenArticle && <span className="text-[0.75rem] leading-4 text-mist">Salva no aparelho</span>}
+          {alreadyRead && <span className="text-[0.75rem] font-bold leading-4 text-mist">Já lida</span>}
         </div>
       )}
       {news ? (
