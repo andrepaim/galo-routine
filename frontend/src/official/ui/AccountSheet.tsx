@@ -10,6 +10,7 @@ interface AccountSheetProps {
   onClose: () => void;
   /** Each closes the sheet first (App.tsx); the parents' entry is followed by the system credential prompt. */
   onOpenReview: () => void;
+  onProgress?: () => void;
   onRefresh: () => void;
   onSignOut: () => void;
 }
@@ -33,7 +34,7 @@ function Row({ icon, id, disabled, chevron, onClick, children }: {
 }
 
 /** Bottom sheet behind the crest: parents' area, refresh and sign-out (redesign 5.8). */
-export function AccountSheet({ review, onClose, onOpenReview, onRefresh, onSignOut }: AccountSheetProps) {
+export function AccountSheet({ review, onClose, onOpenReview, onProgress, onRefresh, onSignOut }: AccountSheetProps) {
   const lockMessage = review?.status === 'locked' ? review.message : undefined;
   return (
     <Sheet label="Conta e opções" onClose={onClose} className="flex flex-col gap-2 px-5">
@@ -43,6 +44,7 @@ export function AccountSheet({ review, onClose, onOpenReview, onRefresh, onSignO
       {review && (
         <Row icon="lock" chevron disabled={review.status === 'unlocking'} onClick={onOpenReview}>Área dos pais</Row>
       )}
+      {onProgress && <Row icon="star" chevron onClick={onProgress}>Meu progresso</Row>}
       <Row icon="refresh" onClick={onRefresh}>Atualizar</Row>
       <Row icon="logout" id="logout" onClick={onSignOut}>Sair</Row>
     </Sheet>

@@ -510,3 +510,60 @@ test('a recurring task can be submitted without publishing a day and preserves t
     await deleteApp(admin);
   }
 });
+
+test('progress uses approved task dates and pages through credits, debits and refunds', async ({ page, context }, testInfo) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const { family, send } = await inviteFamily(db);
+    const address = `progress-${randomUUID()}@example.invalid`;
+    await send(address, false);
+    const now = Date.now();
+    const batch = db.batch();
+    const offer = { name: 'Escolher o filme', emoji: '🎬', description: '', starCost: 3 };
+    const requestId = randomUUID();
+    const request = { status: 'refunded', requestId, offer, requestedBy: 'child', requestedAt: new Date(now - 4000),
+      reviewedBy: 'reviewer', reviewedAt: new Date(now - 2000), refundedBy: 'reviewer', refundedAt: new Date(now - 1000) };
+    batch.set(family.collection('rewardRequests').doc('film'), request);
+    batch.set(family.collection('rewardLedger').doc(requestId), { requestId, rewardId: 'film', stars: 3,
+      createdAt: request.reviewedAt, reviewedBy: 'reviewer' });
+    batch.set(family.collection('rewardRefunds').doc(requestId), { requestId, rewardId: 'film', stars: 3,
+      createdAt: request.refundedAt, refundedBy: 'reviewer' });
+    for (let index = 0; index < 10; index++) {
+      const dayId = currentDay(new Date(now - (index + 1) * 86400000));
+      const taskId = 'book';
+      const name = 'Ler o capítulo ' + (10 - index);
+      batch.set(family.collection('taskDays').doc(dayId).collection('scheduledSnapshots').doc(taskId),
+        { name, starValue: 2, revision: 1, startTime: '10:00', emoji: '📚' });
+      batch.set(family.collection('taskLedger').doc(dayId + '_' + taskId), { taskId, dayId, submissionId: randomUUID(),
+        stars: 2, reviewedBy: 'reviewer', createdAt: new Date(now - (index + 1) * 86400000) });
+    }
+    batch.update(family.collection('views').doc('today'), { starBalance: 20 });
+    await batch.commit();
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await page.getByRole('button', { name: 'Aceitar convite' }).click();
+    await page.getByLabel('Saldo de estrelas: 20').click();
+    const sheet = page.getByRole('dialog', { name: 'Meu progresso' });
+    await expect(sheet.getByText('10 dias', { exact: true })).toBeVisible();
+    await expect(sheet.getByRole('list', { name: 'Calendário de aprovações' }).getByRole('listitem')).toHaveCount(7);
+    await page.screenshot({ path: testInfo.outputPath('metas.png'), animations: 'disabled' });
+    await sheet.getByRole('button', { name: 'Extrato' }).click();
+    const entries = sheet.getByRole('list', { name: 'Movimentações' }).getByRole('listitem');
+    await expect(entries).toHaveCount(10);
+    await expect(entries.nth(0)).toContainText('Estorno');
+    await expect(entries.nth(0)).toContainText('+3');
+    await expect(entries.nth(1)).toContainText('Escolher o filme');
+    await expect(entries.nth(1)).toContainText('-3');
+    await expect(entries.nth(2)).toContainText('Ler o capítulo 10');
+    await page.screenshot({ path: testInfo.outputPath('extrato.png'), animations: 'disabled' });
+    await sheet.getByRole('button', { name: 'Antigos' }).click();
+    await expect(entries).toHaveCount(2);
+    await expect(entries.nth(0)).toContainText('Ler o capítulo 2');
+    await expect(entries.nth(1)).toContainText('Ler o capítulo 1');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});

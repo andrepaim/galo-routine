@@ -10,9 +10,11 @@ interface AppHeaderProps {
   balanceLabel?: string;
   /** Opens the account sheet (5.8). */
   onAccount: () => void;
+  onProgress?: () => void;
 }
 
-export function AppHeader({ title, subtitle, starBalance, balanceLabel, onAccount }: AppHeaderProps) {
+export function AppHeader({ title, subtitle, starBalance, balanceLabel, onAccount, onProgress }: AppHeaderProps) {
+  const Balance = onProgress ? 'button' : 'div';
   return (
     <header className="flex flex-wrap items-center gap-3">
       <div className="flex min-w-[8rem] flex-1 basis-0 items-center gap-3">
@@ -27,11 +29,14 @@ export function AppHeader({ title, subtitle, starBalance, balanceLabel, onAccoun
           <p className="text-[0.8125rem] font-bold leading-[1.125rem] text-mist">{subtitle}</p>
         </div>
       </div>
-      <div role="img" aria-label={`${balanceLabel || 'Saldo de estrelas'}: ${starBalance}`}
+      <Balance role={onProgress ? undefined : 'img'} onClick={onProgress}
+        aria-description={onProgress && 'Ver meu progresso e extrato'} aria-haspopup={onProgress && 'dialog'}
+        aria-label={`${balanceLabel || 'Saldo de estrelas'}: ${starBalance}`}
         className="ml-auto inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-[22px] border-[1.5px] border-gold bg-gold/[.14] pl-3 pr-4 text-chalk">
         <Icon name="star" size={22} className="shrink-0 text-gold" />
         <span aria-hidden="true" className="font-score text-[1.625rem] font-bold leading-7">{formatStars(starBalance)}</span>
-      </div>
+        {onProgress && <Icon name="chevron" size={15} className="-mr-1 text-gold" />}
+      </Balance>
     </header>
   );
 }

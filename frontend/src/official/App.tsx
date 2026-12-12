@@ -16,6 +16,7 @@ import { EmptyState } from './ui/EmptyState';
 import { pickHeadline, recentlyShownArticles } from './ui/news';
 import { NewsSheet } from './ui/NewsSheet';
 import { NewsTab } from './ui/NewsTab';
+import { ProgressSheet } from './ui/ProgressSheet';
 import { RewardsTab } from './ui/RewardsTab';
 import { StatusLine } from './ui/StatusLine';
 import { TaskConfirmSheet, TaskWithdrawSheet } from './ui/TaskConfirmSheet';
@@ -89,6 +90,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
   const [photoRequest, setPhotoRequest] = useState<{ requestId: string; phase: 'awaiting' | 'picking' | 'settled' }>();
   const [withdrawConfirm, setWithdrawConfirm] = useState<OfficialTask>();
   const [account, setAccount] = useState(false);
+  const [progress, setProgress] = useState<{ requestId: string; page: number }>();
+  const canReadProgress = snapshot.progressEnabled && !offline;
+  if (!canReadProgress && progress) setProgress(undefined);
   const [taskRequest, setTaskRequest] = useState<TaskRequest>();
   const [withdrawRequest, setWithdrawRequest] = useState<{ taskId: string; requestId: string }>();
   const [rewardRequest, setRewardRequest] = useState<RewardRequest>();
@@ -106,7 +110,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     ? [...news.items].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)) : [], [news]);
   const article = stories.find(item => item.id === embeddedArticle?.id);
   const headline = stories.find(item => item.id === overlayArticle?.id);
-  const hasOverlay = Boolean(confirm || withdrawConfirm || account || celebration || headlineAfterCompletion);
+  const hasOverlay = Boolean(confirm || withdrawConfirm || account || progress || celebration || headlineAfterCompletion);
   const visibleArticle = headlineAfterCompletion && headline ? overlayArticle
     : tab === newsTab && !hasOverlay && article ? embeddedArticle : undefined;
   const taskBusy = Boolean(taskRequest?.waiting || withdrawRequest);
@@ -252,6 +256,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       if (confirm) cancelConfirm();
       else if (withdrawConfirm) setWithdrawConfirm(undefined);
       else if (account) setAccount(false);
+      else if (progress) setProgress(undefined);
       else if (headlineAfterCompletion) setHeadlineAfterCompletion(false);
       else {
         setTab(todayTab);
@@ -264,7 +269,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       window.removeEventListener('galo-official-back', dismiss);
       window.removeEventListener('keydown', dismiss);
     };
-  }, [account, cancelConfirm, celebration, confirm, hasOverlay, headlineAfterCompletion, tab, withdrawConfirm]);
+  }, [account, cancelConfirm, celebration, confirm, hasOverlay, headlineAfterCompletion, progress, tab, withdrawConfirm]);
 
   function submitTask(proof?: TaskProofFields) {
     if (!confirm || taskBusy) return;
@@ -315,6 +320,15 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     dispatch({ type: 'withdrawTask', taskId: task.id, ...target, requestId });
   }
 
+  function loadProgress(page: number) {
+    if (!canReadProgress) return;
+    const requestId = crypto.randomUUID();
+    setAccount(false);
+    setProgress({ requestId, page });
+    dispatch({ type: 'loadProgress', scope, requestId, page });
+  }
+  const openProgress = canReadProgress ? () => loadProgress(0) : undefined;
+
   function requestReward(rewardId: string) {
     if (rewardRequest?.waiting) return;
     setError('');
@@ -348,7 +362,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
       <main ref={content} className="gs-shell-content" inert={hasOverlay}>
         <div className="flex flex-col gap-4">
           <AppHeader title={title} subtitle={subtitle} starBalance={today.starBalance}
-            balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} />
+            balanceLabel={labels?.todayBalance} onAccount={() => setAccount(true)} onProgress={openProgress} />
           {offline && <StatusLine>Sem conexão · mostrando o que está salvo</StatusLine>}
           {error && !proofFailure && <StatusLine tone="error">{error}</StatusLine>}
           {withdrawn && <StatusLine tone="success">Envio retirado.</StatusLine>}
@@ -392,7 +406,12 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
         } : undefined} />}
       {withdrawConfirm && <TaskWithdrawSheet task={withdrawConfirm} busy={taskBusy}
         onCancel={() => setWithdrawConfirm(undefined)} onConfirm={withdrawTask} />}
-      {account && <AccountSheet review={review} onClose={() => setAccount(false)}
+      {progress && canReadProgress && (
+        <ProgressSheet key={progress.requestId} page={progress.page} tasks={today.tasks} balance={today.starBalance}
+          result={snapshot.progress?.requestId === progress.requestId ? snapshot.progress : undefined}
+          load={loadProgress} onClose={() => setProgress(undefined)} />
+      )}
+      {account && <AccountSheet review={review} onProgress={openProgress} onClose={() => setAccount(false)}
         onOpenReview={() => fromAccount({ type: 'openTaskReview' })}
         onRefresh={() => fromAccount({ type: 'retry' })}
         onSignOut={() => fromAccount({ type: 'signOut' })} />}

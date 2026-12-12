@@ -695,6 +695,7 @@ service cloud.firestore {
     }
 
     match /families/{familyId}/rewardLedger/{requestId} {
+      allow list: if verifiedGoogle() && activeMember(familyId) && request.query.limit <= 11;
       allow get: if verifiedGoogle() && activeMember(familyId) && validSubmissionId(requestId)
         && (resource == null || validRewardLedger(resource.data, requestId));
       allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
@@ -710,6 +711,7 @@ service cloud.firestore {
     }
 
     match /families/{familyId}/rewardRefunds/{requestId} {
+      allow list: if verifiedGoogle() && activeMember(familyId) && request.query.limit <= 11;
       allow get: if verifiedGoogle() && activeMember(familyId) && validSubmissionId(requestId)
         && (resource == null || validRewardRefund(resource.data, requestId));
       allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)
@@ -787,6 +789,7 @@ service cloud.firestore {
     }
 
     match /families/{familyId}/taskLedger/{ledgerId} {
+      allow list: if verifiedGoogle() && activeMember(familyId) && request.query.limit <= 129;
       allow get: if verifiedGoogle() && activeMember(familyId)
         && (resource == null || validLedger(resource.data, ledgerId));
       allow create: if verifiedGoogle() && activeMember(familyId) && activeReviewer(familyId)

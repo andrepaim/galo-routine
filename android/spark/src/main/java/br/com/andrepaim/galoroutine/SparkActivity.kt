@@ -74,6 +74,9 @@ class SparkActivity : AppCompatActivity() {
     private var rewardCatalogWatch: ListenerRegistration? = null
     private var starBalanceWatch: ListenerRegistration? = null
     private val rewardRequestWatches = mutableMapOf<String, ListenerRegistration>()
+    private var progress = SparkProgress()
+    private var progressRead: Job? = null
+    private var progressResult: JSONObject? = null
     private var observedRefresh: Job? = null
     private var dayRollover: Job? = null
     private var changeJob: Job? = null
@@ -215,6 +218,7 @@ class SparkActivity : AppCompatActivity() {
             SparkAction.CloseRewardManager -> review.closeRewardManager()
             SparkAction.LoadRewardManager -> if (canUseServer()) review.reloadRewardManager()
             is SparkAction.ManageReward -> if (canUseServer()) review.manageReward(action)
+            is SparkAction.LoadProgress -> if (!review.isOpen && action.scope == familyScope) loadProgress(action)
             is SparkAction.OpenArticle -> if (!review.isOpen) openArticle(action.articleId)
             is SparkAction.MarkArticleSeen -> if (!review.isOpen && canUseServer() && action.scope == familyScope) {
                 news.markSeen(action.articleId)
@@ -462,6 +466,7 @@ class SparkActivity : AppCompatActivity() {
 
     private fun publishSnapshot() {
         baseSnapshot.remove("review")
+        baseSnapshot.remove("progress")
         baseSnapshot.remove("proofAttachment")
         if (baseSnapshot.optString("state") == "today") {
             if (pickerHidesRoutine && !foreground) return
@@ -472,6 +477,7 @@ class SparkActivity : AppCompatActivity() {
             if (!usingSaved) {
                 review.snapshot?.let { baseSnapshot.put("review", it) }
                 news.addTo(baseSnapshot)
+                progressResult?.let { baseSnapshot.put("progress", it) }
             }
             val proofEnabled = canUseServer()
             baseSnapshot.put("proofEnabled", proofEnabled)
@@ -589,6 +595,7 @@ class SparkActivity : AppCompatActivity() {
             .put("state", "today")
             .put("authenticated", true)
             .put("scope", familyScope)
+            .put("progressEnabled", !usingSaved)
             .put("offline", usingSaved)
             .put("taskSyncNotice", (R.string.spark_proof_send_error.takeIf { proofRetry != null }
                 ?: local?.notice?.let(::submissionMessage))?.let(::getString))
@@ -677,6 +684,32 @@ class SparkActivity : AppCompatActivity() {
                 throw cancelled
             } catch (error: Exception) {
                 if (isCurrentRead(firebase, account, request)) showReadError(error)
+            }
+        }
+    }
+
+    private fun loadProgress(action: SparkAction.LoadProgress) {
+        val firebase = cloud ?: return
+        val account = uid ?: return
+        val current = family ?: return
+        val request = generation
+        progressRead?.cancel()
+        progressRead = scope.launch {
+            val result = try {
+                check(canUseServer() && isCurrentRead(firebase, account, request))
+                withTimeout(15_000) {
+                    progress.read(firebase.progressFamily(current.familyId), action, sparkDay())
+                }.put("status", "ready")
+            } catch (_: TimeoutCancellationException) {
+                JSONObject().put("status", "error")
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                JSONObject().put("status", "error")
+            }
+            if (isCurrentRead(firebase, account, request) && action.scope == familyScope && !usingSaved) {
+                progressResult = result.put("requestId", action.requestId)
+                publishSnapshot()
             }
         }
     }
@@ -1008,6 +1041,10 @@ class SparkActivity : AppCompatActivity() {
 
     private fun endRead(keepReviewPrompt: Boolean = false, keepProofPicker: Boolean = false) {
         generation++
+        progressRead?.cancel()
+        progressRead = null
+        progress = SparkProgress()
+        progressResult = null
         proofInFlight?.let { interruptedProof = it }
         proofInFlight = null
         proofWork?.cancel()

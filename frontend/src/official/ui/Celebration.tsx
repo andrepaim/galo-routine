@@ -143,13 +143,20 @@ export function Celebration({ taskName, stars, finishedCount, dayComplete, appro
           <span aria-hidden="true" className="gs-ring absolute inset-0 rounded-full border-2 border-gold" />
           <span aria-hidden="true" className="gs-ring absolute inset-0 rounded-full border-2 border-gold" style={{ animationDelay: '.8s' }} />
           <span aria-hidden="true" className="gs-pop relative flex h-full w-full items-center justify-center rounded-full bg-gold">
-            <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2}
-              strokeLinecap="round" strokeLinejoin="round" className="text-gold-ink" focusable="false">
-              <path pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" className="gs-draw" style={{ animationDelay: '.3s' }} />
-            </svg>
+            {dayComplete ? <Icon name="trophy" size={80} className="gs-pop text-gold-ink" /> : (
+              <svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={3.2}
+                strokeLinecap="round" strokeLinejoin="round" className="text-gold-ink" focusable="false">
+                <path pathLength={1} d="M5 12.5l4.5 4.5L19 7.5" className="gs-draw" style={{ animationDelay: '.3s' }} />
+              </svg>
+            )}
           </span>
         </div>
         <div role="status" className="relative mt-8 flex w-full max-w-sm flex-col items-center gap-2 text-center">
+          {dayComplete && (
+            <p className="gs-rise rounded-full border border-gold/50 px-4 py-1 font-score text-base font-bold uppercase tracking-widest text-gold">
+              🏆 {finishedCount} de {finishedCount} · Missão cumprida
+            </p>
+          )}
           <p className="gs-pop m-0 font-display text-[2.75rem] font-black leading-[3.125rem] tracking-[-0.5px] [overflow-wrap:anywhere]"
             style={{ animationDelay: '.15s' }}>
             {cheerFor(finishedCount, dayComplete)}
