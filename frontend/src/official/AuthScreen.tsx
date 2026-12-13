@@ -12,7 +12,7 @@ interface AuthScreenProps {
   detail?: string;
 }
 
-const tagline = 'Complete tarefas, ganhe estrelas, conquiste recompensas!';
+const tagline = 'A rotina do pequeno atleticano.';
 
 const messages = {
   boot: ['Carregando…', 'Aguarde enquanto a rotina abre.'],

@@ -44,10 +44,6 @@ jobs:
           ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
           test -f spark/build/outputs/apk/debug/spark-debug.apk
 
-      - name: Assemble and lint the original design preview
-        working-directory: android
-        run: ./gradlew -PgaloOriginal=true :original:assembleRelease :original:lintDebug
-
   spark-device:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-24.04
@@ -85,7 +81,7 @@ jobs:
           kill -0 "$avd_pid"
           npm --prefix frontend ci
           npm --prefix firebase ci
-          android/gradlew -p android -PgaloSpark=true -PgaloSparkEmulatorTest=true :spark:assembleDebug :spark:assembleDebugAndroidTest
+          android/gradlew -p android -PgaloSparkEmulatorTest=true :spark:assembleDebug :spark:assembleDebugAndroidTest
       - name: Exercise child and parent sessions against synthetic households
         run: |
           timeout 180 adb wait-for-device

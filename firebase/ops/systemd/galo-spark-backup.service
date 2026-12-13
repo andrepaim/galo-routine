@@ -4,7 +4,7 @@ Description=Save one encrypted Galo Stars household archive
 [Service]
 Type=oneshot
 EnvironmentFile=%h/.config/galo-routine/spark-ops.env
-WorkingDirectory=%h/src/galo-routine
+WorkingDirectory=%h/src/galo-stars
 ExecStart=/usr/bin/node firebase/ops/spark-ops.mjs backup
 TimeoutStartSec=10min
 UMask=0077

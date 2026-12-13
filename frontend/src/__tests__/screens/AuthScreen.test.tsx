@@ -9,7 +9,7 @@ describe('AuthScreen', () => {
 
     expect(screen.getByRole('heading', { level: 1, name: 'Galo Stars' })).toBeTruthy();
     expect(container.textContent).not.toContain('⭐');
-    expect(screen.getByText('Complete tarefas, ganhe estrelas, conquiste recompensas!')).toBeTruthy();
+    expect(screen.getByText('A rotina do pequeno atleticano.')).toBeTruthy();
     expect(screen.getByText('Acesso restrito a membros da família')).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Atlético' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Sair' })).toBeNull();

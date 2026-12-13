@@ -1,11 +1,10 @@
 {
-  "name": "star-routine-pwa",
+  "name": "galo-stars-ui",
   "private": true,
   "version": "0.0.0",
   "type": "module",
   "scripts": {
     "build:official": "tsc -b && vite build --config vite.official.config.ts",
-    "build:original": "tsc -b && vite build --config vite.original.config.ts --mode original",
     "lint": "eslint .",
     "test": "vitest",
     "test:ui": "vitest --ui",
@@ -14,19 +13,13 @@
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",
     "@fontsource/barlow-condensed": "^5.3.1",
-    "date-fns": "^4.1.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-router-dom": "^7.13.1",
-    "zustand": "^5.0.11"
+    "react-dom": "^19.2.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
-    "@playwright/test": "^1.58.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.1",
-    "@types/jest": "^30.0.0",
     "@types/node": "^24.10.1",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",

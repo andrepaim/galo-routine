@@ -1,6 +1,6 @@
 # Galo Stars on Android and Firebase Spark
 
-Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The original-design comparison APK and the deprecated paired app have distinct Android packages. [Download Spark.11](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.11) · [Open the companion website](https://galo-routine-spark.web.app)
+Install the signed Galo Stars APK over the previous Spark pilot, or open the companion website. Both use the same black, white and gold interface and the same family data. The deprecated paired app uses a separate Android package. [Download Galo Stars for Android](https://github.com/andrepaim/galo-stars/releases/tag/android-1.0.0-spark.17) · [Open the companion website](https://galo-stars.web.app)
 
 1. On Wi-Fi or mobile data, choose **Entrar com Google** and select the enrolled Google account.
 2. On **Hoje**, choose a task published for the current day. Confirm with **Fiz sim!**. A successful first submission shows the celebration, a gold check with a burst of stars and a cheer such as **Arrasou!** or **É Galo!**, followed by a sourced Galo headline. The task shows **Aguardando aprovação** until it is reviewed, and the balance increases only after approval.
@@ -48,10 +48,10 @@ From the repository root, build with a configured Android SDK and JDK 21:
 ```sh
 npm --prefix frontend ci
 cd android
-./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
+./gradlew -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```
 
-Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.11/official-design.html)
+Use the existing `scripts/sign-android-release.sh` with the staging module's unsigned release APK. An unconfigured debug build can exercise the configuration-error screen. A signed release uses project configuration. The release guide shows every screen of the matchday design, including the parent tools, from a synthetic household. [Download the illustrated HTML guide](https://github.com/andrepaim/galo-stars/releases/download/android-1.0.0-spark.17/official-design.html)
 
 Web build, access rules, emulator checks and enrollment live under [spark-web](../../spark-web/) and [firebase](../../firebase/).
 

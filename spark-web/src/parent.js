@@ -7,25 +7,16 @@ const sessionDuration = 15 * 60 * 1000;
 // reauthentication resolves. The grant waits until the household's tab is shown again.
 const returnWindow = 2 * 60 * 1000;
 
-function shown() {
-  if (!document.hidden) return Promise.resolve(true);
-  return new Promise(resolve => {
-    const finish = value => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', check);
-      resolve(value);
-    };
-    const check = () => { if (!document.hidden) finish(true); };
-    const timer = setTimeout(() => finish(false), returnWindow);
-    document.addEventListener('visibilitychange', check);
-  });
-}
+const accessFailure = 'Não foi possível verificar o acesso dos pais. Confira a conexão e tente novamente.';
+const accountMismatch = 'Selecione a mesma conta do Google usada para entrar no Galo Stars.';
 const failure = 'Não foi possível concluir. Atualize e tente novamente.';
 const empty = { items: [], requests: [] };
 
 // A grant lives only in this tab and only for the same verified account + household.
 export function createPanel({ store, user, google, familyId, childName, isCurrent, update }) {
   let review, generation = 0, timer, expires = 0, proofId;
+  let roleConfirmed = false;
+  let finishWait;
   let stopProof;
   function clearProof() {
     stopProof?.();
@@ -35,25 +26,46 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     review = value;
     if (isCurrent()) update();
   };
-  function lock(message) {
+  function reset() {
     generation++;
+    finishWait?.(false);
     clearTimeout(timer);
     expires = 0;
     clearProof();
+  }
+  function lock(message) {
+    reset();
     if (review) publish({ status: 'locked', message });
   }
-  const hide = () => { if (document.hidden && expires) lock(); };
-  document.addEventListener('visibilitychange', hide);
+  // The popup can finish before the tab is visible or the reviewer watch is back online.
+  // Keep only the pending request through a reconnect, never an unlocked session.
+  function checkReturn() {
+    if (document.hidden && expires) lock();
+    if (!document.hidden && roleConfirmed) finishWait?.(true);
+  }
+  function waitForAccess() {
+    if (!document.hidden && roleConfirmed) return true;
+    return new Promise(resolve => {
+      const timeout = setTimeout(() => finishWait?.(false), returnWindow);
+      finishWait = ready => {
+        clearTimeout(timeout);
+        finishWait = undefined;
+        resolve(ready);
+      };
+    });
+  }
+  document.addEventListener('visibilitychange', checkReturn);
   const stop = store.watch(['families', familyId, 'reviewers', user.uid], snapshot => {
-    if (!snapshot.metadata.fromCache && snapshot.data()?.active === true) {
-      if (!review) publish({ status: 'locked' });
-    } else revoke();
+    const unconfirmed = snapshot.metadata.fromCache || snapshot.metadata.hasPendingWrites;
+    roleConfirmed = !unconfirmed && snapshot.data()?.active === true;
+    if (unconfirmed && review?.status === 'unlocking') return;
+    if (!roleConfirmed) return revoke();
+    if (!review) publish({ status: 'locked' });
+    checkReturn();
   }, revoke);
   function revoke() {
-    generation++;
-    clearTimeout(timer);
-    expires = 0;
-    clearProof();
+    roleConfirmed = false;
+    reset();
     publish(undefined);
   }
 
@@ -65,29 +77,56 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
       clearProof();
       return publish({ ...review, proof: undefined });
     }
-    if ((type === 'openTaskReview' && review.status !== 'locked') || review.busy) return;
+    if (review.status === 'unlocking' || (type === 'openTaskReview' && review.status !== 'locked') || review.busy) return;
     clearProof();
     const ticket = ++generation;
     const same = () => ticket === generation && isCurrent();
-    const valid = () => same() && !document.hidden && Date.now() < expires;
+    const valid = () => same() && roleConfirmed && !document.hidden && Date.now() < expires;
     const data = parentData(store.db, familyId, user, valid);
     if (type === 'openTaskReview') {
-      publish({ status: 'unlocking' });
+      publish({ status: 'unlocking', message: 'Aguardando confirmação do Google…' });
       try {
         const result = await reauthenticateWithPopup(user, google);
         if (!same()) return;
-        if (result.user.uid !== user.uid) return lock();
-        const returned = await shown();
+        if (result.user.uid !== user.uid) return lock(accountMismatch);
+        publish({ status: 'unlocking', message: 'Verificando acesso dos pais…' });
+        const returned = await waitForAccess();
         if (!same()) return;
-        if (!returned) return lock();
+        if (!returned || !roleConfirmed || document.hidden) return lock(accessFailure);
         expires = Date.now() + sessionDuration;
         timer = setTimeout(() => lock('A sessão dos pais expirou.'), sessionDuration);
-        publish({ status: 'loading', day: currentDay() });
-        const canInvite = await data.owner();
-        if (!valid()) return;
-        publish({ ...review, canInvite, canManageRoutine: true, canManageRewards: true });
-      } catch {
-        if (same()) lock('Confirme sua conta do Google para entrar no painel.');
+        // Reauthentication restarts Firestore's watch stream asynchronously. Its first
+        // cached snapshot can arrive *after* Google returns, during the initial reads.
+        // Keep the dashboard private until both the reads and reviewer check settle.
+        const day = currentDay();
+        let canInvite, items;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            canInvite = await data.owner();
+            if (!same()) return;
+            items = await data.tasks(day);
+            break;
+          } catch (error) {
+            if (!same()) return;
+            if (error.code === 'unavailable' && attempt === 0) {
+              if (!await waitForAccess() || !valid()) throw error;
+              continue;
+            }
+            if (canInvite === undefined) throw error;
+            break;
+          }
+        }
+        if (!same()) return;
+        const confirmed = await waitForAccess();
+        if (!same()) return;
+        if (!confirmed || !valid()) return lock(accessFailure);
+        return publish({ day, canInvite, canManageRoutine: true, canManageRewards: true,
+          status: items ? 'ready' : 'error', items: items ?? [], message: items ? undefined : failure });
+      } catch (error) {
+        if (!same()) return;
+        if (error.code === 'auth/user-mismatch') return lock(accountMismatch);
+        if (error.code === 'auth/popup-blocked') return lock('Permita pop-ups para confirmar sua conta do Google.');
+        lock(expires ? accessFailure : 'Confirme sua conta do Google para entrar no painel.');
         return;
       }
     }
@@ -178,11 +217,9 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
     handle, get review() { return review; },
     close() {
       stop();
-      clearProof();
-      generation++;
-      clearTimeout(timer);
+      reset();
       review = undefined;
-      document.removeEventListener('visibilitychange', hide);
+      document.removeEventListener('visibilitychange', checkReturn);
     },
   };
 }

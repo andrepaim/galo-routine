@@ -1,9 +1,9 @@
-Rotina do Atleticano · Spark
+Galo Stars · Spark
 
 The shared Android source and Pronto presentation are available under the GNU
 General Public License, version 3. The corresponding source and build scripts
 are available from the source tag associated with this APK at
-https://github.com/andrepaim/galo-routine/releases.
+https://github.com/andrepaim/galo-stars/releases.
 
 The Pronto toolchain generates the routine labels and the colour palette of
 the bundled interface. Tool versions and regeneration instructions are in pronto/README.md

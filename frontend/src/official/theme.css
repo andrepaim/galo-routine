@@ -23,7 +23,6 @@
   src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
 }
 
-/* Only the official entry imports this file; index.css keeps the legacy ground. */
 body {
   background-color: theme('colors.pitch');
   color: theme('colors.chalk.DEFAULT');

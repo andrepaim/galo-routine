@@ -1,6 +1,6 @@
 # Preview legacy history for Spark
 
-Run the preview locally with Python 3.11 or later and system time-zone data. It accepts a closed SQLite snapshot of the self-hosted Galo Routine schema after migrations 1 and 2. Use a synthetic fixture for rehearsal. The input must be a standalone SQLite backup copy with its connection closed. SQLite sidecar files, a changing snapshot, schema mismatches and failed integrity checks stop the preview.
+Run the preview locally with Python 3.11 or later and system time-zone data. It accepts a closed SQLite snapshot of the legacy self-hosted schema after migrations 1 and 2. Use a synthetic fixture for rehearsal. The input must be a standalone SQLite backup copy with its connection closed. SQLite sidecar files, a changing snapshot, schema mismatches and failed integrity checks stop the preview.
 
 ```sh
 python3 scripts/test-preview-spark-history.py -v

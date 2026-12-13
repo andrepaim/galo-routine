@@ -8,8 +8,6 @@ frontend/node_modules/
 
 # build artifacts
 frontend/dist/
-frontend/test-results-original/
-frontend/playwright-report-original/
 frontend/test-results/
 
 # SQLite

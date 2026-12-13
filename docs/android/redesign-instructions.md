@@ -4,21 +4,13 @@ Status: adopted in `1.0.0-spark.6`. [What each screen does now](official-design.
 
 The direction is "the matchday kit": black, white and one gold, a jersey-stripe motif, a drawn icon set instead of emoji, and a celebration that bursts instead of hopping. Navigation (Hoje, Prêmios, Notícias), the one-tap task flow, the data contract and all Portuguese copy stay as they are unless a section below says otherwise.
 
-## 1. Decision: a fork of the official UI
+## 1. Shared interface
 
-**This replaced the "official product design" rule.** `CLAUDE.md` and `docs/android/official-design.md` now describe the matchday design.
-
-**The official UI is a fork; the shared components are not edited.** `components/child/*`, `components/galo/*` and `original/navigation.css` are also rendered by the original-design demo through `pages/Child.tsx`, and `frontend/e2e-original/child.spec.ts` pixel-diffs that demo against commit `f71cc42` (limit 0.1%). Any restyle of those files fails that suite.
-
-- The new components live in `frontend/src/official/ui/` and are imported by `official/App.tsx`, `official/AuthScreen.tsx` and the parent screens. They import nothing from `frontend/src/components/`.
-- Both Firebase clients (the Android WebView and `spark-web`) mount `official/App.tsx`, so both get the redesign from one change.
-- The original demo stays pixel-identical, so `frontend/e2e-original/*` keeps passing untouched. The legacy site and its `frontend/e2e/*` suite were removed with the server; the demo still renders the old components.
-
-Restyling the shared components in place would mean retiring or re-baselining `e2e-original`.
+The Android WebView and `spark-web` both mount `frontend/src/official/App.tsx`. Edit the React components in `frontend/src/official/ui/` to update both clients.
 
 ## 2. Tokens
 
-The official palette is declared in `pronto/DESIGN.md` and reaches `frontend/tailwind.config.js` through `pronto/generated-spark/design.json`; change a colour there and run `pronto/generate.py`. Do not change the existing `star-gold`, `card-bg`, `galo-black`, … values in the Tailwind config: the original-design demo uses them.
+The official palette is declared in `pronto/DESIGN.md` and reaches `frontend/tailwind.config.js` through `pronto/generated-spark/design.json`. To change a colour, edit `DESIGN.md` and run `pronto/generate.py`.
 
 | Token | Value | Use | Replaces in the official UI |
 | --- | --- | --- | --- |
@@ -62,7 +54,7 @@ npm --prefix frontend i @fontsource-variable/nunito @fontsource/barlow-condensed
 | Star numbers (`20`, `+4`, `3/8`) | score | 20–36 | 700 |
 | Caps labels ("TAREFAS DE HOJE") | score | 13–16, tracking 0.1–0.14em | 700 |
 
-Set the root of the official app to `font-family: display; font-weight: 700` and its background to `pitch` in `theme.css`. `index.css` sets the body to `#1A1A1A` for the legacy site, so override it only inside the official entry.
+Set the root of the official app to `font-family: display; font-weight: 700` and its background to `pitch` in `theme.css`.
 
 ## 4. Icons
 
@@ -178,7 +170,7 @@ Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion
 
 - Ground `pitch` instead of navy `#111827`.
 - Top: a 340 px full-width panel of 39 px chalk and black stripes with a slanted bottom edge (`clip-path: polygon(0 0, 100% 0, 100% 80%, 0 100%)`). Overlapping its edge, the crest on a 132 px chalk disc with a 4 px gold ring and an 8 px pitch halo. This fixes the current crest, which is black artwork on a navy ground.
-- "Galo Stars" 40/44 900 in chalk followed by the `star` icon in gold (not the emoji), the existing tagline in mist 16/24, the white "Entrar com Google" button full width and 56 px high with the existing `google-g.png`, and the family note in ash 13 px with the `lock` icon (today it is `#4B5563` on navy, 2.3:1).
+- "Galo Stars" 40/44 900 in chalk followed by the `star` icon in gold (not the emoji), the tagline "A rotina do pequeno atleticano." in mist 16/24, the white "Entrar com Google" button full width and 56 px high with the existing `google-g.png`, and the family note in ash 13 px with the `lock` icon (today it is `#4B5563` on navy, 2.3:1).
 - The thirteen other states in `AuthScreen.tsx` keep their titles and messages in the same layout: title 28/34 900 in chalk (gold is reserved for the wordmark), `detail` in `#E0B64A`, primary action as a gold button, "Sair" as a secondary button. On short or landscape viewports shrink the stripe panel to 30% of the height so the action stays above the fold.
 - `labels.appTitle` comes from `pronto/generated-spark/view.json`; `pronto/spark.cue` now sets it to "Galo Stars" without the emoji.
 
@@ -198,7 +190,7 @@ Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion
 
 ### 5.10 Parent review (`official/TaskReview.tsx`, `components/parent/PendingApprovals.tsx`)
 
-Mock-ups: the "Conta e opções", "Área dos pais" and "Área dos pais, tudo revisado" frames on the canvas. It is the parent's screen, so it stays calmer than the child's, but it uses the same tokens. `PendingApprovals` and `ApprovalCard` are shared with the legacy parent page; fork them into `official/ui/` like the rest. The unlock step is the system credential prompt (`SparkReviewSession`), which cannot be themed and is not drawn.
+Mock-ups: the "Conta e opções", "Área dos pais" and "Área dos pais, tudo revisado" frames on the canvas. It is the parent's screen, so it stays calmer than the child's, but it uses the same tokens. The approval controls live in `official/ui/parent/ApprovalCard.tsx`. The unlock step is the system credential prompt (`SparkReviewSession`), which cannot be themed and is not drawn.
 
 - Ground `pitch`, no bottom navigation (as today).
 - First row: "Voltar para o filho" as a secondary pill button with a left chevron, top left, 44 px (today a gold-outlined button squeezed beside the title). It still dispatches `closeTaskReview`.
@@ -257,7 +249,7 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 - `res/values-v31/styles.xml`: the splash background follows the same colour.
 - `SparkWebView.kt`: the separate routine bar colour is gone; the host uses `spark_access_background` for every state, so `show()` no longer switches colours between access and routine states.
 - `frontend/official/index.html`: `theme-color` `#1A1A1A` → `#0C0C0D`.
-- Launcher: `spark_launcher` was a plain PNG copied from `frontend/public/icon-192.png`. It is now an adaptive icon (`drawable/spark_launcher.xml`) like the legacy module's `galo_icon.xml`: background `spark_launcher_gold` `#FFC72C`, the crest vector (`spark_crest.xml`) as foreground through an 18% inset (`spark_launcher_crest.xml`), and the same inset vector as the `monochrome` layer for themed icons. `windowSplashScreenAnimatedIcon` points at it.
+- Launcher: `spark_launcher` is an adaptive icon (`drawable/spark_launcher.xml`) with background `spark_launcher_gold` `#FFC72C`, the crest vector (`spark_crest.xml`) as foreground through an 18% inset (`spark_launcher_crest.xml`), and the same inset vector as the `monochrome` layer for themed icons. `windowSplashScreenAnimatedIcon` points at it.
 - No change to the bridge, the CSP, the asset loader or the account chooser (system UI).
 
 ## 7. Accessibility and motion
@@ -270,14 +262,13 @@ These screens were added after the mock-ups, so they have no frame on the canvas
 
 ## 8. Tests and docs
 
-Done in `1.0.0-spark.6`. With the fork from section 1, only the official suites changed. One trap remains: `SparkPage.kt` matches `innerText`, which CSS `text-transform: uppercase` changes, so compare case-insensitively (or keep caps labels out of what the Android test reads).
+Done in `1.0.0-spark.6`. One trap remains: `SparkPage.kt` matches `innerText`, which CSS `text-transform: uppercase` changes, so compare case-insensitively (or keep caps labels out of what the Android test reads).
 
 | File | What it checks now |
 | --- | --- |
 | `spark-web/test/access.spec.js` | Nav background `rgb(12, 12, 13)`; `[data-particle]` count `min(16, 8 + 2 × stars)` (16 on a complete day); the celebration found by role `status` and any of the five words; "Pedido!"; the "Mais notícias" rows; "Atualizar" and `#logout` through "Conta e opções". |
 | `frontend/src/__tests__/screens/OfficialReview.test.tsx` and the other official screen and component tests | Open "Conta e opções" before "Área dos pais"; "Aprovar" / "Recusar". |
 | `android/spark/src/androidTest/.../SparkFirebaseEmulatorTest.kt` | "Sair" and "Área dos pais" through the account sheet; any of the five celebration words. Screenshots and the test list are in `android/spark/src/androidTest/README.md`. |
-| `frontend/e2e-original/*` | Unchanged. |
 | `CLAUDE.md`, `docs/android/official-design.md`, `README.md`, `docs/android/spark-preview.md`, `android/README.md`, `spark-web/README.md` | Describe the matchday design with the `screenshots/spark/*-spark6.png` captures. |
 
 ## 9. Order of work
@@ -301,8 +292,6 @@ npm --prefix frontend run build:official
 npm --prefix spark-web run test:browser        # the official app in a browser
 cd android && ./gradlew assembleDebug testDebugUnitTest lintDebug
 ```
-
-The CI job `e2e-tests` (`playwright.original.config.ts` against the reference checkout) must stay green without any change; if it fails, a shared component was edited by mistake.
 
 Then walk the checklist in `docs/android/official-design.md` on a device: signed out, account chooser, denied, unpublished, empty day, offline, sign-out; Hoje → confirm → celebration → headline; each tab; landscape, 320 px, 200% text, Android Back, reduced motion.
 

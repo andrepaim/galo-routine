@@ -1,6 +1,6 @@
 # Critérios do Galo Stars
 
-- Sem sessão, a tela de entrada mostra as listras, o escudo e Entrar com Google. Uma conta sem vínculo ativo não vê dados da família e, com um convite válido, pode aceitar, recusar ou trocar de conta. {#accept-access}
+- Sem sessão, a tela de entrada mostra as listras, o escudo, o nome Galo Stars, a frase “A rotina do pequeno atleticano.” e o botão Entrar com Google. Uma conta sem vínculo ativo não vê dados da família e, com um convite válido, pode aceitar, recusar ou trocar de conta. {#accept-access}
 - Hoje mostra o saldo de estrelas, o progresso do dia e a lista de tarefas da data de São Paulo. A próxima tarefa tem borda dourada e a etiqueta Próxima. {#accept-today}
 - Fiz sim! envia a tarefa, que passa a Aguardando aprovação sem mudar o saldo. No Android sem conexão, a tarefa fica Aguardando sincronização e é enviada ao reconectar. {#accept-submit}
 - Uma tarefa ainda pendente pode ser retirada com Retirar envio e enviada de novo enquanto estiver disponível. {#accept-withdraw}

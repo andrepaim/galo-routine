@@ -1,4 +1,4 @@
-# Rotina do Atleticano para Android
+# Galo Stars para Android
 
 O build padrão gera o APK oficial do Galo Stars para Android 11 ou mais recente. Prepare o projeto com Node.js 22, JDK 21, Android SDK Platform 36 e Build Tools 35.0.0.
 
@@ -9,7 +9,7 @@ cd android
 
 ## Firebase Spark
 
-O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.11` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
+O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.17` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.
 
 No projeto Firebase de teste, registre esse pacote Android e o SHA-1 do certificado que assina o APK. Habilite o provedor Google no Firebase Authentication e baixe novamente o `google-services.json` do aplicativo Android. O arquivo precisa incluir a chave da API, o ID do aplicativo e um cliente OAuth do tipo Web (`client_type: 3`). Mantenha o arquivo fora do repositório.
 
@@ -38,10 +38,6 @@ ANDROID_SERIAL=emulator-5554 ./gradlew -PgaloSparkEmulatorTest=true :spark:conne
 ```
 
 [Guia da edição Spark](../docs/android/spark-preview.md)
-
-## Demonstração do design original
-
-O módulo opcional `:original` usa dados fictícios em memória para demonstrar as tarefas com emojis, as estrelas animadas e a manchete. O menu oferece **Hoje**, **Prêmios** e **Notícias**. [APK e instruções de build](../docs/android/original-design.md)
 
 ## Aplicativo legado pareado
 
