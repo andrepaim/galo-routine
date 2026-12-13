@@ -3,6 +3,23 @@ import { currentDay } from './family.js';
 import { parentData } from './parent-data.js';
 
 const sessionDuration = 15 * 60 * 1000;
+// Phone browsers open the Google popup as a separate tab, so this tab is still hidden when the
+// reauthentication resolves. The grant waits until the household's tab is shown again.
+const returnWindow = 2 * 60 * 1000;
+
+function shown() {
+  if (!document.hidden) return Promise.resolve(true);
+  return new Promise(resolve => {
+    const finish = value => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', check);
+      resolve(value);
+    };
+    const check = () => { if (!document.hidden) finish(true); };
+    const timer = setTimeout(() => finish(false), returnWindow);
+    document.addEventListener('visibilitychange', check);
+  });
+}
 const failure = 'Não foi possível concluir. Atualize e tente novamente.';
 const empty = { items: [], requests: [] };
 
@@ -59,7 +76,10 @@ export function createPanel({ store, user, google, familyId, childName, isCurren
       try {
         const result = await reauthenticateWithPopup(user, google);
         if (!same()) return;
-        if (result.user.uid !== user.uid || document.hidden) return lock();
+        if (result.user.uid !== user.uid) return lock();
+        const returned = await shown();
+        if (!same()) return;
+        if (!returned) return lock();
         expires = Date.now() + sessionDuration;
         timer = setTimeout(() => lock('A sessão dos pais expirou.'), sessionDuration);
         publish({ status: 'loading', day: currentDay() });

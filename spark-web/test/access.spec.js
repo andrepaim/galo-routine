@@ -680,3 +680,49 @@ test('web owner sets the player, removes a member and loses access to the panel 
     await deleteApp(admin);
   }
 });
+
+test('a phone browser that hides the tab behind the Google popup still opens the panel', async ({ page, context }) => {
+  const admin = initializeApp({ projectId: project });
+  try {
+    const db = getFirestore(admin);
+    const address = 'phone-' + randomUUID() + '@example.invalid';
+    await openInviteBrowser(page, context);
+    await chooseAccount(page, address);
+    await expect(page.getByRole('heading', { name: 'Conta sem acesso' })).toBeVisible();
+    const { uid } = await getAuth(admin).getUserByEmail(address);
+    const household = db.collection('families').doc(randomUUID());
+    const membership = { active: true, familyId: household.id };
+    await db.batch().set(household, { ownerUid: uid, kind: 'spark-family-v1' })
+      .set(db.doc('memberships/' + uid), membership).set(household.collection('reviewers').doc(uid), { active: true })
+      .set(household.collection('views').doc('today'), { childName: 'Jogador', tasks: [], starBalance: 0 }).commit();
+    await expect(page.getByText('Oi, Jogador!')).toBeVisible();
+    // Mobile browsers open the popup as a separate tab, so this tab is hidden until the popup closes.
+    const visibility = hidden => page.evaluate(value => {
+      window.__hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+    await page.evaluate(() => {
+      Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => window.__hidden === true });
+      Object.defineProperty(Document.prototype, 'visibilityState', {
+        configurable: true, get: () => window.__hidden === true ? 'hidden' : 'visible',
+      });
+    });
+    const sheet = await openAccount(page);
+    const opening = page.waitForEvent('popup');
+    await sheet.getByText('Área dos pais').click();
+    const popup = await opening;
+    await visibility(true);
+    const closed = popup.waitForEvent('close');
+    await popup.getByText(address, { exact: false }).first().click();
+    await closed;
+    await page.waitForTimeout(500);
+    await visibility(false);
+    await expect(page.getByText('Painel dos Pais')).toBeVisible();
+    // Hiding the tab after the grant still locks the panel.
+    await visibility(true);
+    await visibility(false);
+    await expect(page.getByText('Painel dos Pais')).toHaveCount(0);
+  } finally {
+    await deleteApp(admin);
+  }
+});
