@@ -13,6 +13,10 @@ const stars = (value, max) => Number.isSafeInteger(value) && value >= 0 && value
 const online = snapshot => !snapshot.metadata.fromCache && !snapshot.metadata.hasPendingWrites;
 const ready = (items = []) => ({ status: 'ready', items });
 const invitationLifetime = 24 * 60 * 60 * 1000;
+// Firestore serves cached snapshots after a single watch-stream failure. Keep the server-confirmed
+// routine through a brief interruption instead of resetting the screen, the parent panel and any
+// command in flight. A disconnect the browser reports still hides the routine at once (main.js).
+export const reconnectGraceMs = 6000;
 
 function parseToday(data) {
   if (!string(data?.childName, 80) || !stars(data.starBalance, 1_000_000) ||
@@ -141,14 +145,32 @@ export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
     family = null;
     previous?.stop();
   };
+  let lost;
+  const confirmed = () => {
+    clearTimeout(lost);
+    lost = undefined;
+  };
+  const connectionLost = () => {
+    if (lost) return;
+    lost = setTimeout(() => {
+      lost = undefined;
+      if (!current()) return;
+      clearFamily();
+      clearInvitation();
+      show('connecting');
+    }, reconnectGraceMs);
+  };
   const failure = error => {
     if (!current()) return;
+    confirmed();
     clearFamily();
     clearInvitation();
     show(error.code === 'permission-denied' || error.code === 'unauthenticated' ? 'denied' : 'error');
   };
   const stopMember = store.watch(['memberships', uid], snapshot => {
     if (!current()) return;
+    if (!online(snapshot) && family) return connectionLost();
+    confirmed();
     const membership = snapshot.data();
     if (!online(snapshot) || membership?.active !== true || !validId(membership.familyId)) {
       clearFamily();
@@ -169,17 +191,19 @@ export function watchFamily(store, uid, isCurrent, show, invitationEmail) {
     show('checking');
     const access = { id: membership.familyId, scope: crypto.randomUUID(), stop: () => {} };
     family = access;
-    access.stop = watchRoutine(store, uid, access, () => current() && family === access, show, failure);
+    const connection = { lost: connectionLost, confirmed };
+    access.stop = watchRoutine(store, uid, access, () => current() && family === access, show, failure, connection);
   }, failure);
   return () => {
     open = false;
+    confirmed();
     stopMember();
     clearFamily();
     clearInvitation();
   };
 }
 
-function watchRoutine(store, uid, access, attached, show, failure) {
+function watchRoutine(store, uid, access, attached, show, failure, connection) {
   const base = ['families', access.id];
   const dayId = currentDay();
   const dayPath = [...base, 'taskDays', dayId];
@@ -268,6 +292,8 @@ function watchRoutine(store, uid, access, attached, show, failure) {
 
   const stopToday = store.watch([...base, 'views', 'today'], snapshot => {
     if (!attached()) return;
+    if (!online(snapshot) && routine) return connection.lost();
+    if (online(snapshot)) connection.confirmed();
     routine = undefined;
     if (!online(snapshot)) show('connecting');
     else if (!snapshot.exists()) show('unpublished');

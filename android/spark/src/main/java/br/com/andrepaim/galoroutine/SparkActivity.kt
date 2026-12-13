@@ -862,10 +862,12 @@ class SparkActivity : AppCompatActivity() {
         val request = generation
         if (savedRoutine.ownedBy(account)?.queue.isNullOrEmpty()) return
         taskSync = scope.launch {
+            var failures = 0
             while (isCurrentRead(firebase, account, request) && canUseServer()) {
                 val data = savedRoutine.ownedBy(account)?.takeIf { it.familyId == familyId } ?: break
                 val action = data.queue.firstOrNull() ?: break
-                if (!sendQueuedTask(firebase, data, action, request)) delay(5_000)
+                if (sendQueuedTask(firebase, data, action, request)) failures = 0
+                else delay(queueRetryDelayMs(++failures))
             }
         }
     }
@@ -886,7 +888,8 @@ class SparkActivity : AppCompatActivity() {
                 }
                 // Recheck membership below before treating a rules denial as an individual failure.
                 Code.PERMISSION_DENIED -> SparkSubmission.DENIED
-                else -> null
+                // A failure that repeats on every attempt would hold every later saved task behind it.
+                else -> if (queuedTaskRetryable(error)) null else SparkSubmission.DENIED
             }
         }
         if (!isCurrentRead(firebase, account, request)) return false

@@ -1,107 +1,78 @@
 #!/usr/bin/env python3
-"""Compile the Pronto program and package Omnishell's phone projections."""
+"""Check the Pronto program against its reviewed IR and export what the official clients read."""
 import argparse
-import base64
 import hashlib
+from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
-import tempfile
-from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
-OMNISHELL_COMMIT = 'fccb2e668fe8767ae5bc295374c933fec72b6198'
-OMNISHELL_FILES = {
-    'project-native.ts': 'da1d908e7ee09a3589adcdf57b27c39c20ee301600af3a4d911903ca052ed7fe',
-    'load-shell.ts': '00d6d05a7e318bcf4828cdc57e3a0b7b56ef5503a6e626a1b6bb7a908f699fa8',
-}
 
 
 def run(*args):
     return subprocess.check_output(args, cwd=ROOT)
 
 
-def projector():
-    if os.environ.get('OMNISHELL_SRC'):
-        directory = Path(os.environ['OMNISHELL_SRC']).resolve()
-    else:
-        cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache'))
-        directory = cache / 'galo-routine' / OMNISHELL_COMMIT
-        directory.mkdir(parents=True, exist_ok=True)
-    for name, digest in OMNISHELL_FILES.items():
-        path = directory / name
-        if not path.exists() and not os.environ.get('OMNISHELL_SRC'):
-            url = f'https://raw.githubusercontent.com/bonisoft3/omnishell/{OMNISHELL_COMMIT}/{name}'
-            with urlopen(url, timeout=30) as response:
-                source = response.read()
-            if hashlib.sha256(source).hexdigest() != digest:
-                raise SystemExit(f'Invalid download of {name}')
-            path.write_bytes(source)
-        if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            raise SystemExit(f'Unexpected Omnishell source in {path}')
-    return directory / 'project-native.ts'
+class IR(HTMLParser):
+    """Screens, states and paths declared by ir.html."""
+
+    def __init__(self):
+        super().__init__()
+        self.brief = None
+        self.screens = {}
+        self._paths_of = None
+
+    def handle_starttag(self, tag, pairs):
+        attrs = dict(pairs)
+        if attrs.get('name') == 'pronto-brief-sha256':
+            self.brief = attrs.get('content')
+        kind = attrs.get('data-kind')
+        if kind == 'screen':
+            self.screens[attrs['id']] = {'route': attrs['data-route'], 'states': [], 'paths': {}}
+        elif kind == 'state':
+            self.screens[attrs['data-of']]['states'].append(attrs['data-state'])
+        elif kind == 'paths':
+            self._paths_of = attrs['data-of']
+
+    def handle_data(self, data):
+        if self._paths_of:
+            self.screens[self._paths_of]['paths'] = json.loads(data)
+            self._paths_of = None
 
 
-def style_card(node, styles, seen, image_uris):
-    key = node.get('id')
-    if key in styles:
-        node.update(styles[key])
-        seen.add(key)
-    for background in node.get('background', []):
-        if background['type'] == 'image':
-            background['image_url'] = image_uris[background['image_url']]
-    for child in node.get('items', []):
-        style_card(child, styles, seen, image_uris)
+def read_ir():
+    ir = IR()
+    ir.feed((ROOT / 'ir.html').read_text())
+    return ir
+
+
+def acceptance_ids():
+    return re.findall(r'\{#(accept-[a-z-]+)\}', (ROOT / 'acceptance.md').read_text())
 
 
 def compile_assets():
     cue = os.environ.get('CUE', 'cue')
-    deno = os.environ.get('DENO', 'deno')
     if run(cue, 'version').splitlines()[0] != b'cue version v0.18.0':
         raise SystemExit('Install CUE v0.18.0.')
-    if not run(deno, '--version').startswith(b'deno 2.9.7 '):
-        raise SystemExit('Install Deno 2.9.7.')
     run(cue, 'mod', 'tidy', '--check')
     run(cue, 'vet', '-c')
-    product = run(cue, 'export', '-e', 'android')
-    app = json.loads(run(cue, 'export', '-e', 'code'))
-    if hashlib.sha256((ROOT / 'ir.html').read_bytes()).hexdigest() != app['meta']['ir']['sha256']:
+    ir = read_ir()
+    if ir.brief != hashlib.sha256((ROOT / 'brief.md').read_bytes()).hexdigest():
+        raise SystemExit('ir.html was reviewed against a different brief.md.')
+    digest = json.loads(run(cue, 'export', '-e', 'code.meta.ir.sha256'))
+    if hashlib.sha256((ROOT / 'ir.html').read_bytes()).hexdigest() != digest:
         raise SystemExit('The IR and program.cue disagree on the IR digest.')
-    styles = json.loads(run(cue, 'export', '-e', 'cardStyles'))
-    illustrations = {
-        'atletico-badge.svg': ROOT.parent / 'frontend/public/atletico-badge.svg',
-        **{image.name: image for image in (ROOT / 'shell/art').glob('*.svg')},
-    }
-    image_uris = {name: 'data:image/svg+xml;base64,' + base64.b64encode(path.read_bytes()).decode()
-                  for name, path in illustrations.items()}
-    with tempfile.TemporaryDirectory() as tmp:
-        stage = Path(tmp)
-        screen_dir = stage / 'shell/screens'
-        screen_dir.mkdir(parents=True)
-        (stage / 'shell/shell.json').write_bytes(run(cue, 'export', '-e', 'shell'))
-        (stage / 'shell/design.css').write_bytes(run(cue, 'export', '-e', 'designCss', '--out', 'text'))
-        for name, screen in app['surface']['screens'].items():
-            markup = screen['markup']
-            for filename, uri in image_uris.items():
-                markup = markup.replace(f'src="{filename}"', f'src="{uri}"')
-            (screen_dir / f'{name}.html').write_text(markup)
-        projection = json.loads(run(deno, 'run', '--no-config', '--allow-read', str(projector()), str(stage)))
-    cards = {}
-    for name, screen in projection['screens'].items():
-        card = screen['divkit']
-        rules = styles.get(name, {})
-        seen = set()
-        style_card(card['card']['states'][0]['div'], rules, seen, image_uris)
-        if seen != set(rules):
-            raise SystemExit(f'{name}: absent node IDs {set(rules) - seen}')
-        cards[name] = card
-    if set(cards) != set(app['surface']['screens']):
-        raise SystemExit('An Omnishell screen is missing from the native projection.')
+    if json.loads(run(cue, 'export', '-e', 'screens')) != ir.screens:
+        raise SystemExit('program.cue and ir.html declare different screens, states or paths.')
+    accepted = {name for screen in ir.screens.values() for path in screen['paths'].values() for name in path['accepts']}
+    if accepted != set(acceptance_ids()):
+        raise SystemExit('Every acceptance criterion needs exactly the paths that cite it.')
     return {
-        'generated/galo.json': product,
-        'generated/cards.json': (json.dumps(cards, ensure_ascii=False, separators=(',', ':')) + '\n').encode(),
         'generated-spark/view.json': run(cue, 'export', '-e', 'sparkAndroid'),
+        'generated-spark/design.json': run(cue, 'export', '-e', 'officialColors'),
     }
 
 

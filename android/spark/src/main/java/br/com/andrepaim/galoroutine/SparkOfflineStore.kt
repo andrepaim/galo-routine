@@ -126,7 +126,11 @@ internal class SparkOfflineStore(context: Context, project: String) {
 internal fun SparkTask.toChildJson() = JSONObject().put("id", id).put("name", name).put("starValue", stars)
     .put("status", status).put("day", day).put("emoji", emoji).put("startTime", startTime).put("revision", revision)
 
-private fun SparkOfflineData.toJson() = JSONObject().put("account", account).put("familyId", familyId)
+/** Envelope format. Readers accept older versions and parse each part on its own, so one unreadable part keeps the rest. */
+internal const val SPARK_OFFLINE_VERSION = 1
+
+internal fun SparkOfflineData.toJson() = JSONObject().put("v", SPARK_OFFLINE_VERSION)
+    .put("account", account).put("familyId", familyId)
     .put("routine", routine?.toJson()).put("notice", notice?.name)
     .put("queue", JSONArray(queue.map { action ->
         val expected = checkNotNull(action.expectation)
@@ -141,33 +145,43 @@ private fun SparkSavedRoutine.toJson() = JSONObject().put("date", date.toString(
     .put("boot", lease.boot).put("verifiedAt", lease.verifiedAt).put("deadline", lease.deadline)
     .put("signedInAt", signedInAt)
 
-private fun JSONObject.offlineData() = SparkOfflineData(
+internal fun JSONObject.offlineData() = SparkOfflineData(
     account = getString("account"), familyId = getString("familyId"),
-    routine = optJSONObject("routine")?.let { saved ->
-        val tasks = saved.getJSONArray("tasks").objects { row ->
-            val status = row.getString("status")
-            SparkTask(row.getString("name"), row.getInt("starValue"), status == "done", row.getString("id"), status,
-                row.optionalText("day"), row.optionalText("emoji"), row.optionalText("startTime"),
-                row.opt("revision").scheduleInteger())
-        }
-        val news = saved.getJSONArray("news").objects { row ->
-            SparkArticle(row.getString("id"), row.getString("title"), row.getString("summary"), row.getString("source"),
-                row.getString("publishedAt"), row.getString("url"))
-        }
-        val seen = saved.getJSONArray("seen")
-        SparkSavedRoutine(LocalDate.parse(saved.getString("date")),
-            SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks, saved.optionalText("avatar")),
-            SparkSavedNews(news, List(seen.length()) { seen.getString(it) }),
-            SparkOfflineLease(saved.getInt("boot"), saved.getLong("verifiedAt"), saved.getLong("deadline")),
-            saved.getLong("signedInAt"))
-    },
-    queue = getJSONArray("queue").objects { row ->
-        val expected = SparkAction.TaskExpectation(row.getString("expectedName"), row.getInt("expectedStars"))
-        SparkAction.CompleteTask(row.getString("taskId"), row.getString("day"), row.getString("requestId"),
-            expected, row.opt("revision").scheduleInteger())
-    },
-    notice = optionalText("notice")?.let(SparkSubmission::valueOf),
+    // A snapshot that no longer parses is refetched on the next connection. Never let it take the queue with it.
+    routine = optJSONObject("routine")?.let { saved -> runCatching { saved.savedRoutine() }.getOrNull() },
+    // Each saved task is the child's only record of a completion: keep every row that still parses.
+    queue = optJSONArray("queue")?.let { rows ->
+        List(rows.length()) { index -> runCatching { rows.getJSONObject(index).queuedTask() }.getOrNull() }.filterNotNull()
+    }.orEmpty(),
+    notice = optionalText("notice")?.let { name -> SparkSubmission.entries.firstOrNull { it.name == name } },
 )
+
+private fun JSONObject.queuedTask(): SparkAction.CompleteTask {
+    val expected = SparkAction.TaskExpectation(getString("expectedName"), getInt("expectedStars"))
+    return SparkAction.CompleteTask(getString("taskId"), getString("day"), getString("requestId"),
+        expected, opt("revision").scheduleInteger())
+}
+
+private fun JSONObject.savedRoutine(): SparkSavedRoutine {
+    val saved = this
+    val tasks = saved.getJSONArray("tasks").objects { row ->
+        val status = row.getString("status")
+        SparkTask(row.getString("name"), row.getInt("starValue"), status == "done", row.getString("id"), status,
+            row.optionalText("day"), row.optionalText("emoji"), row.optionalText("startTime"),
+            row.opt("revision").scheduleInteger())
+    }
+    val news = saved.getJSONArray("news").objects { row ->
+        SparkArticle(row.getString("id"), row.getString("title"), row.getString("summary"), row.getString("source"),
+            row.getString("publishedAt"), row.getString("url"))
+    }
+    val seen = saved.getJSONArray("seen")
+    return SparkSavedRoutine(LocalDate.parse(saved.getString("date")),
+        SparkToday(saved.getString("childName"), saved.getInt("starBalance"), tasks, saved.optionalText("avatar")),
+        SparkSavedNews(news, List(seen.length()) { seen.getString(it) }),
+        SparkOfflineLease(saved.getInt("boot"), saved.getLong("verifiedAt"), saved.getLong("deadline")),
+        saved.getLong("signedInAt"))
+}
+
 
 private fun JSONObject.optionalText(key: String) = opt(key) as? String
 

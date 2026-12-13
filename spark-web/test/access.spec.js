@@ -587,6 +587,12 @@ test('parent browser reauthenticates before opening the dashboard, edits a routi
     await reward.set({ ...offer, revision: 1, archived: false, stock: 1 });
     const request = family.collection('rewardRequests').doc('movie');
     await request.set({ offer, requestId: randomUUID(), requestedBy: 'child', requestedAt: new Date(), status: 'pending' });
+    // A prize published before the managed catalog has no catalog document.
+    const published = { id: 'parque', name: 'Ir ao parque', starCost: 5 };
+    await Promise.all([
+      family.collection('views').doc('rewards').set({ items: [published] }),
+      family.collection('rewardOffers').doc(published.id).set({ starCost: published.starCost }),
+    ]);
     const address = 'review-' + randomUUID() + '@example.invalid';
     await send(address, true);
     await openInviteBrowser(page, context);
@@ -613,6 +619,14 @@ test('parent browser reauthenticates before opening the dashboard, edits a routi
     await expect(page.getByText('Estorno registrado.')).toBeVisible();
     expect(await balance()).toBe(7);
     expect((await reward.get()).get('stock')).toBe(1);
+    await page.getByRole('button', { name: 'Catálogo' }).click();
+    await page.getByRole('button', { name: 'Editar Ir ao parque' }).click();
+    await page.getByRole('button', { name: 'Arquivar prêmio' }).click();
+    await page.locator('#reward-confirm-archive').click();
+    await expect(page.getByText('Prêmio arquivado.')).toBeVisible();
+    expect((await family.collection('rewardCatalog').doc(published.id).get()).data()).toEqual({
+      name: published.name, emoji: '🎁', description: '', starCost: published.starCost, archived: true, revision: 1,
+    });
     await page.locator('#reward-back').click();
     await page.getByText('Gerenciar tarefas').click();
     await page.getByText('Arrumar a cama').click();

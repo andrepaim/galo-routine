@@ -1,11 +1,13 @@
 <section class="screen" data-screen="today">
-  <header><p data-text="{dateLabel}"></p><h1 data-text="{greeting}">Hoje</h1></header>
-  <section aria-label="Placar"><h2>Minhas estrelas</h2><output data-text="{balance}"></output></section>
-  <section aria-label="Tarefas do dia">
-    <h2>Minhas tarefas</h2><p data-text="{progress}"></p>
-    <article><h3 data-text="{taskName}"></h3><span data-text="{taskStars}"></span>
-      <button type="button" id="complete" command="--complete">Concluir tarefa</button>
+  <header><a data-route="parent" aria-label="Conta e opções">Escudo</a><h1 data-text="{greeting}">Hoje</h1>
+    <a data-route="progress" data-text="{balance}" aria-label="Saldo de estrelas"></a></header>
+  <section aria-label="Progresso do dia"><output data-text="{finished}"></output><p data-text="{remaining}"></p></section>
+  <section aria-label="Tarefas de hoje">
+    <article><span data-text="{taskEmoji}"></span><h3 data-text="{taskName}"></h3><p data-text="{taskStatus}"></p>
+      <span data-text="{taskStars}"></span>
+      <button type="button" id="submit" command="--submit">Fiz sim!</button>
+      <button type="button" id="withdraw" command="--withdraw">Retirar envio</button>
     </article>
   </section>
-  <nav><a data-route="rewards">Meus prêmios</a><a data-route="news">Notícias do Galo</a><a data-route="pin">Área da família</a></nav>
+  <nav><a data-route="today">Hoje</a><a data-route="rewards">Prêmios</a><a data-route="news">Notícias</a></nav>
 </section>

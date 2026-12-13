@@ -1,18 +1,14 @@
-# Critérios da edição Android
+# Critérios do Galo Stars
 
-- A tela Hoje apresenta a rotina no fuso local da família, o saldo disponível e as tarefas pendentes de aprovação. {#accept-today}
-- Uma conclusão gravada abre a comemoração com o nome e o valor da tarefa. O relógio avança para a notícia sem outro toque. {#accept-celebration}
-- A notícia apresenta manchete, fonte e data, preserva a leitura sem rede e volta para Hoje ao dispensar ou usar Voltar do Android. {#accept-news}
-- O PIN incorreto mantém a tela bloqueada. Sair da área da família pede o PIN no próximo acesso. {#accept-pin}
-- A revisão permite aprovar ou pedir para refazer. Apenas a aprovação credita as estrelas. {#accept-review}
-- Um responsável pode criar e editar tarefas e prêmios. {#accept-manage}
-- O resgate de um prêmio cabe no saldo disponível e registra a solicitação uma única vez. {#accept-rewards}
-- O responsável pode consultar e administrar períodos. {#accept-periods}
-- O pareamento associa o aparelho à família correta e explica uma falha sem apagar os dados locais. {#accept-pair}
-- Se a tarefa pedir comprovante, Concluir aceita uma nota ou uma foto confirmada na prévia. Cancelar preserva a tarefa disponível. A conclusão gravada offline guarda o comprovante para o envio à família. {#accept-proof-submit}
-- Quando as novidades acabam, a leitura reapresenta uma matéria real com “Já lida”, fonte e data originais. Com o cache vazio, a criança encontra a mensagem de primeira atualização e a saída para Hoje. {#accept-news-reread}
-- Na fila autorizada, a nota é legível ou “Ver foto do comprovante” abre a foto da tarefa. Depois da consulta, a família pode aprovar ou devolver a tarefa. {#accept-proof-review}
-- Com a área da família desbloqueada, é possível editar nome do responsável, nome da criança e fuso horário. Uma entrada inválida conserva a edição e apresenta o erro junto ao campo. {#accept-family-settings}
-- No catálogo sem prêmios ativos, a família pode confirmar os quatro prêmios padrão. Uma sugestão do Galo abre um rascunho editável e o catálogo identifica sugestões já adicionadas. {#accept-catalogue}
-- Em Prêmios, o extrato exibe o saldo disponível e cada movimentação com motivo, valor, data e saldo após o lançamento. Fechar devolve a criança à lista de prêmios. {#accept-ledger}
-- O período distingue estrelas aprovadas, total possível e meta para recompensa. O período encerrado mostra o resultado e a mensagem da família quando presente. {#accept-goal}
+- Sem sessão, a tela de entrada mostra as listras, o escudo e Entrar com Google. Uma conta sem vínculo ativo não vê dados da família e, com um convite válido, pode aceitar, recusar ou trocar de conta. {#accept-access}
+- Hoje mostra o saldo de estrelas, o progresso do dia e a lista de tarefas da data de São Paulo. A próxima tarefa tem borda dourada e a etiqueta Próxima. {#accept-today}
+- Fiz sim! envia a tarefa, que passa a Aguardando aprovação sem mudar o saldo. No Android sem conexão, a tarefa fica Aguardando sincronização e é enviada ao reconectar. {#accept-submit}
+- Uma tarefa ainda pendente pode ser retirada com Retirar envio e enviada de novo enquanto estiver disponível. {#accept-withdraw}
+- Depois do envio, a comemoração mostra a palavra, o nome da tarefa, o valor +N e o estado do envio. Um toque ou o fim da animação abre a manchete. {#accept-celebration}
+- A manchete traz fonte, data original, resumo e Ler artigo completo. A aba Notícias destaca uma matéria e lista Mais notícias; uma matéria já exibida recebe Já lida. {#accept-news}
+- Em Prêmios, um prêmio que cabe no saldo oferece Resgatar. Os demais mostram o cadeado e quanto falta. Cada pedido mostra um único estado: Pedido!, Aprovado, Prêmio entregue ou Pedido recusado. {#accept-rewards}
+- O saldo no cabeçalho abre Meu progresso com Metas e Extrato. O extrato lista cada crédito e débito. {#accept-progress}
+- A Área dos pais pede o PIN dos pais ou o bloqueio do aparelho no Android e a confirmação da conta Google no site. Voltar para o filho e sair do app bloqueiam o painel. {#accept-unlock}
+- No painel, cada tarefa pendente do dia escolhido mostra emoji, estrelas e horário do envio com Recusar e Aprovar. Só a aprovação credita as estrelas. {#accept-review}
+- Gerenciar tarefas cria, edita e arquiva tarefas com nome, emoji, estrelas, dias da semana e horário opcional. {#accept-manage-tasks}
+- Gerenciar prêmios abre em Pedidos, aprova, recusa, entrega e estorna pedidos e, em Catálogo, cria, edita e arquiva prêmios. {#accept-manage-rewards}

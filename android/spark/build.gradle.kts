@@ -12,8 +12,9 @@ val officialBundle = tasks.register<Exec>("buildOfficialWeb") {
     commandLine("npm", "run", "build:official")
     inputs.files(fileTree(frontend) {
         include("src/**", "public/**", "official/**", "*.json", "*.ts", "*.js", "*.html")
-        exclude("public/canguru/**")
     })
+    // tailwind.config.js reads the official palette that Pronto generates.
+    inputs.file(rootProject.layout.projectDirectory.file("../pronto/generated-spark/design.json"))
     outputs.dir(frontend.dir("dist-official"))
 }
 val packagedAssets = layout.buildDirectory.dir("generated/officialAssets")
@@ -121,6 +122,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.10.1")
     testImplementation("junit:junit:4.13.2")
+    // Android stubs org.json in local unit tests; the offline envelope tests need the real parser.
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:runner:1.7.0")
 }

@@ -8,18 +8,17 @@ The direction is "the matchday kit": black, white and one gold, a jersey-stripe 
 
 **This replaced the "official product design" rule.** `CLAUDE.md` and `docs/android/official-design.md` now describe the matchday design.
 
-**The official UI is a fork; the shared components are not edited.** `components/child/*`, `components/galo/*`, `FamilyAccess.tsx` and `original/navigation.css` are also rendered by the legacy `pages/Child.tsx` and by the original-design demo, and `frontend/e2e-original/child.spec.ts` pixel-diffs that demo against commit `f71cc42` (limit 0.1%). Any restyle of those files fails that suite.
+**The official UI is a fork; the shared components are not edited.** `components/child/*`, `components/galo/*` and `original/navigation.css` are also rendered by the original-design demo through `pages/Child.tsx`, and `frontend/e2e-original/child.spec.ts` pixel-diffs that demo against commit `f71cc42` (limit 0.1%). Any restyle of those files fails that suite.
 
 - The new components live in `frontend/src/official/ui/` and are imported by `official/App.tsx`, `official/AuthScreen.tsx` and the parent screens. They import nothing from `frontend/src/components/`.
 - Both Firebase clients (the Android WebView and `spark-web`) mount `official/App.tsx`, so both get the redesign from one change.
-- The legacy site and the original demo stay pixel-identical, so `frontend/e2e-original/*` and `frontend/e2e/*` keep passing untouched.
-- When the legacy server is finally removed, delete the old components.
+- The original demo stays pixel-identical, so `frontend/e2e-original/*` keeps passing untouched. The legacy site and its `frontend/e2e/*` suite were removed with the server; the demo still renders the old components.
 
-Restyling the shared components in place would mean retiring or re-baselining `e2e-original` and fixing `frontend/e2e/02-child-screen.spec.ts` (it triple-clicks the hen emoji to reach the parent PIN).
+Restyling the shared components in place would mean retiring or re-baselining `e2e-original`.
 
 ## 2. Tokens
 
-Add new names to `frontend/tailwind.config.js`. Do not change the existing `star-gold`, `card-bg`, `galo-black`, … values: the legacy parent screens use them.
+The official palette is declared in `pronto/DESIGN.md` and reaches `frontend/tailwind.config.js` through `pronto/generated-spark/design.json`; change a colour there and run `pronto/generate.py`. Do not change the existing `star-gold`, `card-bg`, `galo-black`, … values in the Tailwind config: the original-design demo uses them.
 
 | Token | Value | Use | Replaces in the official UI |
 | --- | --- | --- | --- |
@@ -278,7 +277,7 @@ Done in `1.0.0-spark.6`. With the fork from section 1, only the official suites 
 | `spark-web/test/access.spec.js` | Nav background `rgb(12, 12, 13)`; `[data-particle]` count `min(16, 8 + 2 × stars)` (16 on a complete day); the celebration found by role `status` and any of the five words; "Pedido!"; the "Mais notícias" rows; "Atualizar" and `#logout` through "Conta e opções". |
 | `frontend/src/__tests__/screens/OfficialReview.test.tsx` and the other official screen and component tests | Open "Conta e opções" before "Área dos pais"; "Aprovar" / "Recusar". |
 | `android/spark/src/androidTest/.../SparkFirebaseEmulatorTest.kt` | "Sair" and "Área dos pais" through the account sheet; any of the five celebration words. Screenshots and the test list are in `android/spark/src/androidTest/README.md`. |
-| `frontend/e2e-original/*`, `frontend/e2e/*` | Unchanged. |
+| `frontend/e2e-original/*` | Unchanged. |
 | `CLAUDE.md`, `docs/android/official-design.md`, `README.md`, `docs/android/spark-preview.md`, `android/README.md`, `spark-web/README.md` | Describe the matchday design with the `screenshots/spark/*-spark6.png` captures. |
 
 ## 9. Order of work

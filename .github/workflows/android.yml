@@ -34,24 +34,15 @@ jobs:
       - uses: cue-lang/setup-cue@v1
         with:
           version: v0.18.0
-      - uses: denoland/setup-deno@v2
-        with:
-          deno-version: v2.9.7
       - name: Regenerate and verify the packaged Pronto program
         run: |
           python3 pronto/generate.py --check
           python3 pronto/test_program.py
-      - name: Prepare pinned Omnishell runtime
-        run: android/prepare-omnishell
       - name: Build and test the default Firebase Android app
         working-directory: android
         run: |
           ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
           test -f spark/build/outputs/apk/debug/spark-debug.apk
-          test ! -e app/build/outputs/apk/debug/app-debug.apk
-      - name: Check the legacy paired Android release
-        working-directory: android
-        run: ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 
       - name: Assemble and lint the original design preview
         working-directory: android
@@ -94,7 +85,6 @@ jobs:
           kill -0 "$avd_pid"
           npm --prefix frontend ci
           npm --prefix firebase ci
-          android/prepare-omnishell
           android/gradlew -p android -PgaloSpark=true -PgaloSparkEmulatorTest=true :spark:assembleDebug :spark:assembleDebugAndroidTest
       - name: Exercise child and parent sessions against synthetic households
         run: |

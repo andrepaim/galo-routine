@@ -5,7 +5,6 @@ serviceAccount.json
 # deps
 node_modules/
 frontend/node_modules/
-backend/node_modules/
 
 # build artifacts
 frontend/dist/
@@ -24,3 +23,4 @@ firebase-debug*.log
 firestore-debug*.log
 ui-debug*.log
 .firebase/
+__pycache__/

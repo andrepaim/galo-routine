@@ -9,7 +9,7 @@ npm --prefix firebase ci
 firebase/node_modules/.bin/firebase emulators:start --only auth,firestore --project demo-galo-spark
 ```
 
-In a second terminal, set `ANDROID_SERIAL` to a disposable Android emulator from `adb devices`. Prepare the Android tools and Omnishell host as described in the [Android README](../../../README.md), then run these commands from the repository root.
+In a second terminal, set `ANDROID_SERIAL` to a disposable Android emulator from `adb devices`. Prepare the Android tools as described in the [Android README](../../../README.md), then run these commands from the repository root.
 
 ```sh
 adb reverse tcp:9099 tcp:9099

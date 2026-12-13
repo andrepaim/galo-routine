@@ -1,17 +1,7 @@
-<section class="screen" id="news-card" data-screen="news">
-  <a id="dismiss-story" data-route="today">
-    <span id="return-arrow" aria-hidden="true">←</span>
-    <span id="return-label">Voltar para hoje</span>
-  </a>
-  <section id="news-identity">
-    <header id="news-masthead">
-      <img id="news-crest" src="atletico-badge.svg" width="32" height="32" alt="Atlético Mineiro">
-      <h1 id="news-title">Notícias do Galo</h1>
-    </header>
-  </section>
-  <article id="story">
-    <h2 id="headline" data-text="{headline}"></h2>
-    <p id="byline" data-text="{byline}"></p>
-    <p id="summary" data-text="{summary}"></p>
-  </article>
+<section class="screen" data-screen="news">
+  <h1>Notícias do Galo</h1>
+  <article><h2 data-text="{headline}"></h2><p data-text="{byline}"></p><p data-text="{summary}"></p>
+    <button type="button" id="open-article" command="--open-article">Ler artigo completo</button></article>
+  <section aria-label="Mais notícias"><h2>Mais notícias</h2></section>
+  <nav><a data-route="today">Hoje</a><a data-route="rewards">Prêmios</a><a data-route="news">Notícias</a></nav>
 </section>

@@ -4,7 +4,6 @@ from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
-import re
 import sqlite3
 import subprocess
 import sys
@@ -13,9 +12,8 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-# The application bootstrap is intentionally never imported. It opens and migrates a database.
-BASE_SQL = re.search(r"db\.exec\(`([\s\S]+?)`\)", (ROOT / "backend/src/db.js").read_text()).group(1)
-MIGRATION_SQL = re.findall(r"db\.exec\(`([\s\S]+?)`\)", (ROOT / "backend/src/services/migrations.js").read_text())
+# Schema of the retired self-hosted server, migrated to its last version.
+LEGACY_SCHEMA = (ROOT / "scripts/fixtures/legacy-schema.sql").read_text()
 CREATED = "2026-01-04T14:00:00.000Z"
 OPENING = "2026-01-05T14:00:00.000Z"
 AFTER = "2026-01-06T14:00:00.000Z"
@@ -37,8 +35,7 @@ class PreviewTest(unittest.TestCase):
             "members": [{"legacyUserId": USER, "googleSubject": SUBJECT, "firebaseUid": "synthetic-private-firebase-uid"}]}]}
         self.write_mapping()
         with closing(sqlite3.connect(self.snapshot)) as db:
-            db.executescript(BASE_SQL + "CREATE TABLE app_migrations (version INTEGER PRIMARY KEY);" +
-                             "\n".join(MIGRATION_SQL) + "INSERT INTO app_migrations VALUES (1);")
+            db.executescript(LEGACY_SCHEMA)
             db.execute("INSERT INTO families (id, child_name, star_balance, lifetime_stars_earned) VALUES (?, ?, 14, 33)",
                        (FAMILY, CHILD))
             db.execute("INSERT INTO users (id, google_id, email, created_at, family_id) VALUES (?, ?, ?, ?, ?)",

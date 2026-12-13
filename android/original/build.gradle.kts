@@ -9,8 +9,9 @@ val originalBundle = tasks.register<Exec>("buildOriginalWeb") {
     commandLine("npm", "run", "build:original")
     inputs.files(fileTree(frontend) {
         include("src/**", "public/**", "*.json", "*.ts", "*.js", "*.html", "original/**")
-        exclude("public/canguru/**")
     })
+    // tailwind.config.js reads the official palette that Pronto generates.
+    inputs.file(rootProject.layout.projectDirectory.file("../pronto/generated-spark/design.json"))
     outputs.dir(frontend.dir("dist-original"))
 }
 

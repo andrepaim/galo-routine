@@ -1,3 +1,3 @@
-# Rotina do Atleticano
+# Galo Stars
 
-Uma criança acompanha o placar da família, conclui tarefas de hoje e resgata prêmios com as estrelas aprovadas. Cada conclusão aceita abre uma comemoração curta e depois uma manchete do Atlético. A criança pode voltar à rotina com um toque, mesmo sem internet. Um responsável desbloqueia a revisão com PIN, administra tarefas e prêmios e acompanha os períodos. O Android guarda as alterações pendentes por família e sincroniza com a API após o pareamento.
+Uma criança atleticana acompanha a rotina do dia, conclui tarefas e troca estrelas aprovadas por prêmios da família. Cada envio abre uma comemoração curta e depois uma manchete do Atlético. O aplicativo Android e o site mostram as mesmas telas Hoje, Prêmios e Notícias, com a mesma conta Google e os mesmos dados da família no Firebase. Um responsável desbloqueia a Área dos pais para aprovar tarefas e pedidos, montar a rotina e o catálogo de prêmios e convidar a família. No Android, a rotina salva aceita tarefas sem conexão e as envia depois.
