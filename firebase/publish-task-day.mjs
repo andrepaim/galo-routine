@@ -2,12 +2,11 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual, parseArgs } from 'node:util';
 import { deleteApp, initializeApp } from 'firebase-admin/app';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
-import calendar from '../backend/src/services/calendar.js';
+import { DEFAULT_TIME_ZONE, addDays, dayStart } from './calendar.mjs';
 import { validateDemoTarget } from './demo-target.mjs';
 import { demoFamilyId, demoKind, requireDemoTester, today } from './enroll-demo.mjs';
 
 const usage = 'Usage: npm --prefix firebase run publish-task-day -- --project PROJECT_ID --uid FIREBASE_UID --date YYYY-MM-DD';
-const { DEFAULT_TIME_ZONE, addDays, dayStart } = calendar;
 
 export function taskDayWindow(date) {
   if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)

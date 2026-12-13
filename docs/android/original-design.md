@@ -15,7 +15,6 @@ From the repository root:
 ```sh
 npm --prefix frontend ci
 npm --prefix frontend run build:original
-android/prepare-omnishell
 cd android
 ./gradlew -PgaloOriginal=true :original:assembleRelease :original:lintDebug
 ```

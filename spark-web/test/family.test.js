@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { routineWeekday } from '../../firebase/routine-schedule.mjs';
-import { currentDay, watchFamily } from '../src/family.js';
+import { currentDay, reconnectGraceMs, watchFamily } from '../src/family.js';
 
 function setup(invitationEmail) {
   const streams = [];
@@ -122,6 +122,46 @@ test('only an unenrolled verified account can see its live server invitation', (
     watching.push(invite(0));
     stream(...todayPath).push(routine);
     assert.equal(screen.at(-1)[0], 'today');
+  } finally {
+    stop();
+  }
+});
+
+test('a brief interruption keeps the confirmed routine, a longer one hides it', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { stream, screen, stop } = setup();
+  try {
+    const membership = stream('memberships', 'adult-a');
+    membership.push(member);
+    const view = stream(...todayPath);
+    view.push(routine);
+    const shown = screen.length;
+    membership.push(member, true);
+    view.push(routine, true);
+    t.mock.timers.tick(reconnectGraceMs - 1);
+    assert.equal(screen.length, shown);
+    assert.equal(view.stopped, false);
+    membership.push(member);
+    view.push(routine);
+    t.mock.timers.tick(reconnectGraceMs);
+    assert.equal(screen.at(-1)[0], 'today');
+    assert.equal(view.stopped, false);
+
+    view.push(routine, true);
+    t.mock.timers.tick(reconnectGraceMs);
+    assert.deepEqual(screen.at(-1), ['connecting', undefined]);
+    assert.ok(view.stopped);
+
+    // Revocation still applies the moment the server reports it.
+    membership.push(member);
+    const next = stream(...todayPath);
+    next.push(routine);
+    membership.push(member, true);
+    membership.push({ ...member, active: false });
+    assert.deepEqual(screen.at(-1), ['denied', undefined]);
+    assert.ok(next.stopped);
+    t.mock.timers.tick(reconnectGraceMs);
+    assert.deepEqual(screen.at(-1), ['denied', undefined]);
   } finally {
     stop();
   }

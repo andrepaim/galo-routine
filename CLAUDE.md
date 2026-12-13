@@ -4,84 +4,36 @@ Start with the [official Android/Firebase README](README.md) and the [Android bu
 
 ## Official product design
 
-Both Firebase clients use the matchday design: black, white and one gold, the bundled Nunito and Barlow Condensed fonts, and drawn icons instead of interface emoji. Task and reward emoji are family content and stay. Edit `frontend/src/official/ui/` (mounted by `frontend/src/official/App.tsx`) so the Android WebView and the website receive the same change. Do not restyle the shared components in `frontend/src/components/` or `frontend/src/original/` for the official app: the legacy site and the original-design demo use them, and CI pixel-compares the demo. Keep the bottom navigation for Hoje, Prêmios and Notícias. [Official design reference and verification](docs/android/official-design.md) · [Design spec: tokens, measurements and states](docs/android/redesign-instructions.md)
+Both Firebase clients use the matchday design: black, white and one gold, the bundled Nunito and Barlow Condensed fonts, and drawn icons instead of interface emoji. Task and reward emoji are family content and stay. Edit `frontend/src/official/ui/` (mounted by `frontend/src/official/App.tsx`) so the Android WebView and the website receive the same change. Do not restyle the shared components in `frontend/src/components/` or `frontend/src/original/` for the official app: the original-design demo uses them, and CI pixel-compares the demo. Keep the bottom navigation for Hoje, Prêmios and Notícias. [Official design reference and verification](docs/android/official-design.md) · [Design spec: tokens, measurements and states](docs/android/redesign-instructions.md)
 
-## Legacy projects
-
-The instructions below apply to the deprecated self-hosted Node/SQLite server and paired clients. The original-design demo also uses components in `frontend/`. [Legacy operations](docs/legacy-self-hosting.md)
-
-## Tech Stack
-
-- **Backend:** Node.js (v24), Express, better-sqlite3, JWT (cookie-based auth), Google OAuth2
-- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS, Zustand, react-router-dom
-- **Database:** SQLite (WAL mode), file at `backend/galo-routine.db` (or `DB_PATH` env var)
-- **Deploy:** systemd service behind Apache reverse proxy, frontend built to `/var/www/rotinadoatleticano/`
-- **Repo:** git@github.com:andrepaim/galo-routine.git
-
-## Local Development
-
-```bash
-# Backend (port 3200, binds 127.0.0.1)
-cd backend && npm install && npm run dev
-
-# Frontend (Vite dev server)
-cd frontend && npm install && npm run dev
-```
-
-Backend uses `node --watch` for auto-reload. Frontend uses Vite HMR.
-
-## Testing
-
-```bash
-cd backend && npm test          # Jest + supertest
-cd frontend && npm test         # Vitest + testing-library
-cd frontend && npx playwright test  # E2E tests
-```
-
-## Deploy
-
-```bash
-./deploy.sh   # Builds frontend, rsyncs dist/ to /var/www/rotinadoatleticano/
-sudo systemctl restart galo-routine   # Restart backend after changes
-```
-
-- Service: `galo-routine.service`
-- Backend port: 3200 (127.0.0.1 only, behind Apache reverse proxy)
-- Frontend: static files served by Apache from `/var/www/rotinadoatleticano/`
+Pronto is the design source. `pronto/DESIGN.md` declares the official palette, radii and type scale, and `pronto/ir.html` and `pronto/acceptance.md` describe the screens. Change a colour in `DESIGN.md` and run `pronto/generate.py`: Tailwind reads `pronto/generated-spark/design.json`. When a screen or state changes, update the brief, IR, acceptance criteria and `program.cue` together; `generate.py --check` compares them. [Pronto program](pronto/README.md)
 
 ## Architecture
 
-- `backend/src/index.js` -- entry point, starts Express on port 3200
-- `backend/src/app.js` -- Express app setup, middleware, route mounting
-- `backend/src/db.js` -- SQLite connection and schema (auto-creates tables)
-- `backend/src/sse.js` -- Server-Sent Events for real-time family-scoped invalidation
-- `backend/src/middleware/auth.js` -- JWT auth middleware, cookie-based sessions
-- `backend/src/routes/` -- route handlers: auth, family, tasks, periods, completions, rewards, redemptions, galo, canguru
-- `frontend/src/` -- React app (pages, components, lib, constants)
+Firebase Spark has no server code: `firebase/firestore.rules` is the only authority for access, star balances, approvals, rewards and invitations. Every balance change must commit with exactly one new ledger entry.
 
-### Data Model
+- `spark-web/` — website (vanilla JS + Firebase JS SDK, Vite). `src/main.js` runs the session and commands, `src/family.js` the Firestore listeners, `src/parent*.js` the parent panel. It mounts `frontend/src/official/mount.tsx`.
+- `frontend/` — React 19 + TypeScript + Tailwind. `src/official/` is the official UI (`npm run build:official` for the Android WebView). `build:original` is the original-design demo, which reuses `src/components`, `src/pages` and `src/lib` with in-memory data from `src/original/data.ts`.
+- `android/spark/` — Kotlin host for the official UI: native Firebase Auth and Firestore, encrypted offline queue (`SparkOfflineStore.kt`), parent PIN, photo proof. `android/original/` packages the demo.
+- `firebase/` — rules, rule tests, the shared transaction library `task-commands.mjs`, and operator scripts (Admin SDK) for enrollment, publishing, news and backups (`ops/`).
+- `scripts/` — `galo-matches.mjs` (club news and fixtures readers used by the Firebase publishers), the read-only legacy history preview, the Android release signer and the Hosting build.
 
-families -> users, tasks, periods, rewards, galo_schedule, galo_news_state, canguru_sessions
-periods -> completions
-rewards -> redemptions
+The family calendar is São Paulo time. The rules use a fixed UTC−3 offset.
 
-All IDs are nanoid strings. Auth uses Google OAuth with an email allowlist.
+## Tests
 
-## Environment Variables
+```bash
+npm --prefix firebase run test:emulator          # rules and operator scripts (needs Java 21)
+npm --prefix spark-web test                      # web unit tests
+firebase/node_modules/.bin/firebase emulators:exec --config firebase.json --project demo-galo-spark \
+  --only auth,firestore 'npm --prefix spark-web run test:browser'   # web end-to-end
+cd frontend && npx vitest --run                  # React unit tests
+cd frontend && npm run build:original && npx playwright test --config playwright.original.config.ts  # demo pixel comparison (see ci.yml)
+cd android && ./gradlew assembleDebug lintDebug testDebugUnitTest
+python3 pronto/generate.py --check && python3 pronto/test_program.py
+python3 scripts/test-preview-spark-history.py && node --test scripts/galo-matches.test.mjs
+```
 
-Env file: `/etc/galo-routine.env` (mode 600, loaded via systemd `EnvironmentFile`)
+## Retired
 
-- `SESSION_SECRET` -- JWT signing secret
-- `GOOGLE_CLIENT_ID` -- Google OAuth client ID
-- `GOOGLE_CLIENT_SECRET` -- Google OAuth client secret
-- `PUBLIC_URL` -- public base URL (default: https://rotinadoatleticano.duckdns.org)
-- `ALLOWED_EMAILS` -- comma-separated list of allowed Google emails
-- `DB_PATH` -- SQLite database path (default: `backend/galo-routine.db`)
-- `NODE_ENV` -- set to `production` in systemd unit
-
-## Notes
-
-- Backend binds to 127.0.0.1 only; Apache handles TLS and proxying.
-- SSE endpoint at `/api/events` broadcasts invalidation events per family.
-- The `deploy.sh` script preserves the `canguru/` directory in the web root during rsync.
-- SQLite DB has WAL mode and foreign keys enabled.
+The self-hosted Express/SQLite server, its PWA and the paired Android app were removed. Their last release is the `android-1.0.0-rc.1` tag. `scripts/preview-spark-history.py` still reads a SQLite backup of that server for migration.

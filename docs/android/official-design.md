@@ -1,6 +1,6 @@
 # Galo Stars on Android and the web
 
-The official Firebase clients use the matchday design: black, white and one gold, a jersey-stripe motif, the bundled Nunito and Barlow Condensed fonts and a drawn icon set instead of interface emoji. Task and reward emoji are the family's own content and always sit in a tile. Both clients mount the same React application, whose components live in `frontend/src/official/ui/`. The Android host supplies account selection, Firebase data and device actions. Tokens, sizes and states are in the spec. [Official React application](../../frontend/src/official/App.tsx) · [Shared renderer entry point](../../frontend/src/official/mount.tsx) · [Theme and fonts](../../frontend/src/official/theme.css) · [Design spec](redesign-instructions.md)
+The official Firebase clients use the matchday design: black, white and one gold, a jersey-stripe motif, the bundled Nunito and Barlow Condensed fonts and a drawn icon set instead of interface emoji. Task and reward emoji are the family's own content and always sit in a tile. Both clients mount the same React application, whose components live in `frontend/src/official/ui/`. The Android host supplies account selection, Firebase data and device actions. Tokens, sizes and states are in the spec. The palette, radii and type scale are declared in the Pronto design file, from which Tailwind reads the colours. [Pronto design](../../pronto/DESIGN.md) [Official React application](../../frontend/src/official/App.tsx) · [Shared renderer entry point](../../frontend/src/official/mount.tsx) · [Theme and fonts](../../frontend/src/official/theme.css) · [Design spec](redesign-instructions.md)
 
 | Surface | Canonical source and details |
 | --- | --- |
@@ -23,7 +23,7 @@ The official Firebase clients use the matchday design: black, white and one gold
 | Navigation | The bottom bar keeps **Hoje**, **Prêmios** and **Notícias** in that order with drawn icons. The active item has a gold pill behind its icon. The content scrolls above the bar. [Bottom navigation](../../frontend/src/official/ui/BottomNav.tsx) · [Navigation layout](../../frontend/src/official/ui/navigation.css) · [Icons](../../frontend/src/official/ui/Icon.tsx) |
 | Android host | The window, system bars, splash and the WebView before it paints use the pitch colour `#0C0C0D`. The launcher is an adaptive icon: the crest on gold, with the crest as the monochrome layer for themed icons. The splash uses the same icon. The app title is **Galo Stars**. [Colours and theme](../../android/spark/src/main/res/values/styles.xml) · [Splash](../../android/spark/src/main/res/values-v31/styles.xml) · [Launcher icon](../../android/spark/src/main/res/drawable/spark_launcher.xml) · [WebView host](../../android/spark/src/main/java/br/com/andrepaim/galoroutine/SparkWebView.kt) · [Pronto labels](../../pronto/spark.cue) |
 
-The legacy website and the original-design demo keep the earlier look and the shared components in `frontend/src/components/`. Do not restyle those for the official app: CI pixel-compares the demo. [Original demonstration](original-design.md)
+The original-design demo keeps the earlier look and the shared components in `frontend/src/components/`. Do not restyle those for the official app: CI pixel-compares the demo. [Original demonstration](original-design.md)
 
 ## Checking a change
 

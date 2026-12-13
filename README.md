@@ -141,7 +141,6 @@ git clone https://github.com/andrepaim/galo-routine.git
 cd galo-routine
 npm --prefix frontend ci
 cd android
-./prepare-omnishell
 ./gradlew assembleDebug testDebugUnitTest
 ```
 
@@ -153,7 +152,7 @@ The [operator guide](docs/spark-operations.md) covers encrypted local backups, a
 
 ## Existing installations
 
-The self-hosted Node/SQLite server, React PWA and paired Android release candidate are **deprecated**. Keep the existing app and its pending queue when trying Spark, which installs alongside it. Moving a household's history and pending actions requires a separate migration. [Read-only history preview](docs/spark-history-preview.md) · [Legacy installation, backups and operations](docs/legacy-self-hosting.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
+The self-hosted Node/SQLite server, its React PWA and the paired Android release candidate were retired and removed from this repository. Their last release is the `android-1.0.0-rc.1` tag. To bring a household's history from a SQLite backup of that server, start with the read-only preview. [Read-only history preview](docs/spark-history-preview.md) · [Firebase migration plan](docs/firebase-migration-plan.md)
 
 ## License and source
 

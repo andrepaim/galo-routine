@@ -1,12 +1,10 @@
-#!/usr/bin/env node
 /**
  * scripts/galo-matches.mjs
- * Daily cron: fetch Atlético Mineiro fixtures via ESPN API (no key needed),
- * classify them, build suggested rewards, and write to the local REST API.
+ * Fetch Atlético Mineiro fixtures from the ESPN API (no key needed) and club headlines from RSS.
+ * The Firebase publishers in firebase/ import these readers.
  */
 
 import { createHash } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
 
 const ESPN_ATLETICO_ID = '7632';
 const ESPN_LEAGUES = ['bra.1', 'conmebol.libertadores', 'conmebol.sudamericana'];
@@ -32,11 +30,6 @@ function toBRT(isoStr) {
 
 function todayBRT() {
   return new Date(Date.now() + BRT_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-function daysBetween(dateStr) {
-  const ms = new Date(dateStr).getTime() - new Date(todayBRT()).getTime();
-  return Math.round(ms / 86400000);
 }
 
 export function parseNews(xml, defaultSource, now = new Date()) {
@@ -156,79 +149,4 @@ export async function fetchMatches() {
 
   matches.sort((a, b) => a.date.localeCompare(b.date) || a.timeBRT.localeCompare(b.timeBRT));
   return matches;
-}
-
-// ── Build suggested rewards ────────────────────────────────────────────────────
-
-const STATIC_REWARDS = [
-  { type: 'shirt',     name: '👕 Camisa do Galo',         icon: '👕', starCost: 80 },
-  { type: 'fifa',      name: '🎮 2h de FIFA',              icon: '🎮', starCost: 15 },
-  { type: 'videogame', name: '🕹️ 1h de videogame livre',  icon: '🕹️', starCost: 10 },
-];
-
-function buildSuggestedRewards(matches) {
-  const suggested = [...STATIC_REWARDS];
-
-  // Next home match (at Arena MRV)
-  const nextHome = matches.find(m => m.isGaloHome);
-  if (nextHome) {
-    const days = daysBetween(nextHome.date);
-    const dateFmt = nextHome.date.slice(8, 10) + '/' + nextHome.date.slice(5, 7);
-    const opponent = nextHome.away;
-    suggested.unshift({
-      type:       'home_game',
-      name:       `🏟️ Ir ao jogo: Galo x ${opponent} (${dateFmt})`,
-      icon:       '🏟️',
-      starCost:   100,
-      expiresAt:  nextHome.date,
-      matchDate:  nextHome.date,
-      matchTime:  nextHome.timeBRT,
-      competition: nextHome.competition,
-      daysAway:   days,
-    });
-  }
-
-  // Next late weekday game (Mon–Fri, kickoff >= 19:00 BRT)
-  const nextLate = matches.find(m => m.weekday >= 1 && m.weekday <= 5 && parseInt(m.timeBRT) >= 19);
-  if (nextLate) {
-    const opponent = nextLate.isGaloHome ? nextLate.away : nextLate.home;
-    const label = `${nextLate.weekdayPT} às ${nextLate.timeBRT}`;
-    suggested.push({
-      type:      'tv_game',
-      name:      `📺 Ver Galo de noite: x ${opponent} (${label})`,
-      icon:      '📺',
-      starCost:  25,
-      expiresAt: nextLate.date,
-      matchDate: nextLate.date,
-      matchTime: nextLate.timeBRT,
-    });
-  }
-
-  return suggested;
-}
-
-export async function fetchSchedule() {
-  const [matches, news] = await Promise.all([fetchMatches(), fetchGaloNews()]);
-  return { matches: matches.slice(0, 20), news, lastUpdated: new Date().toISOString() };
-}
-
-export { buildSuggestedRewards };
-
-async function main() {
-  const { refreshGaloFeed } = await import('../backend/src/galo-feed.js').then(m => m.default);
-  const data = await refreshGaloFeed();
-  console.log(`[galo-feed] Saved ${data.news.length} headlines and ${data.matches.length} fixtures`);
-  const game = data.suggestedRewards.find(r => r.type === 'home_game');
-  if (game && game.daysAway <= 7 && process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
-    const response = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: game.name }),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!response.ok) throw new Error(`Telegram HTTP ${response.status}`);
-  }
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main().catch(error => { console.error(error.message); process.exitCode = 1; });
 }

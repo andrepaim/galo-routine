@@ -1,99 +1,38 @@
-"""Native asset acceptance against the product's public paths."""
+"""The reviewed Pronto documents and the packaged artifacts the official clients read."""
 import hashlib
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import unittest
 
+from generate import acceptance_ids, read_ir
+
 ROOT = Path(__file__).resolve().parent
 
 
-def tree(node):
-    yield node
-    for child in node.get('items', []):
-        yield from tree(child)
-
-
-class IR(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.screens = {}
-        self.ids = []
-        self.brief_digest = None
-
-    def handle_starttag(self, tag, pairs):
-        attrs = dict(pairs)
-        if 'id' in attrs:
-            self.ids.append(attrs['id'])
-        if attrs.get('data-kind') == 'screen':
-            self.screens[attrs['id']] = attrs['data-route']
-        if attrs.get('name') == 'pronto-brief-sha256':
-            self.brief_digest = attrs.get('content')
-
-
 class ProductContract(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.program = json.loads((ROOT / 'generated/galo.json').read_text())
-        cls.cards = json.loads((ROOT / 'generated/cards.json').read_text())
-        cls.edges = cls.program['transitions']
+    def test_the_ir_cites_the_current_brief_and_every_criterion(self):
+        ir = read_ir()
+        self.assertEqual(ir.brief, hashlib.sha256((ROOT / 'brief.md').read_bytes()).hexdigest())
+        ids = acceptance_ids()
+        self.assertEqual(len(ids), len(set(ids)))
+        cited = {name for screen in ir.screens.values() for path in screen['paths'].values() for name in path['accepts']}
+        self.assertEqual(cited, set(ids))
+        for name, screen in ir.screens.items():
+            for path in screen['paths'].values():
+                self.assertLessEqual(set(path['states']), set(screen['states']), name)
+            self.assertTrue((ROOT / f'shell/screens/{name}.html').is_file(), name)
 
-    def test_every_screen_appears_in_reviewed_ir_and_native_cards(self):
-        ir = IR()
-        ir.feed((ROOT / 'ir.html').read_text())
-        self.assertEqual(ir.brief_digest, hashlib.sha256((ROOT / 'brief.md').read_bytes()).hexdigest())
-        self.assertEqual(len(ir.ids), len(set(ir.ids)))
-        routes = {name: page['route'] for name, page in self.program['screens'].items()}
-        self.assertEqual(ir.screens, routes)
-        self.assertEqual(set(self.cards), set(routes))
-        self.assertEqual({name: card['card']['omnishell_meta']['route'] for name, card in self.cards.items()}, routes)
+    def test_tailwind_reads_the_full_official_palette(self):
+        colors = json.loads((ROOT / 'generated-spark/design.json').read_text())
+        self.assertEqual(set(colors), {'pitch', 'surface', 'raised', 'chalk', 'mist', 'ash', 'gold', 'secondary', 'danger'})
+        self.assertEqual(set(colors['gold']), {'DEFAULT', 'edge', 'ink', 'soft', 'soft-border'})
+        tailwind = (ROOT.parent / 'frontend/tailwind.config.js').read_text()
+        self.assertIn('pronto/generated-spark/design.json', tailwind)
 
-    def test_child_and_parent_paths(self):
-        state = self.program['initial']
-        self.assertEqual(state, 'today')
-        for event, expected in [('complete', 'celebration'), ('advance', 'news'), ('dismiss', 'today')]:
-            state = self.edges[state][event]
-            self.assertEqual(state, expected)
-        self.assertEqual(self.edges['news']['back'], 'today')
-        self.assertTrue(0 < self.program['celebrationDelayMs'] <= 3000)
-        # Every graph entry to a privileged area requires the unlock event at PIN.
-        parent = {'review', 'manage', 'periods'}
-        entries = {(source, event) for source, edges in self.edges.items()
-                   for event, target in edges.items() if target in parent and source not in parent}
-        self.assertEqual(entries, {('pin', 'unlock')})
-        for screen in parent:
-            self.assertEqual(self.edges[screen]['lock'], 'today')
-
-    def test_spark_exposes_canonical_today_labels(self):
-        spark = json.loads((ROOT / 'generated-spark/view.json').read_text())
-        self.assertEqual(set(spark), {'title', 'today'})
-        self.assertEqual(spark['today']['title'], self.program['screens']['today']['title'])
-        self.assertEqual(spark['today']['blocks'][0]['label'], 'Oi, %1$s!')
-        blocks = spark['today']['blocks']
-        self.assertEqual([block['kind'] for block in blocks], ['masthead', 'balance', 'tasks'])
-        for block in blocks:
-            self.assertEqual(set(block), {'kind', 'label'})
-
-    def test_news_card_can_be_hydrated_and_dismissed_without_network(self):
-        cards = {
-            'news': ({'{headline}', '{byline}', '{summary}'}, 'today'),
-            'celebration': ({'{taskName}', '{taskStars}', '{winProgress}', '{submissionState}'}, 'news')
-        }
-        for screen, (expected_bindings, destination) in cards.items():
-            nodes = list(tree(self.cards[screen]['card']['states'][0]['div']))
-            bindings = {n['text'] for n in nodes if n.get('text', '').startswith('{')}
-            self.assertEqual(bindings, expected_bindings)
-            images = [n['image_url'] for n in nodes if n.get('type') == 'image']
-            self.assertTrue(images)
-            images.extend(bg['image_url'] for n in nodes for bg in n.get('background', [])
-                          if bg.get('type') == 'image')
-            for image in images:
-                self.assertTrue(image.startswith('data:image/svg+xml;base64,'))
-            actions = [a['url'] for n in nodes for a in n.get('actions', [])]
-            self.assertEqual(actions, ['pronto://event/NAVIGATE?screen=' + destination])
-        self.assertEqual(self.program['newsFallback']['source'], '')
-        self.assertEqual(self.program['newsFallback']['date'], '')
-        self.assertEqual(self.program['newsFallback']['url'], '')
+    def test_android_labels_cover_every_today_block(self):
+        view = json.loads((ROOT / 'generated-spark/view.json').read_text())
+        self.assertEqual([block['kind'] for block in view['today']['blocks']], ['masthead', 'balance', 'tasks'])
+        self.assertIn('%1$s', view['today']['blocks'][0]['label'])
 
 
 if __name__ == '__main__':

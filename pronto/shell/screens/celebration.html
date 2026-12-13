@@ -1,20 +1,7 @@
-<section class="screen" id="celebration-card" data-screen="celebration" aria-live="polite">
-  <header id="victory-titlebar">
-    <h1 id="celebration-title">Golaço!</h1>
-    <img id="celebration-crest" src="atletico-badge.svg" width="36" height="36" alt="Atlético Mineiro">
-  </header>
-  <section id="task-receipt">
-    <section id="task-details">
-      <p id="task-name" data-text="{taskName}"></p>
-      <header id="task-award">
-        <output id="task-stars" data-text="{taskStars}"></output>
-        <p id="pending-note" data-text="{submissionState}"></p>
-      </header>
-      <p id="win-progress" data-text="{winProgress}"></p>
-    </section>
-  </section>
-  <a id="advance-story" data-route="news">
-    <span id="advance-label">Ver notícia do Galo</span>
-    <span id="advance-arrow" aria-hidden="true">→</span>
-  </a>
+<section class="screen" data-screen="celebration" aria-live="polite">
+  <h1 data-text="{cheer}">É Galo!</h1>
+  <p data-text="{taskName}"></p>
+  <output data-text="{taskStars}"></output>
+  <p data-text="{submissionState}"></p>
+  <a data-route="news">Ver notícia do Galo</a>
 </section>

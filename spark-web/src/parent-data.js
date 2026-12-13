@@ -23,8 +23,23 @@ export function parentData(db, familyId, user, valid) {
       const old = (await tx.get(ref)).data();
       assertCurrent(valid);
       if ((old?.revision ?? 0) !== revision || old?.archived) throw Error('Revision conflict');
-      if (type.startsWith('archive')) {
+      if (type.startsWith('archive') && old) {
         tx.update(ref, { archived: true, revision: revision + 1 });
+        return;
+      }
+      if (type.startsWith('archive')) {
+        // A prize published before the managed catalog has no catalog document yet. Archive it by
+        // creating one at its published price, as the rules require and as Android does.
+        if (!reward) throw Error('Revision conflict');
+        const published = (await tx.get(path('rewardOffers', id))).data();
+        const view = (await tx.get(path('views', 'rewards'))).data();
+        const item = Array.isArray(view?.items) ? view.items.find(row => row?.id === id) : undefined;
+        if (!item || !Number.isSafeInteger(published?.starCost)) throw Error('Revision conflict');
+        tx.set(ref, {
+          name: item.name, emoji: typeof item.emoji === 'string' && item.emoji.trim() ? item.emoji : '🎁',
+          description: typeof item.description === 'string' ? item.description : '',
+          starCost: published.starCost, archived: true, revision: revision + 1,
+        });
         return;
       }
       const fields = { name, emoji, archived: false, revision: revision + 1 };

@@ -1,5 +1,6 @@
 package br.com.andrepaim.galoroutine
 
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -119,6 +120,26 @@ private fun opensFor(window: DocumentSnapshot, now: Instant): Boolean {
 }
 
 internal enum class SparkSubmission { FRESH, ACKNOWLEDGED, CHANGED, CLOSED, UNAVAILABLE, DENIED, PROOF_MISMATCH }
+
+/**
+ * Whether a failed attempt to send a saved task can succeed later without changes. Connectivity,
+ * quota and contention failures can. Validation failures and unexpected document contents repeat
+ * on every attempt, so the queue must drop that item instead of retrying it ahead of the others.
+ */
+internal fun queuedTaskRetryable(error: Throwable): Boolean = when (error) {
+    is FirebaseFirestoreException -> error.code in setOf(
+        FirebaseFirestoreException.Code.UNAVAILABLE, FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+        FirebaseFirestoreException.Code.ABORTED, FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+        FirebaseFirestoreException.Code.CANCELLED, FirebaseFirestoreException.Code.INTERNAL,
+        FirebaseFirestoreException.Code.UNKNOWN,
+    )
+    is FirebaseNetworkException, is java.io.IOException -> true
+    else -> false
+}
+
+/** Delay before the next attempt after [failures] consecutive unsuccessful ones: 5 s doubling to 5 min. */
+internal fun queueRetryDelayMs(failures: Int): Long =
+    (5_000L shl (failures - 1).coerceIn(0, 6)).coerceAtMost(300_000L)
 
 internal enum class SparkWithdrawal { WITHDRAWN, ACKNOWLEDGED, STALE, DENIED }
 

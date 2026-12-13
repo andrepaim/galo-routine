@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs';
+
+// The official palette comes from pronto/DESIGN.md. Edit it there and run pronto/generate.py.
+const official = JSON.parse(readFileSync(new URL('../pronto/generated-spark/design.json', import.meta.url), 'utf8'));
+
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: { relative: true, files: ['./index.html', './src/**/*.{ts,tsx}'] },
+  content: { relative: true, files: ['./src/**/*.{ts,tsx}'] },
   theme: {
     extend: {
       colors: {
@@ -16,22 +21,8 @@ export default {
         'accent-green': '#2ECC71',
         'accent-red': '#E63946',
         'accent-green-container': 'rgba(46, 204, 113, 0.2)',
-        // Official app ("matchday kit"), see docs/android/redesign-instructions.md
-        pitch: '#0C0C0D',
-        surface: '#18181A',
-        raised: '#232326',
-        chalk: { DEFAULT: '#F6F4EE', ink: '#55534D', track: '#D9D6CC' },
-        mist: '#B4B2AB',
-        ash: '#8F8D86',
-        gold: {
-          DEFAULT: '#FFC72C',
-          edge: '#B07C00',
-          ink: '#1A1400',
-          soft: '#E0B64A',
-          'soft-border': '#B8922A',
-        },
-        secondary: { DEFAULT: '#2C2C30', edge: '#1B1B1E' },
-        danger: '#FF7A6B',
+        // Official app ("matchday kit"): pitch, surface, raised, chalk, mist, ash, gold, secondary, danger.
+        ...official,
       },
       fontFamily: {
         display: ['Nunito Variable', 'Segoe UI', 'system-ui', 'sans-serif'],

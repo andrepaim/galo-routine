@@ -55,20 +55,16 @@ jobs:
         working-directory: .
         run: firebase/node_modules/.bin/firebase --config firebase.json emulators:exec --only auth,firestore --project demo-galo-spark 'npm --prefix spark-web run test:browser'
 
-  backend-tests:
+  scripts:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install dependencies
-        run: cd backend && npm ci
-      - name: Run tests
-        run: cd backend && npm test
       - name: Check read-only history preview with synthetic data
         run: python3 scripts/test-preview-spark-history.py
-      - name: Test headline refresh and fallback
+      - name: Test headline parsing
         run: node --test scripts/galo-matches.test.mjs
 
   frontend-tests:
@@ -83,7 +79,7 @@ jobs:
       - name: Run unit tests
         run: cd frontend && npm test -- --run
 
-  e2e-tests:
+  original-design:
     # Playwright 1.58.2 supports Ubuntu 24.04 for Chromium.
     runs-on: ubuntu-24.04
     steps:
@@ -91,14 +87,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Install backend deps
-        run: cd backend && npm ci
       - name: Install frontend deps
         run: cd frontend && npm ci
       - name: Install Playwright
         run: cd frontend && npx playwright install --with-deps chromium
-      - name: Run E2E tests
-        run: cd frontend && npx playwright test
       - name: Check out the web reference used for the design comparison
         uses: actions/checkout@v4
         with:

@@ -43,11 +43,10 @@ With an empty routine, **Montar rotina** opens the parent unlock. In the panel, 
 
 Use the dedicated `galo-routine-spark` project. Google is the enabled identity provider. The registered Android package is `br.com.andrepaim.galoroutine.spark`. Register the release SHA-1 and SHA-256, then download the matching updated Android SDK configuration after enabling Google sign-in. The file includes a web OAuth client as well as the Android client. Keep signing credentials outside the checkout. [Firebase Android sign-in](https://firebase.google.com/docs/auth/android/google-signin)
 
-From the repository root, prepare the Android runtime and build with a configured Android SDK and JDK 21:
+From the repository root, build with a configured Android SDK and JDK 21:
 
 ```sh
 npm --prefix frontend ci
-android/prepare-omnishell
 cd android
 ./gradlew -PgaloSpark=true -PgaloSparkFirebaseConfig=/absolute/path/google-services.json :spark:testDebugUnitTest :spark:lintDebug :spark:assembleRelease
 ```

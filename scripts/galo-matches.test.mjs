@@ -1,9 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createRequire } from 'node:module';
 import { parseNews } from './galo-matches.mjs';
 
 function story(title, date, url) {
@@ -23,26 +19,4 @@ test('headlines keep a stable identity, source and publication date, even when a
   assert.equal(item.summary, '');
   assert.equal(item.publishedAt, now.toISOString());
   assert.equal(item.id, parseNews(valid, 'Fonte', now)[0].id);
-});
-
-test('an RSS outage preserves the last saved headline across server restarts', async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), 'galo-feed-test-'));
-  process.env.DB_PATH = join(dir, 'test.db');
-  const { default: db } = await import('../backend/src/db.js');
-  const { default: feed } = await import('../backend/src/galo-feed.js');
-  t.after(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
-  const rss = story('Manchete de teste', new Date().toUTCString(), 'https://example.org/a');
-  let up = true;
-  t.mock.method(globalThis, 'fetch', async url => {
-    if (String(url).includes('espn.com')) return Response.json({ events: [] });
-    return new Response(up ? rss : '', {status: up ? 200 : 503});
-  });
-  const first = await feed.refreshGaloFeed();
-  assert.equal(first.news[0].title, 'Manchete de teste');
-  up = false;
-  await assert.rejects(feed.refreshGaloFeed(), /unavailable/);
-  const Sqlite = createRequire(new URL('../backend/package.json', import.meta.url))('better-sqlite3');
-  const reopened = new Sqlite(process.env.DB_PATH, {readonly:true});
-  try { assert.deepEqual(JSON.parse(reopened.prepare('SELECT data FROM club_feed').get().data), first); }
-  finally { reopened.close(); }
 });

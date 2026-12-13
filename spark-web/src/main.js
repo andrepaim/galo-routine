@@ -224,10 +224,9 @@ async function start() {
       };
       taskResult = { requestId, ok: false, message: messages[error.code] };
     } finally {
-      if (sameFamily(scope)) {
-        taskInFlight = undefined;
-        show('today', screen.family);
-      }
+      // A newer command may own the guard after the screen reset during this one.
+      if (taskInFlight === requestId) taskInFlight = undefined;
+      if (sameFamily(scope)) show('today', screen.family);
     }
   }
 
@@ -259,10 +258,8 @@ async function start() {
       withdrawalResult = { requestId, ok: false, message: ['stale-submission', 'permission-denied'].includes(error.code)
         ? 'Este envio mudou ou já foi revisado.' : undefined };
     } finally {
-      if (current()) {
-        taskInFlight = undefined;
-        show('today', screen.family);
-      }
+      if (taskInFlight === requestId) taskInFlight = undefined;
+      if (current()) show('today', screen.family);
     }
   }
 
@@ -290,10 +287,9 @@ async function start() {
       if (!sameFamily(scope)) return;
       rewardResult = { requestId, ok: false, message: error.code === 'out-of-stock' ? 'O prêmio está sem estoque.' : undefined };
     } finally {
-      if (sameFamily(scope)) {
-        rewardInFlight = undefined;
-        show('today', screen.family);
-      }
+      // A newer command may own the guard after the screen reset during this one.
+      if (rewardInFlight === requestId) rewardInFlight = undefined;
+      if (sameFamily(scope)) show('today', screen.family);
     }
   }
 
