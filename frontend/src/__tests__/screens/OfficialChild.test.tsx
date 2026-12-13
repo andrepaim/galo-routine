@@ -187,14 +187,16 @@ it('reports a failed unlock on the page after the sheet closed and inside the sh
   const { update } = host(withReview({ status: 'locked' }));
   fireEvent.click(screen.getByRole('button', { name: 'Conta e opções' }));
   fireEvent.click(screen.getByRole('button', { name: 'Área dos pais' }));
-  update(withReview({ status: 'unlocking' }));
+  update(withReview({ status: 'unlocking', message: 'Verificando acesso dos pais…' }));
+  expect(screen.getByRole('status')).toHaveTextContent('Verificando acesso dos pais…');
   update(withReview({ status: 'locked', message: 'Credencial não confirmada.' }));
   expect(screen.getByRole('alert')).toHaveTextContent('Credencial não confirmada.');
   fireEvent.click(screen.getByRole('button', { name: 'Conta e opções' }));
   const alerts = screen.getAllByRole('alert');
   expect(alerts).toHaveLength(1);
   expect(within(screen.getByRole('dialog')).getByRole('alert')).toHaveTextContent('Credencial não confirmada.');
-  update(withReview({ status: 'unlocking' }));
+  update(withReview({ status: 'unlocking', message: 'Aguardando confirmação do Google…' }));
+  expect(within(screen.getByRole('dialog')).getByRole('status')).toHaveTextContent('Aguardando confirmação do Google…');
   expect(screen.getByRole('button', { name: 'Área dos pais' })).toBeDisabled();
 });
 

@@ -35,11 +35,11 @@ function Row({ icon, id, disabled, chevron, onClick, children }: {
 
 /** Bottom sheet behind the crest: parents' area, refresh and sign-out (redesign 5.8). */
 export function AccountSheet({ review, onClose, onOpenReview, onProgress, onRefresh, onSignOut }: AccountSheetProps) {
-  const lockMessage = review?.status === 'locked' ? review.message : undefined;
+  const accessMessage = review?.status === 'locked' || review?.status === 'unlocking' ? review.message : undefined;
   return (
     <Sheet label="Conta e opções" onClose={onClose} className="flex flex-col gap-2 px-5">
-      {lockMessage && (
-        <StatusLine tone="error" className="px-1 pb-1">{lockMessage}</StatusLine>
+      {accessMessage && (
+        <StatusLine tone={review?.status === 'locked' ? 'error' : 'info'} className="px-1 pb-1">{accessMessage}</StatusLine>
       )}
       {review && (
         <Row icon="lock" chevron disabled={review.status === 'unlocking'} onClick={onOpenReview}>Área dos pais</Row>

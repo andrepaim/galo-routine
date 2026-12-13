@@ -19,9 +19,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "GaloRoutine"
-// Unqualified builds target Spark. Existing scripts can still select a module by task path.
-val requestedModules = gradle.startParameter.taskNames.map { it.removePrefix(":").substringBefore(':', "") }
-val original = providers.gradleProperty("galoOriginal").orNull == "true" || "original" in requestedModules
-val spark = providers.gradleProperty("galoSpark").orNull == "true" || "spark" in requestedModules
-if (spark || !original) include(":spark")
-if (original) include(":original")
+include(":spark")

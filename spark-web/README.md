@@ -18,7 +18,7 @@ npm --prefix spark-web ci
 sh scripts/build-hosting.sh
 ```
 
-O `firebase.json` da raiz serve `spark-web/dist`. A raiz usa a autenticação oficial. A comparação independente de design continua em `/original/`. Cada instalação lê o registro público do aplicativo web do próprio Hosting em `/__/firebase/init.json`. Registre um aplicativo web no projeto Galo, habilite Google no Firebase Authentication e confirme o domínio do Hosting na lista de domínios autorizados. Siga o guia do Firebase para liberar a conta e publicar tarefas, prêmios e notícias. [Cadastro e publicação](../firebase/README.md) · [Configuração automática do Hosting](https://firebase.google.com/docs/hosting/reserved-urls#sdk_auto-configuration)
+O `firebase.json` da raiz serve `spark-web/dist`. A raiz usa a autenticação oficial. Cada instalação lê o registro público do aplicativo web do próprio Hosting em `/__/firebase/init.json`. Registre um aplicativo web no projeto Galo, habilite Google no Firebase Authentication e confirme o domínio do Hosting na lista de domínios autorizados. Siga o guia do Firebase para liberar a conta e publicar tarefas, prêmios e notícias. [Cadastro e publicação](../firebase/README.md) · [Configuração automática do Hosting](https://firebase.google.com/docs/hosting/reserved-urls#sdk_auto-configuration)
 
 ## Verificação local
 

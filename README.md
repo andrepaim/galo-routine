@@ -130,7 +130,7 @@ Galo Stars checks for new headlines hourly. After a task, the most recent story 
   <a href="screenshots/spark/premios-spark6.png"><img src="screenshots/spark/premios-spark6.png" width="250" alt="Prêmios with Resgatar on affordable prizes, a locked prize with its progress, and requests marked Pedido!, Aprovado and Pedido recusado"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. To try a routine without enrolling a Google account, open the separate demo, which keeps the earlier web design. [Try the demo](https://galo-routine-spark.web.app/original/) · [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.16/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.16/official-design.html)
 
 ## Build from source
 

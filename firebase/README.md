@@ -115,7 +115,7 @@ Use `--action revoke` with the same role and UID to remove access. The child acc
 
 ### Official child screens
 
-The signed-in Android client and website use the original web presentation. Task confirmations persist through the task commands above. The star celebration leads to a credited club article. A pending reward request leaves the balance unchanged until it is reviewed.
+The signed-in Android client and website share the React screens in `frontend/src/official`. Task confirmations persist through the task commands above. The star celebration leads to a credited club article. A pending reward request leaves the balance unchanged until it is reviewed.
 
 The trusted operator can populate the enrolled synthetic household’s task icons, schedule and reward catalog, and refresh the shared club headlines. If the upstream news feed returns no stories, the last published headlines remain available with their original publication dates.
 

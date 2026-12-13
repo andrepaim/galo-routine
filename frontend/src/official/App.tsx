@@ -356,7 +356,7 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
     ? [labels?.todayHeadline || `Oi, ${today.avatar ? today.childName : today.childName.split(' ')[0]}!`, dayFormat.format(new Date())]
     : tabHeadings[tab];
   const review = offline ? undefined : snapshot.review;
-  const lockMessage = review?.status === 'locked' ? review.message : undefined;
+  const accessMessage = review?.status === 'locked' || review?.status === 'unlocking' ? review.message : undefined;
   const nextTask = today.tasks.find(task => taskRowState(task) === 'pending');
   const finishedCount = today.tasks.filter(finished).length;
 
@@ -376,8 +376,9 @@ function FamilyRoutine({ snapshot, dispatch }: { snapshot: ReadySnapshot; dispat
           {error && !proofFailure && <StatusLine tone="error">{error}</StatusLine>}
           {withdrawn && <StatusLine tone="success">Envio retirado.</StatusLine>}
           {taskSyncNotice && taskSyncNotice !== error && <StatusLine tone="error">{taskSyncNotice}</StatusLine>}
-          {/* An unlock that fails after the sheet closed is reported here; inside the sheet when it is open. */}
-          {lockMessage && !account && <StatusLine tone="error">{lockMessage}</StatusLine>}
+          {accessMessage && !account && (
+            <StatusLine tone={review?.status === 'locked' ? 'error' : 'info'}>{accessMessage}</StatusLine>
+          )}
           {taskBusy && <p role="status" className="sr-only">{withdrawRequest ? 'Retirando envio…' : 'Enviando tarefa…'}</p>}
           <div key={tab} className="flex flex-col gap-4">
             {tab === todayTab && (today.tasks.length === 0 ? (

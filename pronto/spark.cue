@@ -1,6 +1,6 @@
 package galo
 
-// Pronto supplies the official client's labels. The original web components
+// Pronto supplies the official client's labels. The React components
 // define the shared layout, color, typography and animation for both clients.
 sparkAndroid: {
 	title: "Galo Stars"

@@ -726,3 +726,77 @@ test('a phone browser that hides the tab behind the Google popup still opens the
     await deleteApp(admin);
   }
 });
+
+// Pause just the Firestore stream. The browser and Google popup stay online.
+async function setFirestoreNetwork(page, online, afterPopup = false) {
+  await page.evaluate(async ({ enabled, afterPopup }) => {
+    const url = performance.getEntriesByType('resource').find(r => r.name.includes('/firebase_firestore.js')).name;
+    const { disableNetwork, enableNetwork, getFirestore } = await import(url);
+    const db = getFirestore();
+    if (!afterPopup) return (enabled ? enableNetwork : disableNetwork)(db);
+    // A new Google credential can restart the watch after the popup has already succeeded.
+    window.streamPaused = new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (!/Verificando acesso dos pais|Painel dos Pais/.test(document.body.innerText)) return;
+        observer.disconnect();
+        resolve(disableNetwork(db));
+      });
+      observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+  }, { enabled: online, afterPopup });
+}
+
+for (const { revoked, afterPopup } of [{}, { revoked: true }, { afterPopup: true }]) {
+  test(`Firestore reconnect ${afterPopup ? 'after' : 'during'} Google reauthentication with ${revoked ? 'revoked' : 'active'} access`, async ({ page, context }) => {
+    const admin = initializeApp({ projectId: project });
+    try {
+      const db = getFirestore(admin);
+      const address = 'returning-' + randomUUID() + '@example.invalid';
+      const { send, family } = await inviteFamily(db);
+      await send(address, true);
+      await openInviteBrowser(page, context);
+      await chooseAccount(page, address);
+      await page.getByRole('button', { name: 'Aceitar convite' }).click();
+      const child = page.getByRole('heading', { name: 'Oi, Pessoa!' });
+      await expect(child).toBeVisible();
+      await page.reload();
+      await expect(child).toBeVisible();
+      const sheet = await openAccount(page);
+      const opening = page.waitForEvent('popup');
+      await sheet.getByText('Área dos pais').click();
+      const popup = await opening;
+      await popup.waitForLoadState('domcontentloaded');
+      await setFirestoreNetwork(page, false, afterPopup);
+      const closed = popup.waitForEvent('close');
+      await popup.getByText(address, { exact: false }).first().click();
+      await closed;
+      if (afterPopup) await page.evaluate(() => window.streamPaused);
+      const checking = page.getByText('Verificando acesso dos pais…');
+      await expect(checking).toBeVisible();
+      const panel = page.getByText('Painel dos Pais');
+      await expect(panel).toHaveCount(0);
+      if (revoked) {
+        const { uid } = await getAuth(admin).getUserByEmail(address);
+        await family.collection('reviewers').doc(uid).update({ active: false });
+      }
+      await setFirestoreNetwork(page, true);
+      await expect(checking).toHaveCount(0);
+      if (revoked) {
+        await expect(child).toBeVisible();
+        await expect(panel).toHaveCount(0);
+        await expect((await openAccount(page)).getByText('Área dos pais')).toHaveCount(0);
+      } else {
+        await expect(panel).toBeVisible();
+        await expect(page.getByText('Gerenciar tarefas')).toBeVisible();
+        // A later interruption must lock an already open panel, even after recovery.
+        await setFirestoreNetwork(page, false);
+        await expect(child).toBeVisible();
+        await setFirestoreNetwork(page, true);
+        await expect((await openAccount(page)).getByText('Área dos pais')).toBeEnabled();
+        await expect(panel).toHaveCount(0);
+      }
+    } finally {
+      await deleteApp(admin);
+    }
+  });
+}

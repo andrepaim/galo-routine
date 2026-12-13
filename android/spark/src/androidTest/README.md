@@ -14,7 +14,7 @@ In a second terminal, set `ANDROID_SERIAL` to a disposable Android emulator from
 ```sh
 adb reverse tcp:9099 tcp:9099
 adb reverse tcp:8085 tcp:8085
-android/gradlew -p android -PgaloSpark=true -PgaloSparkEmulatorTest=true \
+android/gradlew -p android -PgaloSparkEmulatorTest=true \
   :spark:assembleDebug :spark:assembleDebugAndroidTest
 adb install -r -t android/spark/build/outputs/apk/debug/spark-debug.apk
 adb install -r -t android/spark/build/outputs/apk/androidTest/debug/spark-debug-androidTest.apk

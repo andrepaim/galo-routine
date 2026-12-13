@@ -39,10 +39,6 @@ ANDROID_SERIAL=emulator-5554 ./gradlew -PgaloSparkEmulatorTest=true :spark:conne
 
 [Guia da edição Spark](../docs/android/spark-preview.md)
 
-## Demonstração do design original
-
-O módulo opcional `:original` usa dados fictícios em memória para demonstrar as tarefas com emojis, as estrelas animadas e a manchete. O menu oferece **Hoje**, **Prêmios** e **Notícias**. [APK e instruções de build](../docs/android/original-design.md)
-
 ## Aplicativo legado pareado
 
 O módulo `:app`, que se conectava ao servidor próprio descontinuado, foi removido. O servidor também foi removido. A última versão de ambos está na tag `android-1.0.0-rc.1`.
