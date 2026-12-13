@@ -1,16 +1,16 @@
 <div align="center">
   <img src="docs/android/galo-estrela.svg" width="72" height="72" alt="Galo Stars app icon">
-  <h1>Rotina do Atleticano</h1>
-  <p><strong>A daily routine for a young Galo fan.</strong></p>
+  <h1>Galo Stars</h1>
+  <p><strong>A rotina do pequeno atleticano.</strong></p>
   <p>Finish a task, celebrate with gold stars and catch a headline from Atlético Mineiro.</p>
   <p>
-    <a href="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-routine/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
+    <a href="https://github.com/andrepaim/galo-stars/actions/workflows/android.yml"><img src="https://github.com/andrepaim/galo-stars/actions/workflows/android.yml/badge.svg?branch=master" alt="Android build and tests"></a>
   </p>
-  <p><a href="https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.16"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
+  <p><a href="https://github.com/andrepaim/galo-stars/releases/tag/android-1.0.0-spark.17"><strong>Get the Android APK</strong></a> · <a href="#get-started">Getting started</a> · <a href="#build-from-source">Build from source</a></p>
 </div>
 
 <p align="center">
-  <a href="screenshots/spark/entrar-spark6.png"><img src="screenshots/spark/entrar-spark6.png" width="270" alt="Galo Stars sign-in with black and white stripes, the CAM crest on a gold-ringed disc and Entrar com Google"></a>
+  <a href="screenshots/spark/entrar-spark17.png"><img src="screenshots/spark/entrar-spark17.png" width="270" alt="Galo Stars sign-in with black and white stripes, the CAM crest on a gold-ringed disc and Entrar com Google"></a>
   <a href="screenshots/spark/hoje-spark15.png"><img src="screenshots/spark/hoje-spark15.png" width="270" alt="Hoje greets Guga with an avatar and a 23-star balance. Two of six tasks are finished."></a>
 </p>
 
@@ -18,11 +18,11 @@ I built this for my son, an Atlético Mineiro supporter. Packing a school bag an
 
 ## Get started
 
-The official Android app appears on your phone as **Galo Stars**. The Android app and companion website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
+The Galo Stars Android app and website share the same black, white and gold interface and the same family data through Firebase Authentication and Cloud Firestore.
 
-1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-routine/releases/tag/android-1.0.0-spark.16)
+1. On Android 11 or later, install the signed APK. It updates an existing Spark installation in place. [Download the Android release](https://github.com/andrepaim/galo-stars/releases/tag/android-1.0.0-spark.17)
 2. Connect to the internet, tap **Entrar com Google**, and choose the account enrolled for your family. The operator enrolls the first owner. To add a family member, the owner opens **Área dos pais → Convidar para a família** on Android, enters the Google email and selects **Filho** or **Responsável**. The person has 24 hours to sign in and accept on Android or the web. No email is sent. [Enrollment guide](firebase/README.md)
-3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-routine-spark.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
+3. Open **Hoje** to see the day's tasks, progress and star balance. The same Google account can open the routine from a browser. [Open Galo Stars on the web](https://galo-stars.web.app/) · [Android pilot guide](docs/android/spark-preview.md)
 4. On Android, open **Hoje** online before going offline. Tasks confirmed from the saved routine show **Aguardando sincronização** and upload when you reopen the app with a connection. A parent approves the task before the stars appear in the balance. [Using the saved routine](docs/android/spark-preview.md#complete-a-task-offline-on-android)
 
 <p align="center">
@@ -87,7 +87,7 @@ On the adult’s Android phone, sign in with the Google account enrolled as the 
 
 ## Parent dashboard on the web
 
-On [Galo Stars](https://galo-routine-spark.web.app/), open the crest, choose **Área dos pais** and confirm the same Google account in the popup. An enrolled parent can review submissions and private evidence, edit tasks and prizes, approve and deliver redemptions, and refund approved requests before delivery. Owners can also update the player, invite a member and remove access. Switching tabs or leaving the page locks the panel. The session lasts up to 15 minutes. Use a separate Google account for a child.
+On [Galo Stars](https://galo-stars.web.app/), open the crest, choose **Área dos pais** and confirm the same Google account in the popup. An enrolled parent can review submissions and private evidence, edit tasks and prizes, approve and deliver redemptions, and refund approved requests before delivery. Owners can also update the player, invite a member and remove access. Switching tabs or leaving the page locks the panel. The session lasts up to 15 minutes. Use a separate Google account for a child.
 
 ## Set up and deliver a reward
 
@@ -130,15 +130,15 @@ Galo Stars checks for new headlines hourly. After a task, the most recent story 
   <a href="screenshots/spark/premios-spark6.png"><img src="screenshots/spark/premios-spark6.png" width="250" alt="Prêmios with Resgatar on affordable prizes, a locked prize with its progress, and requests marked Pedido!, Aprovado and Pedido recusado"></a>
 </p>
 
-The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-routine/releases/download/android-1.0.0-spark.16/official-design.html)
+The screenshots are browser captures of the interface bundled in the APK, at phone size, with a fictional household. [Official design reference](docs/android/official-design.md) · [Illustrated HTML guide](https://github.com/andrepaim/galo-stars/releases/download/android-1.0.0-spark.17/official-design.html)
 
 ## Build from source
 
 Kotlin handles Android sign-in and Firebase access. The APK bundles the official React screens and gets its routine labels from Pronto. Use Node.js 22, JDK 21, Android SDK platform 36 and Build Tools 35.0.0. Set `ANDROID_HOME` to your SDK directory or set `sdk.dir` in `android/local.properties`.
 
 ```sh
-git clone https://github.com/andrepaim/galo-routine.git
-cd galo-routine
+git clone https://github.com/andrepaim/galo-stars.git
+cd galo-stars
 npm --prefix frontend ci
 cd android
 ./gradlew assembleDebug testDebugUnitTest

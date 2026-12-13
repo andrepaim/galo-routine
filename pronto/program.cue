@@ -71,7 +71,7 @@ code: pronto.#App & {
 		description: "Tarefas, estrelas, prêmios e notícias do Galo para a família."
 		targets:     ["pages"]
 		i18n:        {default: "pt-BR", locales: "pt-BR": path: "pt-br", catalogues: "messages/pt-BR.json": {}}
-		ir:          {source: "ir.html", sha256: "8745f8d188ee995e15fd4661724a623775f171c31ed820990813eeaf11546abc"}
+		ir:          {source: "ir.html", sha256: "ab03d89dbe311bf1d034059fd6289fe7933ca3eea1f6235740faf17b0f1fb81b"}
 	}
 }
 

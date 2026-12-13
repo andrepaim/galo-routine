@@ -18,5 +18,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GaloRoutine"
+rootProject.name = "GaloStars"
 include(":spark")

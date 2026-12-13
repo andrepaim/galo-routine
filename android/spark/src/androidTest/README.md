@@ -1,4 +1,4 @@
-# Spark native Firebase emulator test
+# Galo Stars native Firebase emulator test
 
 The tests use simulated Google identities to exercise native Firebase sign-in, the active household’s Hoje screen, revocation, and switching accounts on the same Android emulator. The parent review test uses separate child and reviewer identities. The opt-in debug APK uses the separate package `br.com.andrepaim.galoroutine.spark.emulatortest`. Its cleartext exception is limited to loopback. [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth) · [Android network security configuration](https://developer.android.com/privacy-and-security/security-config)
 

@@ -1,6 +1,6 @@
 # Galo Stars na web
 
-O site e o APK oficial usam as mesmas telas de Hoje, Prêmios e Notícias. O Google autentica a conta e o Firestore confirma o vínculo ativo antes de exibir a rotina da família. Sair encerra as assinaturas e descarta o cache em memória. Ao perder a conexão, o app oculta a rotina até o servidor confirmar o vínculo novamente.
+O [Galo Stars na web](https://galo-stars.web.app/) e o APK oficial usam as mesmas telas de Hoje, Prêmios e Notícias. O Google autentica a conta e o Firestore confirma o vínculo ativo antes de exibir a rotina da família. Sair encerra as assinaturas e descarta o cache em memória. Ao perder a conexão, o app oculta a rotina até o servidor confirmar o vínculo novamente.
 
 Hoje aceita envios para tarefas publicadas na data de São Paulo. O envio concluído aciona a comemoração, com o visto dourado e a explosão de estrelas, e abre uma manchete do Galo. A tarefa fica como Aguardando aprovação, e o saldo muda quando um responsável aprova. Em Prêmios, Resgatar registra um pedido pendente no catálogo da família. O cartão mostra Pedido!, Aprovado, Prêmio entregue ou Pedido recusado, e o saldo permanece disponível para consulta. Notícias destaca uma manchete, lista as demais em Mais notícias e abre os links das fontes publicadas. O brasão no topo abre Atualizar e Sair.
 
@@ -18,7 +18,7 @@ npm --prefix spark-web ci
 sh scripts/build-hosting.sh
 ```
 
-O `firebase.json` da raiz serve `spark-web/dist`. A raiz usa a autenticação oficial. Cada instalação lê o registro público do aplicativo web do próprio Hosting em `/__/firebase/init.json`. Registre um aplicativo web no projeto Galo, habilite Google no Firebase Authentication e confirme o domínio do Hosting na lista de domínios autorizados. Siga o guia do Firebase para liberar a conta e publicar tarefas, prêmios e notícias. [Cadastro e publicação](../firebase/README.md) · [Configuração automática do Hosting](https://firebase.google.com/docs/hosting/reserved-urls#sdk_auto-configuration)
+O `firebase.json` da raiz serve `spark-web/dist`. A raiz usa a autenticação oficial. Cada instalação lê o registro público do aplicativo web do próprio Hosting em `/__/firebase/init.json`. Registre um aplicativo web no projeto do Galo Stars, habilite Google no Firebase Authentication e confirme o domínio do Hosting na lista de domínios autorizados. Siga o guia do Firebase para liberar a conta e publicar tarefas, prêmios e notícias. [Cadastro e publicação](../firebase/README.md) · [Configuração automática do Hosting](https://firebase.google.com/docs/hosting/reserved-urls#sdk_auto-configuration)
 
 ## Verificação local
 

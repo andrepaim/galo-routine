@@ -1,4 +1,4 @@
-# Galo Routine on Firebase Spark
+# Galo Stars on Firebase Spark
 
 Firebase Authentication handles Google sign-in. Firestore stores the family’s Hoje view, recurring routine tasks, dated assignments, submissions, review decisions and star credits. Firebase Hosting serves the web app. The official Android and web clients show the child’s tasks, submit them for review, open sourced club headlines and accept reward requests.
 
@@ -86,6 +86,12 @@ npm --prefix firebase ci
 npm --prefix spark-web ci
 npm --prefix frontend ci
 firebase/node_modules/.bin/firebase deploy --only firestore:rules,hosting --project "${GALO_SPARK_PROJECT_ID:?Set the dedicated Spark project ID}"
+```
+
+The public Galo Stars address is [galo-stars.web.app](https://galo-stars.web.app/). After deploying to the default site in the dedicated project, copy that Hosting version to the branded site. Keep both domains authorized in Firebase Authentication so existing bookmarks still work. A browser may ask for sign-in again on the new domain.
+
+```sh
+firebase/node_modules/.bin/firebase hosting:clone galo-routine-spark:live galo-stars:live --project galo-routine-spark
 ```
 
 An invited tester first signs in with Google. The operator confirms the tester’s account in Firebase Authentication, copies its Firebase UID, and sets `GALO_SPARK_TEST_UID`. Run the following with local Application Default Credentials authorized to look up Auth users and write the demo documents. Keep the credentials outside the repo and client distributions. [Application Default Credentials](https://firebase.google.com/docs/admin/setup#initialize_the_sdk_in_non-google_environments)

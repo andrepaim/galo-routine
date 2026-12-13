@@ -170,7 +170,7 @@ Requirements: `role="status"` on the text block; `@media (prefers-reduced-motion
 
 - Ground `pitch` instead of navy `#111827`.
 - Top: a 340 px full-width panel of 39 px chalk and black stripes with a slanted bottom edge (`clip-path: polygon(0 0, 100% 0, 100% 80%, 0 100%)`). Overlapping its edge, the crest on a 132 px chalk disc with a 4 px gold ring and an 8 px pitch halo. This fixes the current crest, which is black artwork on a navy ground.
-- "Galo Stars" 40/44 900 in chalk followed by the `star` icon in gold (not the emoji), the existing tagline in mist 16/24, the white "Entrar com Google" button full width and 56 px high with the existing `google-g.png`, and the family note in ash 13 px with the `lock` icon (today it is `#4B5563` on navy, 2.3:1).
+- "Galo Stars" 40/44 900 in chalk followed by the `star` icon in gold (not the emoji), the tagline "A rotina do pequeno atleticano." in mist 16/24, the white "Entrar com Google" button full width and 56 px high with the existing `google-g.png`, and the family note in ash 13 px with the `lock` icon (today it is `#4B5563` on navy, 2.3:1).
 - The thirteen other states in `AuthScreen.tsx` keep their titles and messages in the same layout: title 28/34 900 in chalk (gold is reserved for the wordmark), `detail` in `#E0B64A`, primary action as a gold button, "Sair" as a secondary button. On short or landscape viewports shrink the stripe panel to 30% of the height so the action stays above the fold.
 - `labels.appTitle` comes from `pronto/generated-spark/view.json`; `pronto/spark.cue` now sets it to "Galo Stars" without the emoji.
 

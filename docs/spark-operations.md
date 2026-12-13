@@ -53,7 +53,7 @@ The offline `verify` command checks the AES-256-GCM authentication tag, format, 
 
 ## Optional daily timer
 
-The [service](../firebase/ops/systemd/galo-spark-backup.service) assumes the checkout is at `~/src/galo-routine` and Node is at `/usr/bin/node`. Adjust the installed unit for your machine. Once manual backup and verification work, install the [timer](../firebase/ops/systemd/galo-spark-backup.timer) as the same user.
+The [service](../firebase/ops/systemd/galo-spark-backup.service) assumes the checkout is at `~/src/galo-stars` and Node is at `/usr/bin/node`. Adjust the installed unit for your machine. Once manual backup and verification work, install the [timer](../firebase/ops/systemd/galo-spark-backup.timer) as the same user.
 
 ```sh
 install -d -m 700 "$HOME/.config/systemd/user"

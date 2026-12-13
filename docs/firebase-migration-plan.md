@@ -1,4 +1,4 @@
-# Galo Routine · Firebase migration plan
+# Galo Stars · Firebase migration plan
 
 **Proposed outcome.** Install the signed Android app, unplug USB, sign in with Google, and see the same family on the S22 and the website. An adult can hand the phone to a child, the child can finish a task offline and celebrate with a real Galo headline, and the adult can review the submission on a second device. The household can do all of this with the development computer shut down.
 
