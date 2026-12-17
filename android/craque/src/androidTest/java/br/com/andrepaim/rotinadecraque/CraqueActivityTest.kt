@@ -13,7 +13,9 @@ import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
@@ -24,7 +26,7 @@ class CraqueActivityTest {
             scenario.awaitPage()
             scenario.onActivity { activity ->
                 assertEquals("br.com.andrepaim.rotinadecraque", activity.packageName)
-                assertEquals(PackageManager.PERMISSION_DENIED, activity.checkSelfPermission(Manifest.permission.INTERNET))
+                assertEquals(PackageManager.PERMISSION_GRANTED, activity.checkSelfPermission(Manifest.permission.INTERNET))
                 val page = activity.webView()
                 assertEquals(CraqueAssets.entry, page.url)
                 assertTrue(page.settings.blockNetworkLoads)
@@ -37,6 +39,28 @@ class CraqueActivityTest {
             scenario.awaitPage()
             assertEquals("\"persisted\"", scenario.js("localStorage.getItem('host-probe')"))
             scenario.js("localStorage.removeItem('host-probe')")
+        }
+    }
+
+    @Test
+    fun liveSchedulesReachThePackagedWebView() {
+        assumeTrue(InstrumentationRegistry.getArguments().getString("liveSchedules") == "true")
+        ActivityScenario.launch(CraqueActivity::class.java).use { scenario ->
+            scenario.awaitPage()
+            for (team in listOf("atletico", "cruzeiro", "flamengo", "corinthians", "palmeiras")) {
+                scenario.js("""
+                    window.result = null;
+                    fetch('./schedules/$team.json', {credentials:'omit'})
+                      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+                      .then(a => window.result = Array.isArray(a))
+                      .catch(e => window.result = String(e));
+                """)
+                val deadline = SystemClock.elapsedRealtime() + 25000
+                while (scenario.js("window.result") == "null" && SystemClock.elapsedRealtime() < deadline) {
+                    SystemClock.sleep(200)
+                }
+                assertEquals(team, "true", scenario.js("window.result"))
+            }
         }
     }
 

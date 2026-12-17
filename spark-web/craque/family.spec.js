@@ -15,6 +15,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => {
     const url = route.request().url();
     const asset = url.slice(origin.length);
+    if (url.startsWith(origin) && /^schedules\/(atletico|cruzeiro|corinthians|palmeiras|flamengo)\.json$/.test(asset)) {
+      return route.fulfill({ json: [] });
+    }
     if (!url.startsWith(origin) || !/^(index\.html|assets\/[\w.-]+)$/.test(asset)) {
       errors.push(url);
       return route.abort();
@@ -249,3 +252,93 @@ for (const [team, id, color] of [
     await shot(page, id);
   });
 }
+
+function fixture(team, startDate, startHour, opponent = 'Visitante') {
+  return { __typename: 'SoccerEvent', match: {
+    moment: 'FUTURE', startDate, startHour,
+    firstContestant: { id: team, popularName: 'Mandante' }, secondContestant: { id: 123, popularName: opponent },
+    phase: { championshipEdition: { championship: { name: 'Copa de teste' } } },
+    location: { popularName: 'Estádio da cidade' },
+  } };
+}
+
+test('downloaded fixtures refresh, survive offline and feed parent match-day ideas', async ({ page }) => {
+  const day = await page.evaluate(() => new Date(Date.now() + 86400000).toLocaleDateString('sv-SE'));
+  let feed = [fixture(282, day, '19:30:00'), fixture(282, '2099-11-30', null, 'Outro time')];
+  let offline = false;
+  await page.route(origin + 'schedules/atletico.json', route => offline
+    ? route.fulfill({ status: 503 }) : route.fulfill({ json: feed }));
+  await start(page);
+  await click(page, /Jogo contra Visitante/);
+  await expect(page.getByText(/Copa de teste · Em casa · Estádio da cidade/).first()).toBeVisible();
+  await expect(page.locator('.ft-match time').first()).toContainText('19:30');
+  await expect(page.locator('.ft-timer')).toBeVisible();
+  await page.getByText('Mais jogos (1)').click();
+  await expect(page.getByText(/Horário a definir/)).toBeVisible();
+  await shot(page, 'automatic');
+  const profile = () => page.evaluate(() => localStorage.getItem('rotina-de-craque.family'));
+  const before = await profile();
+  offline = true;
+  await page.reload();
+  await click(page, /Jogo contra Visitante/);
+  await expect(page.getByText('Não foi possível atualizar.')).toBeVisible();
+  await expect(page.getByText(/Última atualização em/)).toBeVisible();
+  offline = false;
+  feed = [fixture(282, day, '20:15:00')];
+  await click(page, 'Atualizar jogos');
+  await expect(page.locator('.ft-match time')).toHaveCount(1);
+  await expect(page.locator('.ft-match time')).toContainText('20:15');
+  await expect(page.getByText('Mais jogos (1)')).toHaveCount(0);
+  expect(await profile()).toBe(before);
+  await parent(page);
+  await click(page, 'Gerenciar tarefas');
+  await page.getByText('Desafio do dia de jogo').click();
+  await expect(page.locator('#match-choice')).toContainText('Atlético Mineiro × Visitante');
+  await expect(page.getByText(/20:15 \(Brasília\)/)).toBeVisible();
+});
+
+test('only the saved team is requested and unconfirmed times never start a countdown', async ({ page }) => {
+  const requests = [];
+  await page.route(origin + 'schedules/*', route => {
+    requests.push(route.request().url());
+    return route.fulfill({ json: [fixture(262, '2099-01-03', null)] });
+  });
+  await start(page, 'Sem time');
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await click(page, 'Cruzeiro');
+  await click(page, 'Flamengo');
+  expect(requests).toEqual([]);
+  await click(page, 'Salvar alterações');
+  await click(page, 'Voltar para o filho');
+  await click(page, /Jogo contra Visitante.*Horário a definir/);
+  await expect(page.locator('.ft-match time')).toContainText('Horário a definir');
+  await expect(page.locator('.ft-timer')).toHaveCount(0);
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await click(page, 'Sem time');
+  await click(page, 'Salvar alterações');
+  await click(page, 'Voltar para o filho');
+  await page.reload();
+  await click(page, 'Meu time');
+  await expect(page.locator('.ft-match')).toHaveCount(0);
+  expect(requests).toEqual([origin + 'schedules/flamengo.json']);
+  expect(await page.evaluate(() => localStorage.getItem('rotina-de-craque.schedule'))).toBeNull();
+});
+
+test('periodic refresh changes kickoffs and an invalid response preserves the last schedule', async ({ page }) => {
+  await page.clock.install();
+  let response = [fixture(282, '2099-03-04', '18:00:00')];
+  await page.route(origin + 'schedules/atletico.json', route => route.fulfill({ json: response }));
+  await start(page);
+  await click(page, /Jogo contra Visitante/);
+  const time = page.locator('.ft-match time');
+  await expect(time).toContainText('18:00');
+  response = [fixture(282, '2099-03-04', '19:00:00')];
+  await page.clock.fastForward('06:01:00');
+  await expect(time).toContainText('19:00');
+  response = [fixture(275, '2099-03-04', '20:00:00')];
+  await click(page, 'Atualizar jogos');
+  await expect(page.getByText('Não foi possível atualizar.')).toBeVisible();
+  await expect(time).toContainText('19:00');
+});

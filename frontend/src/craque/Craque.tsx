@@ -14,6 +14,8 @@ import { Welcome, Setup, Unlock } from './Access';
 import { Child } from './Child';
 import { FootballEditor } from './Football';
 import { teams } from './football';
+import { mergedMatches, scheduleKey } from './schedule';
+import { useSchedule } from './useSchedule';
 import { applyAction, routineView } from './routine';
 import { readFamily, saveFamily, storageKey, type Family } from './storage';
 
@@ -25,7 +27,9 @@ function load() {
 
 export function Craque() {
   const [family, setFamily] = useState(load);
-  useTeamTheme(family?.football.team ?? 'neutral');
+  const team = family?.football.team ?? 'neutral';
+  useTeamTheme(team);
+  const schedule = useSchedule(team);
   const [screen, setScreen] = useState<Screen>('home');
   const [now, tick] = useState(() => new Date());
   const [result, setResult] = useState<RoutineManagerState['result']>();
@@ -82,6 +86,7 @@ export function Craque() {
 
   function commit(next: Family | null) {
     saveFamily(family ?? null, next);
+    if (next?.football.team !== family?.football.team) localStorage.removeItem(scheduleKey);
     setFamily(next);
   }
   const home = () => go('home');
@@ -102,7 +107,8 @@ export function Craque() {
     commit({ ...family, routine: applyAction(family.routine, action, parent, new Date()) });
   }
 
-  if (!parent) return <Child key={day} family={family} day={day} now={now} view={view} openParents={() => go('unlock')} act={act} />;
+  const matches = mergedMatches(family.football.matches, schedule?.matches ?? []);
+  if (!parent) return <Child key={day} family={family} matches={matches} schedule={schedule} day={day} now={now} view={view} openParents={() => go('unlock')} act={act} />;
 
   function dispatch(action: OfficialAction) {
     if (action.type === 'closeTaskReview') return home();
@@ -118,9 +124,10 @@ export function Craque() {
   }
 
   const club = teams.find(t => t.id === family.football.team);
-  const games: ClubMatch[] = family.football.matches.map(game => ({
-    ...game, source: 'Família', side: 'home', teamName: club && club.id !== 'neutral' ? club.name : 'Time da família',
-    competition: 'Agenda da família', venue: '',
+  // Match-day templates need a confirmed kickoff to calculate their suggested start time.
+  const games: ClubMatch[] = matches.filter(game => game.time).map(game => ({
+    ...game, source: game.listing ? 'ge' : 'Família', teamName: club && club.id !== 'neutral' ? club.name : 'Time da família',
+    ...game.listing ?? { side: 'home', competition: 'Agenda da família', venue: '' },
   }));
   if (screen === 'tasks') return <RoutineManager games={games} manager={{ ...view.manager, result }} dispatch={dispatch} />;
   if (screen === 'rewards') return <RewardManager games={games} manager={{ ...view.rewardManager, result }} dispatch={dispatch} />;
@@ -129,7 +136,7 @@ export function Craque() {
     <Button icon="back" variant="tertiary" className="self-start !px-0" onClick={dashboard}>Voltar</Button>
     <h1 className="rc-title">Time e agenda</h1>
     {result?.message && <StatusLine tone="error">{result.message}</StatusLine>}
-    <FootballEditor data={family.football} onCancel={dashboard} onSave={football => {
+    <FootballEditor data={family.football} schedule={schedule} onCancel={dashboard} onSave={football => {
       try { commit({ ...family, football }); dashboard(); }
       catch (e) { setResult({ requestId: 'team', ok: false, message: (e as Error).message }); window.scrollTo(0, 0); }
     }} />

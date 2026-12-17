@@ -1,6 +1,6 @@
 package br.com.andrepaim.rotinadecraque
 
-/** The local document and Vite output are the entire runtime. No network fallback. */
+/** The document and executable assets must always come from the APK. */
 internal object CraqueAssets {
     private const val base = "https://appassets.androidplatform.net/craque/"
     const val entry = "${base}index.html"
@@ -17,7 +17,7 @@ internal object CraqueAssets {
         "Cache-Control" to "no-store",
         "Referrer-Policy" to "no-referrer",
         "Content-Security-Policy" to (
-            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+            "default-src 'none'; connect-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data:; font-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
             ),
     )

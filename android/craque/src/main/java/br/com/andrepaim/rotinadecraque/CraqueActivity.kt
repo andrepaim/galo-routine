@@ -118,6 +118,19 @@ class CraqueActivity : ComponentActivity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
+                    TeamSchedule.source(request.method, request.url.toString(), request.isForMainFrame)?.let { source ->
+                        val data = try {
+                            TeamSchedule.download(source)
+                        } catch (_: Exception) {
+                            return WebResourceResponse(
+                                "text/plain", "UTF-8", 503, "Unavailable", CraqueAssets.headers, ByteArrayInputStream(byteArrayOf()),
+                            )
+                        }
+                        return WebResourceResponse(
+                            "application/json", "UTF-8", 200, "OK", CraqueAssets.headers + ("X-Content-Type-Options" to "nosniff"),
+                            ByteArrayInputStream(data),
+                        )
+                    }
                     if (CraqueAssets.allowed(request.method, request.url.toString(), request.isForMainFrame)) {
                         assets.shouldInterceptRequest(request.url)?.let { response ->
                             response.responseHeaders = CraqueAssets.headers

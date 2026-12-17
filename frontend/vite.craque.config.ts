@@ -12,7 +12,29 @@ export default defineConfig({
   mode: 'craque',
   base: './',
   publicDir: false,
-  plugins: [react(), fontLicenses()],
+  plugins: [react(), fontLicenses(), {
+    // Browser development mirrors the five local Android WebView schedule routes.
+    name: 'craque-schedules',
+    configureServer(server) {
+      server.middlewares.use('/schedules', async (req, res, next) => {
+        const team = /^\/(atletico|cruzeiro|flamengo|corinthians|palmeiras)\.json$/.exec(req.url ?? '')?.[1];
+        if (!team || req.method !== 'GET') return next();
+        const slug = team === 'atletico' ? 'atletico-mg' : team;
+        try {
+          const url = 'https://ge.globo.com/futebol/times/' + slug + '/agenda-de-jogos-do-' + slug + '/';
+          const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000) });
+          if (!response.ok) throw Error();
+          const json = /^\s*scheduleTeam:\s*(\{.*\}),?$/m.exec(await response.text())?.[1];
+          const events = JSON.parse(json ?? '').teamAgenda.future;
+          if (!Array.isArray(events)) throw Error();
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+          res.end(JSON.stringify(events));
+        } catch {
+          res.writeHead(503).end();
+        }
+      });
+    },
+  }],
   css: {
     postcss: {
       plugins: [

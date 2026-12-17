@@ -12,7 +12,8 @@ import { StarAmount } from '../official/ui/StarAmount';
 import { StatusLine } from '../official/ui/StatusLine';
 import { Ball, Brand } from './Brand';
 import { Football } from './Football';
-import { teams, upcoming, countdown } from './football';
+import type { ScheduleState } from './useSchedule';
+import { teams, upcoming, countdown, type Fixture } from './football';
 import type { Family } from './storage';
 import type { RoutineView } from './routine';
 
@@ -41,18 +42,19 @@ function Score({ view, family, show }: { view: RoutineView; family: Family; show
 }
 
 interface Props {
+  matches: Fixture[]; schedule?: ScheduleState;
   family: Family; view: RoutineView; day: string; now: Date;
   openParents: () => void;
   act: (action: OfficialAction) => void;
 }
 
-export function Child({ family, view, day, now, openParents, act }: Props) {
+export function Child({ family, matches, schedule, view, day, now, openParents, act }: Props) {
   const [tab, select] = useState(0);
   const [task, pick] = useState<OfficialTask>();
   const [cheer, celebrate] = useState(false);
   const [page, progress] = useState<number>();
   const [error, setError] = useState('');
-  const [match] = upcoming(family.football.matches, now);
+  const [match] = upcoming(matches, now);
   const next = view.tasks.find(t => t.status === 'pending');
   const totalPending = view.pending.length + view.rewardManager.requests.filter(r => r.status === 'pending').length;
 
@@ -120,7 +122,7 @@ export function Child({ family, view, day, now, openParents, act }: Props) {
           </ul> : <p className="rc-copy">Dia livre! Um responsável pode criar missões na área dos pais.</p>}
           {match && <button className="rc-row rc-card text-left" onClick={() => navigate(2)}>
             <Icon name="calendar" className="text-gold shrink-0" />
-            <span className="flex-1 break-words min-w-0">Jogo contra {match.opponent} em {countdown(match, now)}</span>
+            <span className="flex-1 break-words min-w-0">Jogo contra {match.opponent} {match.time ? 'em ' + countdown(match, now) : '· ' + match.date.slice(5).split('-').reverse().join('/') + ' · Horário a definir'}</span>
             <Icon name="chevron" className="shrink-0" />
           </button>}
         </>}
@@ -129,7 +131,7 @@ export function Child({ family, view, day, now, openParents, act }: Props) {
           <RewardsTab rewards={view.rewards} status="ready" starBalance={view.balance} redeeming={false}
             onRedeem={reward => submit({ type: 'requestReward', rewardId: reward.id, requestId: crypto.randomUUID() })} />
         </>}
-        {tab === 2 && <Football data={family.football} now={now} />}
+        {tab === 2 && <Football data={{ ...family.football, matches }} now={now} schedule={schedule} />}
       </main>
       <nav className="rc-nav" aria-label="Menu principal">
         {tabs.map(({ title, icon }, index) => <button key={title} aria-current={tab === index ? 'page' : undefined}

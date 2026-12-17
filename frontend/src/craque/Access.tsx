@@ -12,7 +12,7 @@ export function Privacy() {
   return <details className="rc-info">
     <summary>Privacidade e dados</summary>
     <p>Um perfil por aparelho. Apelido, time, agenda, recados, rotina, prêmios, histórico e verificador do PIN ficam neste aparelho. Use um apelido e evite informações pessoais.</p>
-    <p>O aplicativo funciona sem conta, anúncios ou conexão. Não envia dados a clubes nem a outros serviços. Não há sincronização nem cópia de segurança.</p>
+    <p>A rotina funciona offline, sem conta nem anúncios. Ao escolher um time, o app consulta a agenda pública do ge pela internet. O site recebe o endereço IP e a página do time solicitado. O perfil, o PIN e a rotina ficam no aparelho. Escolha Sem time para usar só a agenda da família. Não há sincronização do perfil nem cópia de segurança.</p>
     <p>Para apagar o perfil, abra Área dos pais → Perfil e privacidade. Sem o PIN, limpe os dados do app nos ajustes do Android. Isso apaga todo o progresso.</p>
     <p>Aplicativo independente, sem vínculo com os clubes citados. Os horários seguem Brasília.</p>
   </details>;
@@ -67,7 +67,10 @@ export function Setup({ family, onSave, cancel }: {
       <label className="rc-field">Apelido do craque
         <input value={name} required autoComplete="off" maxLength={24} placeholder="Ex. Duda" onChange={e => setName(e.target.value)} />
       </label>
-      {!family && <TeamPicker value={team} onChange={setTeam} />}
+      {!family && <>
+        <TeamPicker value={team} onChange={setTeam} />
+        <p className="rc-info">O app busca os jogos do time no ge pela internet. Para usar só a agenda da família, escolha Sem time.</p>
+      </>}
       <fieldset className="rc-stack rc-card">
         <legend className="sr-only">Proteção da área dos pais</legend>
         <div><h2 className="flex items-center gap-2 font-black"><Icon name="lock" size={20} /> PIN dos pais</h2>

@@ -140,3 +140,7 @@
   color-scheme: dark;
 }
 .ft-editor ::placeholder { color: var(--muted); }
+
+.ft-sync { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ft-sync button { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 1px solid var(--line); border-radius: 14px; color: var(--accent); }
+.ft-sync button:disabled { opacity: .5; }

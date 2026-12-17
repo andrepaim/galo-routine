@@ -12,7 +12,9 @@ trap 'rm -rf -- "$tmp"' EXIT
 "$tools/aapt2" dump badging "$apk" >"$tmp/manifest"
 grep -F "package: name='br.com.andrepaim.rotinadecraque'" "$tmp/manifest"
 grep -Fx "application-label:'Rotina de Craque'" "$tmp/manifest"
-if grep -E "uses-permission.*android.permission\.|application-debuggable" "$tmp/manifest"; then
+grep -Fx "uses-permission: name='android.permission.INTERNET'" "$tmp/manifest"
+if grep -E 'uses-permission.*android\.permission\.|application-debuggable' "$tmp/manifest" |
+    grep -Fvx "uses-permission: name='android.permission.INTERNET'"; then
   echo "Unexpected permission or debug build" >&2
   exit 1
 fi

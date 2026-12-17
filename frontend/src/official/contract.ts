@@ -45,7 +45,7 @@ export interface ClubMatch {
   venue: string;
   side: 'home' | 'away';
   opponent: string;
-  source: 'Atlético' | 'ESPN' | 'Família';
+  source: 'Atlético' | 'ESPN' | 'Família' | 'ge';
   teamName?: string;
 }
 

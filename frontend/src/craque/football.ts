@@ -11,9 +11,10 @@ export const teams = [
 
 export interface Fixture {
   opponent: string;
-  // Local wall clock values entered by the parent, always Brasília time.
+  // Brasília time. An empty time is a published date awaiting kickoff confirmation.
   date: string;
   time: string;
+  listing?: { competition: string; venue: string; side: 'home' | 'away' };
 }
 
 export interface FootballData {
@@ -31,7 +32,9 @@ export function kickoff(game: Fixture) {
 }
 
 export function upcoming(matches: Fixture[], now: Date) {
-  return matches.filter(game => kickoff(game) > now.getTime()).sort((a, b) => kickoff(a) - kickoff(b));
+  const today = familyDate(now, 'America/Sao_Paulo');
+  return matches.filter(game => game.time ? kickoff(game) > now.getTime() : game.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time));
 }
 
 export function countdown(game: Fixture, now: Date) {

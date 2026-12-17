@@ -6,6 +6,7 @@ import {
   countdown, createFootball, fixtureError, kickoff, quiz, teams, upcoming,
   type Fixture, type FootballData,
 } from './football';
+import type { ScheduleState } from './useSchedule';
 import './football.css';
 
 const zone = 'America/Sao_Paulo';
@@ -77,18 +78,43 @@ function Quiz({ now }: { now: Date }) {
   );
 }
 
+const updatedDate = new Intl.DateTimeFormat('pt-BR', { timeZone: zone, day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+function SyncStatus({ schedule }: { schedule: ScheduleState }) {
+  const { status, updated, refresh } = schedule;
+  return <div className="ft-sync">
+    <div className="ft-hint" aria-live="polite">
+      <p>Agenda do ge · Brasília</p>
+      {status === 'loading' && <p>Atualizando jogos…</p>}
+      {status === 'error' && <p>Não foi possível atualizar.</p>}
+      {updated > 0 && <p>Última atualização em {updatedDate.format(updated)}</p>}
+    </div>
+    <button type="button" disabled={status === 'loading'} onClick={refresh} aria-label="Atualizar jogos">
+      <Icon name="refresh" size={20} />
+    </button>
+  </div>;
+}
+
 function Match({ game }: { game: Fixture }) {
+  const when = game.time ? new Date(kickoff(game)) : new Date(game.date + 'T12:00:00-03:00');
   return (
     <div className="ft-match">
       <strong>Contra {game.opponent}</strong>
-      <time dateTime={new Date(kickoff(game)).toISOString()}>
-        {matchDate.format(kickoff(game))} · {game.time}
+      <time dateTime={game.time ? when.toISOString() : game.date}>
+        {matchDate.format(when)} · {game.time || 'Horário a definir'}
       </time>
+      <p className="ft-hint">{game.listing
+        ? [game.listing.competition, game.listing.side === 'home' ? 'Em casa' : 'Fora', game.listing.venue].filter(Boolean).join(' · ')
+        : 'Agenda da família · Horário de Brasília'}</p>
     </div>
   );
 }
 
-export function Football({ data, now }: { data: FootballData; now: Date }) {
+function moreGames(games: Fixture[]) {
+  return games.map(game => <Match key={[game.date, game.time, game.opponent].join(':')} game={game} />);
+}
+
+export function Football({ data, now, schedule }: { data: FootballData; now: Date; schedule?: ScheduleState }) {
   const club = teams.find(team => team.id === data.team) ?? teams[0];
   const [next, ...rest] = upcoming(data.matches, now);
   return (
@@ -104,15 +130,16 @@ export function Football({ data, now }: { data: FootballData; now: Date }) {
         {next ? <>
           <h3 className="ft-kicker">
             <Icon name="calendar" size={18} /> Próximo jogo
-            <span className="ft-timer"><Icon name="clock" size={16} /> {countdown(next, now)}</span>
+            {next.time && <span className="ft-timer"><Icon name="clock" size={16} /> {countdown(next, now)}</span>}
           </h3>
           <Match game={next} />
           {rest.length > 0 && <details>
             <summary>Mais jogos ({rest.length})</summary>
-            {rest.map(game => <Match key={kickoff(game)} game={game} />)}
+            {moreGames(rest)}
           </details>}
-          <p className="ft-hint">Agenda da família · Horário de Brasília</p>
-        </> : <p className="ft-hint">Peça a um responsável para marcar o próximo jogo e acompanhar a contagem regressiva.</p>}
+        </> : schedule ? (schedule.status === 'ready' && <p className="ft-hint">Nenhum próximo jogo publicado.</p>)
+          : <p className="ft-hint">Peça a um responsável para marcar o próximo jogo e acompanhar a contagem regressiva.</p>}
+        {schedule && <SyncStatus schedule={schedule} />}
       </section>
       {data.bulletin && <section className="ft-card">
         <h3 className="ft-kicker"><Icon name="news" size={18} /> Notícia da família</h3>
@@ -123,7 +150,8 @@ export function Football({ data, now }: { data: FootballData; now: Date }) {
   );
 }
 
-export function FootballEditor({ data, onSave, onCancel }: {
+export function FootballEditor({ data, onSave, onCancel, schedule }: {
+  schedule?: ScheduleState;
   data: FootballData;
   onSave: (data: FootballData) => void;
   onCancel: () => void;
@@ -170,9 +198,16 @@ export function FootballEditor({ data, onSave, onCancel }: {
       {(data.matches.length > 0 || data.bulletin || draft.bulletin || draft.matches.length > 0) && <p className="ft-hint">
         Salvar outro time apaga a agenda e a notícia do time anterior.
       </p>}
+      {draft.team !== 'neutral' && <section className="ft-card ft-team">
+        <h2 className="ft-kicker"><Icon name="calendar" size={18} /> Agenda automática</h2>
+        {schedule && schedule.team === draft.team ? <>
+          <SyncStatus schedule={schedule} />
+          <details><summary>Ver jogos do time</summary>{moreGames(upcoming(schedule.matches, new Date()))}</details>
+        </> : <p className="ft-hint">Salve o time para buscar os próximos jogos no ge.</p>}
+      </section>}
       <section className="ft-card">
         <h2 className="ft-kicker"><Icon name="calendar" size={18} /> Agenda da família</h2>
-        <p className="ft-hint">Adicione os próximos jogos no horário de Brasília.</p>
+        <p className="ft-hint">Opcional. Adicione jogos no horário de Brasília. Sua escolha tem prioridade se o jogo também estiver na agenda automática.</p>
         {draft.matches.map(match => (
           <div className="ft-row" key={kickoff(match)}>
             <Match game={match} />
