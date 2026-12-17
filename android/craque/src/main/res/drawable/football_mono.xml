@@ -1,0 +1,15 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="300" android:viewportHeight="300">
+    <group android:translateX="50" android:translateY="50">
+        <!-- The five panels leave a transparent border around the check in a single tint. -->
+        <path android:fillColor="#FFFFFF" android:pathData="
+            M83,49L68,47 62,41A60,60 0,0 0,42 66L49,71 54,84 70,84 87,64Z
+            M130,63L128,49 132,41A60,60 0,0 0,101 29L100,38 89,46 93,62 118,71Z
+            M125,106L151,77 147,76 135,68 122,77 120,103Z
+            M96,114L116,109 119,112 108,124Z
+            M55,91L48,103 40,107A60,60 0,0 0,59 135L62,128Q62,109 80,108L70,91Z" />
+        <path android:strokeColor="#FFFFFF" android:strokeWidth="22" android:strokeLineCap="round"
+            android:strokeLineJoin="round" android:pathData="M81,127L109,151 165,90" />
+    </group>
+</vector>

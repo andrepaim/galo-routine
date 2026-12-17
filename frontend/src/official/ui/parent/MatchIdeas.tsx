@@ -1,3 +1,4 @@
+import { defaultTeam } from '../../edition';
 import { useState } from 'react';
 import type { ClubMatch } from '../../contract';
 import { Button } from '../Button';
@@ -32,7 +33,7 @@ export function MatchIdeas({ games, reward, busy, onDraft }: {
         <p className="text-sm font-bold text-mist">{selected.competition} · {selected.time} (Brasília)
           {selected.venue && ` · ${selected.venue}`}</p>
         <Button variant="secondary" disabled={busy} onClick={() => onDraft(selected, false)}>
-          {reward ? '📺 Assistir em família' : '👕 Preparar a camisa do Galo'}
+          {reward ? '📺 Assistir em família' : `👕 Preparar a camisa do ${defaultTeam}`}
         </Button>
         {!reward && <Button variant="secondary" disabled={busy} onClick={() => onDraft(selected, true)}>
           🍿 Preparar o lanche da torcida

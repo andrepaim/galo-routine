@@ -1,3 +1,4 @@
+import { backEvent } from './edition';
 import { Starters } from './ui/parent/Starters';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { ClubMatch, FamilyRewardRequest, ManagedReward, OfficialAction, RewardFields, RewardManagerState } from './contract';
@@ -55,8 +56,9 @@ export function RewardManager({ games, manager, dispatch }: {
   }
 
   useLayoutEffect(() => {
+    // A local save can settle in one render, with no intermediate pending state.
     if (!pending) inFlight.current = false;
-  }, [pending]);
+  }, [pending, result]);
   useLayoutEffect(() => { titleRef.current?.focus(); }, [title]);
   useLayoutEffect(() => {
     function back(event: Event) {
@@ -66,10 +68,10 @@ export function RewardManager({ games, manager, dispatch }: {
       dispatch({ type: 'closeTaskReview' });
     }
     window.addEventListener('keydown', back);
-    window.addEventListener('galo-official-back', back);
+    window.addEventListener(backEvent, back);
     return () => {
       window.removeEventListener('keydown', back);
-      window.removeEventListener('galo-official-back', back);
+      window.removeEventListener(backEvent, back);
     };
   }, [dispatch]);
 

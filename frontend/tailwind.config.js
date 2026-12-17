@@ -5,7 +5,7 @@ const official = JSON.parse(readFileSync(new URL('../pronto/generated-spark/desi
 
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: { relative: true, files: ['./src/**/*.{ts,tsx}'] },
+  content: { relative: true, files: ['./src/**/*.{ts,tsx}', '!./src/craque/**'] },
   theme: {
     extend: {
       colors: official,

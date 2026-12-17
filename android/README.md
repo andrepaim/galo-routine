@@ -7,6 +7,8 @@ npm --prefix frontend ci
 cd android
 ```
 
+A edição independente [Rotina de Craque](../docs/android/rotina-de-craque.md) usa o módulo `:craque`, um pacote separado e armazenamento local. Para compilar exclusivamente o Galo Stars, use as tarefas do módulo `:spark`.
+
 ## Firebase Spark
 
 O Galo Stars usa Firebase Authentication e Firestore. A versão `1.0.0-spark.17` mantém o pacote `br.com.andrepaim.galoroutine.spark` e pode atualizar a edição Spark anterior com a mesma assinatura. Entrar, Hoje, Prêmios, Notícias, a comemoração e a área dos responsáveis usam o visual de dia de jogo (preto, branco e dourado) compartilhado com a web. O Gradle compila essa interface com `npm run build:official` e inclui o resultado no APK.

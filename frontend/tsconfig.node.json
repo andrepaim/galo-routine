@@ -22,5 +22,5 @@
     "noFallthroughCasesInSwitch": true,
     "noUncheckedSideEffectImports": true
   },
-  "include": ["vite.config.ts", "vite.official.config.ts", "font-licenses.ts"]
+  "include": ["vite.config.ts", "vite.official.config.ts", "vite.craque.config.ts", "font-licenses.ts"]
 }

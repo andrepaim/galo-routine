@@ -7,7 +7,8 @@
     "dev:emulator": "vite --mode emulator --host 127.0.0.1",
     "build": "vite build",
     "test": "node --test test/*.test.js",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:craque": "playwright test --config playwright.craque.config.js"
   },
   "dependencies": {
     "firebase": "12.19.0"

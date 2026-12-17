@@ -1,3 +1,4 @@
+import { defaultTeam } from '../edition';
 import { useEffect, useState } from 'react';
 import type { ClubMatch } from '../contract';
 
@@ -6,7 +7,8 @@ export function kickOff(game: ClubMatch) {
 }
 
 export function matchLabel(game: ClubMatch) {
-  return game.side === 'home' ? `Galo × ${game.opponent}` : `${game.opponent} × Galo`;
+  const team = game.teamName || defaultTeam;
+  return game.side === 'home' ? `${team} × ${game.opponent}` : `${game.opponent} × ${team}`;
 }
 
 export function dayLabel(iso: string) {

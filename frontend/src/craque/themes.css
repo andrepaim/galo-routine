@@ -1,0 +1,89 @@
+/* Sem time and the welcome screen use the independent brand colors. */
+:root {
+  --canvas: #0b1529;
+  --panel: #172743;
+  --raised: #233754;
+  --line: #40577a;
+  --muted: #b7c7df;
+  --accent: #54ebbc;
+  --field: #103e40;
+  --glow: #173758;
+  --score-start: #54ebbc;
+  --score-end: #88efd4;
+  --score-ink: var(--canvas);
+  --score-edge: #258e80;
+}
+
+:root[data-team="atletico"] {
+  --canvas: #0c0c0d;
+  --panel: #1b1b1d;
+  --raised: #2c2c2f;
+  --line: #515154;
+  --muted: #c4c3be;
+  --accent: #ffcb48;
+  --field: #101011;
+  --glow: #303032;
+  --score-start: #ffffff;
+  --score-end: #e5e5e5;
+  --score-edge: #ffcb48;
+}
+
+:root[data-team="cruzeiro"] {
+  --canvas: #040e28;
+  --panel: #0e2350;
+  --raised: #193970;
+  --line: #4164a6;
+  --muted: #bfd4ff;
+  --accent: #9cccff;
+  --field: #0a3995;
+  --glow: #124cb2;
+  --score-start: #1043bd;
+  --score-end: #1562df;
+  --score-ink: #fff;
+  --score-edge: #afcfff;
+}
+
+:root[data-team="flamengo"] {
+  --canvas: #100a0b;
+  --panel: #271619;
+  --raised: #412127;
+  --line: #794249;
+  --muted: #e7bfc1;
+  --accent: #ff8589;
+  --field: #6c0d1d;
+  --glow: #780e21;
+  --score-start: #ad071e;
+  --score-end: #d91a32;
+  --score-ink: #fff;
+  --score-edge: #ff5264;
+}
+
+:root[data-team="corinthians"] {
+  --canvas: #090909;
+  --panel: #202020;
+  --raised: #323232;
+  --line: #555;
+  --muted: #c9c9c9;
+  --accent: #fff;
+  --field: #292929;
+  --glow: #414141;
+  --score-start: #141414;
+  --score-end: #373737;
+  --score-ink: #fff;
+  --score-edge: #fff;
+}
+
+:root[data-team="palmeiras"] {
+  --canvas: #021810;
+  --panel: #082e23;
+  --raised: #124536;
+  --line: #367664;
+  --muted: #b1dcca;
+  --accent: #96edaf;
+  --field: #064732;
+  --glow: #006340;
+  --score-start: #005136;
+  --score-end: #037553;
+  --score-ink: #fff;
+  --score-edge: #9cdeae;
+}
