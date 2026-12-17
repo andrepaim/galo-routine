@@ -328,8 +328,16 @@ test('only the saved team is requested and unconfirmed times never start a count
   expect(await page.evaluate(() => localStorage.getItem('rotina-de-craque.schedule'))).toBeNull();
 });
 
+// Crossing midnight in São Paulo resets the child screen to Hoje. Start both
+// refresh tests in the morning, before the app captures its initial date.
+const refreshStart = Date.parse('2026-03-04T09:00:00-03:00');
+async function startRefreshClock(page) {
+  await page.clock.install({ time: refreshStart });
+  await page.reload();
+}
+
 test('periodic refresh changes kickoffs and an invalid response preserves the last schedule', async ({ page }) => {
-  await page.clock.install();
+  await startRefreshClock(page);
   let response = [fixture(282, '2099-03-04', '18:00:00')];
   await page.route(origin + 'schedules/atletico.json', route => route.fulfill({ json: response }));
   await start(page);
@@ -345,13 +353,13 @@ test('periodic refresh changes kickoffs and an invalid response preserves the la
   await expect(time).toContainText('19:00');
 });
 
-function headlines(team, title = 'Treino com a torcida') {
+function headlines(team, title = 'Treino com a torcida', now = Date.now()) {
   const slug = team === 'atletico' ? 'atletico-mg' : team;
   return '<rss xmlns:atom="http://www.w3.org/2005/Atom"><channel><link>https://ge.globo.com/futebol/times/' + slug + '/</link>' +
     [title, 'Preparação para o campeonato'].map((headline, index) =>
       '<item><title>' + headline + '</title><atom:subtitle>Veja como foi o treino</atom:subtitle>' +
       '<description><![CDATA[<img src="https://example.org">]]></description><pubDate>' +
-      new Date(Date.now() - (index + 1) * 60000).toUTCString() + '</pubDate></item>').join('') + '</channel></rss>';
+      new Date(now - (index + 1) * 60000).toUTCString() + '</pubDate></item>').join('') + '</channel></rss>';
 }
 
 test('news shortcut, refresh, offline restart and parent control keep the schedule and bulletin separate', async ({ page }) => {
@@ -394,12 +402,12 @@ test('news shortcut, refresh, offline restart and parent control keep the schedu
 });
 
 test('news follows the saved team, rejects a mismatched feed and refreshes hourly', async ({ page }) => {
-  await page.clock.install();
+  await startRefreshClock(page);
   const requests = [];
   await page.route(origin + 'news/*', route => {
     const team = route.request().url().split('/').pop().split('.')[0];
     requests.push(team);
-    return route.fulfill({ json: headlines(requests.length === 2 ? 'flamengo' : team, 'Novidades ' + team + ' ' + requests.length) });
+    return route.fulfill({ json: headlines(requests.length === 2 ? 'flamengo' : team, 'Novidades ' + team + ' ' + requests.length, refreshStart) });
   });
   await start(page, 'Sem time');
   await parent(page);
