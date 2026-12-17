@@ -1,0 +1,211 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { familyDate } from '../lib/utils/time';
+import { Icon } from '../official/ui/Icon';
+import {
+  countdown, createFootball, fixtureError, kickoff, quiz, teams, upcoming,
+  type Fixture, type FootballData,
+} from './football';
+import './football.css';
+
+const zone = 'America/Sao_Paulo';
+const matchDate = new Intl.DateTimeFormat('pt-BR', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' });
+const blank: Fixture = { opponent: '', date: '', time: '' };
+
+function Jersey({ team }: { team: typeof teams[number] }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 88 80" className="ft-jersey">
+      <path fill={team.primary} stroke="#d1e0f6" strokeWidth="2" strokeLinejoin="round"
+        d="M30 5 Q44 13 58 5L74 11 85 31 69 39 64 31V73Q44 79 24 73V31L19 39 3 31 14 11Z" />
+      <path fill={team.secondary} d="M27 7Q44 14 61 7Q56 22 44 23Q32 22 27 7ZM6 26L21 34 19 38 4 30ZM82 26L67 34 69 38 84 30Z" />
+      <path fill={team.secondary} opacity=".9" d="M24 33L44 40 64 33V43L44 50 24 43Z" />
+      <path stroke="#000" strokeOpacity=".12" strokeWidth="2" fill="none" d="M24 31L27 19M64 31L61 19M25 68Q44 74 63 68" />
+    </svg>
+  );
+}
+
+export function TeamPicker({ value, onChange }: { value: string; onChange: (team: string) => void }) {
+  return (
+    <div role="group" aria-label="Time do coração" className="ft-picker">
+      <p className="ft-kicker">Time do coração</p>
+      {teams.map(team => (
+        <button key={team.id} type="button" aria-pressed={team.id === value} onClick={() => onChange(team.id)}>
+          <Jersey team={team} />
+          {team.name}
+          {team.id === value && <Icon name="check" size={16} />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Quiz({ now }: { now: Date }) {
+  const [position, setPosition] = useState(() => Number(familyDate(now, zone).slice(-2)) % quiz.length);
+  const [answer, setAnswer] = useState<number>();
+  const item = quiz[position];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const answered = answer !== undefined;
+  return (
+    <section className="ft-card ft-quiz">
+      <h3 className="ft-kicker" tabIndex={-1} ref={heading}>
+        <Icon name="star" size={18} /> Desafio de craque
+      </h3>
+      <p className="ft-question">{item.question}</p>
+      {item.options.map((text, index) => (
+        <button type="button" key={text} className="ft-option" disabled={answered}
+          data-result={answered && index === item.correct ? 'right' : answer === index ? 'wrong' : undefined}
+          onClick={() => setAnswer(index)}>
+          <span aria-hidden="true">{'ABC'[index]}</span>{text}
+          {answered && index === item.correct && <Icon name="check" size={20} />}
+        </button>
+      ))}
+      <div role="status">
+        {answered && <p className="ft-hint">
+          <strong>{answer === item.correct ? 'Golaço! ' : `Quase! A resposta é “${item.options[item.correct]}”. `}</strong>
+          {item.explanation}
+        </p>}
+      </div>
+      {answered && <button type="button" className="ft-primary" onClick={() => {
+        setPosition((position + 1) % quiz.length);
+        setAnswer(undefined);
+        heading.current?.focus();
+      }}>Próxima pergunta <Icon name="chevron" size={18} /></button>}
+    </section>
+  );
+}
+
+function Match({ game }: { game: Fixture }) {
+  return (
+    <div className="ft-match">
+      <strong>Contra {game.opponent}</strong>
+      <time dateTime={new Date(kickoff(game)).toISOString()}>
+        {matchDate.format(kickoff(game))} · {game.time}
+      </time>
+    </div>
+  );
+}
+
+export function Football({ data, now }: { data: FootballData; now: Date }) {
+  const club = teams.find(team => team.id === data.team) ?? teams[0];
+  const [next, ...rest] = upcoming(data.matches, now);
+  return (
+    <>
+      <section className="ft-card ft-team">
+        <div className="ft-identity">
+          <div>
+            <p className="ft-kicker">{club.id === 'neutral' ? 'Minha torcida' : 'Time do coração'}</p>
+            <h2>{club.id === 'neutral' ? 'Time da família' : club.name}</h2>
+          </div>
+          <Jersey team={club} />
+        </div>
+        {next ? <>
+          <h3 className="ft-kicker">
+            <Icon name="calendar" size={18} /> Próximo jogo
+            <span className="ft-timer"><Icon name="clock" size={16} /> {countdown(next, now)}</span>
+          </h3>
+          <Match game={next} />
+          {rest.length > 0 && <details>
+            <summary>Mais jogos ({rest.length})</summary>
+            {rest.map(game => <Match key={kickoff(game)} game={game} />)}
+          </details>}
+          <p className="ft-hint">Agenda da família · Horário de Brasília</p>
+        </> : <p className="ft-hint">Peça a um responsável para marcar o próximo jogo e acompanhar a contagem regressiva.</p>}
+      </section>
+      {data.bulletin && <section className="ft-card">
+        <h3 className="ft-kicker"><Icon name="news" size={18} /> Notícia da família</h3>
+        <p className="ft-bulletin">{data.bulletin}</p>
+      </section>}
+      <Quiz now={now} />
+    </>
+  );
+}
+
+export function FootballEditor({ data, onSave, onCancel }: {
+  data: FootballData;
+  onSave: (data: FootballData) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(() => ({ ...data, matches: upcoming(data.matches, new Date()) }));
+  const [game, setGame] = useState(blank);
+  const [error, setError] = useState('');
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  const [today] = useState(() => familyDate(new Date(), zone));
+  function resetGame() {
+    setGame(blank);
+    setError('');
+  }
+
+  function save(addOnly: boolean) {
+    const now = new Date();
+    const matches = upcoming(draft.matches, now);
+    if (addOnly || game.date || game.time || game.opponent.trim()) {
+      const problem = fixtureError(game, matches, now);
+      if (problem) {
+        setError(problem);
+        errorRef.current?.focus();
+        return;
+      }
+      matches.push({ ...game, opponent: game.opponent.trim() });
+    }
+    const result = { ...draft, matches: upcoming(matches, now), bulletin: draft.bulletin.trim() };
+    if (addOnly) {
+      setDraft(result);
+      resetGame();
+    } else onSave(result);
+  }
+
+  return (
+    <form className="ft-editor" aria-label="Time e agenda" onSubmit={(event: FormEvent) => {
+      event.preventDefault();
+      save(false);
+    }}>
+      <TeamPicker value={draft.team} onChange={team => {
+        if (team === draft.team) return;
+        resetGame();
+        setDraft(team === data.team ? { ...data, matches: upcoming(data.matches, new Date()) } : createFootball(team));
+      }} />
+      {(data.matches.length > 0 || data.bulletin || draft.bulletin || draft.matches.length > 0) && <p className="ft-hint">
+        Salvar outro time apaga a agenda e a notícia do time anterior.
+      </p>}
+      <section className="ft-card">
+        <h2 className="ft-kicker"><Icon name="calendar" size={18} /> Agenda da família</h2>
+        <p className="ft-hint">Adicione os próximos jogos no horário de Brasília.</p>
+        {draft.matches.map(match => (
+          <div className="ft-row" key={kickoff(match)}>
+            <Match game={match} />
+            <button type="button" aria-label={`Remover jogo contra ${match.opponent} em ${match.date}`}
+              onClick={() => {
+                setDraft({ ...draft, matches: draft.matches.filter(item => item !== match) });
+                setError('');
+              }}><Icon name="close" size={20} /></button>
+          </div>
+        ))}
+        <label>Adversário
+          <input value={game.opponent} maxLength={48} placeholder="Nome do outro time"
+            onChange={e => setGame({ ...game, opponent: e.target.value })} />
+        </label>
+        <div className="ft-fields">
+          <label>Data do jogo
+            <input type="date" value={game.date} min={today} max="9999-12-31"
+              onChange={e => setGame({ ...game, date: e.target.value })} />
+          </label>
+          <label>Hora do jogo
+            <input type="time" value={game.time} onChange={e => setGame({ ...game, time: e.target.value })} />
+          </label>
+        </div>
+        <p role="alert" tabIndex={-1} ref={errorRef}>{error}</p>
+        <button type="button" className="ft-outline" onClick={() => save(true)}>
+          <Icon name="plus" size={18} /> Adicionar jogo
+        </button>
+      </section>
+      <section className="ft-card">
+        <label>Notícia da família
+          <textarea maxLength={240} rows={3} value={draft.bulletin} placeholder="Ex. Vamos assistir ao jogo no sábado!"
+            onChange={e => setDraft({ ...draft, bulletin: e.target.value })} />
+        </label>
+        <p className="ft-hint">A mensagem aparece em Meu time. Deixe em branco para apagar.</p>
+      </section>
+      <button type="submit" className="ft-primary">Salvar alterações</button>
+      <button type="button" className="ft-outline" onClick={onCancel}>Cancelar</button>
+    </form>
+  );
+}

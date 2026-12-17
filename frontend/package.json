@@ -8,7 +8,9 @@
     "lint": "eslint .",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "build:craque": "tsc --noEmit -p tsconfig.craque.json && vite build --config vite.craque.config.ts",
+    "dev:craque": "vite --config vite.craque.config.ts --host 127.0.0.1"
   },
   "dependencies": {
     "@fontsource-variable/nunito": "^5.3.1",

@@ -1,0 +1,145 @@
+.ft-card, .ft-editor, .ft-picker {
+  --ft-accent: #54ebbc;
+  --ft-muted: #b7c7df;
+  --ft-line: #354766;
+  --ft-font: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.ft-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.ft-picker button, .ft-option, .ft-outline, .ft-primary, .ft-row button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  gap: 8px;
+  font-weight: 900;
+  line-height: 1.2;
+  border: 1px solid var(--ft-line);
+  border-radius: 15px;
+  padding: 10px;
+  background: #172743;
+}
+
+.ft-picker button {
+  position: relative;
+  font-size: .9rem;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.ft-picker button[aria-pressed=true] {
+  background: #103640;
+  color: var(--ft-accent);
+  border-color: currentColor;
+  box-shadow: inset 0 0 0 1px;
+}
+
+.ft-picker .ft-kicker { grid-column: 1 / -1; }
+.ft-picker button > svg:not(.ft-jersey) { position: absolute; right: 8px; top: 8px; }
+.ft-jersey { width: 38px; flex: none; transform: rotate(-6deg); }
+.ft-card { padding: 18px; border-radius: 22px; background: #172743; gap: 10px; }
+
+.ft-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background:
+    radial-gradient(circle at 82% 50%, transparent 48px, #ffffff15 49px 50px, transparent 51px),
+    linear-gradient(90deg, transparent 81.7%, #ffffff15 81.7% 82.3%, transparent 82.3%),
+    repeating-linear-gradient(90deg, #ffffff06 0 36px, transparent 36px 72px), #103e40;
+  margin: -18px -18px 6px;
+  border-radius: 22px 22px 0 0;
+  padding: 22px 18px;
+}
+
+.ft-identity .ft-jersey { width: 26%; max-width: 96px; filter: drop-shadow(0 5px 0 #0003); }
+.ft-identity h2 { font: 700 2rem/1 var(--ft-font); margin-top: 6px; }
+.ft-kicker {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--ft-accent);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  font: 700 1rem/1.2 var(--ft-font);
+}
+
+.ft-timer {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 6px 9px;
+  font-size: .95rem;
+  letter-spacing: .03em;
+  color: #ffcb48;
+  background: #ffcb4815;
+  text-transform: none;
+  border-radius: 10px;
+}
+
+.ft-match { display: grid; gap: 2px; }
+.ft-match strong { font-size: 1.125rem; line-height: 1.25; font-weight: 900; }
+.ft-match time { color: var(--ft-muted); font-size: .95rem; }
+.ft-team summary { padding: 11px 0; color: var(--ft-accent); cursor: pointer; }
+.ft-team details .ft-match, .ft-row { padding: 10px 0; border-top: 1px solid var(--ft-line); }
+.ft-bulletin { white-space: pre-wrap; }
+.ft-hint { color: var(--ft-muted); line-height: 1.4; font-size: .9rem; }
+
+.ft-quiz .ft-kicker, .ft-quiz .ft-hint strong { color: #ffcb48; }
+.ft-question { font-size: 1.12rem; line-height: 1.35; font-weight: 900; }
+.ft-option { background: #203555; justify-content: flex-start; text-align: left; }
+.ft-option span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #0b1529;
+  color: #ffcb48;
+  font: 700 1rem/1 var(--ft-font);
+}
+.ft-option[data-result=right] { color: var(--ft-accent); background: #103640; border-color: currentColor; }
+.ft-option[data-result=wrong] { color: #ffbead; border-color: currentColor; }
+.ft-option svg { margin-left: auto; flex: none; }
+.ft-primary { background: var(--ft-accent); color: #0b1529; border: 0; box-shadow: 0 3px 0 #1ca986; }
+.ft-outline { color: var(--ft-accent); border-color: #54ebbc77; background: transparent; }
+.ft-quiz [role=status]:empty, .ft-editor [role=alert]:empty { margin-top: -10px; }
+
+.ft-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.ft-row button { min-width: 48px; color: #ffbead; }
+.ft-editor [role=alert] { color: #ffbead; }
+.ft-editor label { display: flex; flex-direction: column; min-width: 0; gap: 6px; font-weight: 800; }
+.ft-fields { display: flex; flex-wrap: wrap; gap: 10px; }
+.ft-fields label { flex: 1 1 120px; }
+.ft-fields label:first-child { flex-basis: 155px; }
+.ft-editor input, .ft-editor textarea {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 48px;
+  resize: vertical;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid var(--ft-line);
+  font-size: 1rem;
+  font-weight: 700;
+  background: #0b1529;
+  color: #fff;
+  color-scheme: dark;
+}
+.ft-editor ::placeholder { color: var(--ft-muted); }

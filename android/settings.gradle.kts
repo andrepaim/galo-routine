@@ -19,4 +19,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "GaloStars"
-include(":spark")
+include(":spark", ":craque")

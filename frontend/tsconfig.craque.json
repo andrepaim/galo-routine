@@ -1,0 +1,6 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": { "tsBuildInfoFile": "./node_modules/.tmp/tsconfig.craque.tsbuildinfo" },
+  "include": ["src/craque", "craque/main.tsx"],
+  "exclude": ["src/__tests__"]
+}

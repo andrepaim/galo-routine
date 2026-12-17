@@ -43,6 +43,7 @@ jobs:
         run: |
           ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
           test -f spark/build/outputs/apk/debug/spark-debug.apk
+          test -f craque/build/outputs/apk/debug/craque-debug.apk
 
   spark-device:
     if: github.event_name == 'pull_request'
@@ -96,5 +97,7 @@ jobs:
           firebase/node_modules/.bin/firebase emulators:exec --only auth,firestore --project demo-galo-spark \
             'adb shell am instrument -w -e sparkDevicePin 2468 -e class br.com.andrepaim.galoroutine.SparkFirebaseEmulatorTest br.com.andrepaim.galoroutine.spark.emulatortest.test/androidx.test.runner.AndroidJUnitRunner | tee "$RUNNER_TEMP/device.log"'
           grep -E '^OK \([0-9]+ tests\)' "$RUNNER_TEMP/device.log"
+      - name: Check the offline Rotina de Craque WebView on Android
+        run: android/gradlew -p android :craque:connectedDebugAndroidTest
       - if: failure()
         run: tail -50 "$RUNNER_TEMP/avd.log"

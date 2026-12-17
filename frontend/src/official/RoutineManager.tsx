@@ -1,3 +1,4 @@
+import { backEvent, defaultTeam } from './edition';
 import { Starters } from './ui/parent/Starters';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { DAY_NAMES } from '../constants';
@@ -70,8 +71,9 @@ export function RoutineManager({ games, manager, dispatch }: {
   }
 
   useLayoutEffect(() => {
+    // A local save can settle in one render, with no intermediate pending state.
     if (!pending) inFlight.current = false;
-  }, [pending]);
+  }, [pending, result]);
 
   const lock = useCallback(() => {
     setClosing(true);
@@ -83,10 +85,10 @@ export function RoutineManager({ games, manager, dispatch }: {
       event.preventDefault();
       lock();
     };
-    window.addEventListener('galo-official-back', back);
+    window.addEventListener(backEvent, back);
     window.addEventListener('keydown', back);
     return () => {
-      window.removeEventListener('galo-official-back', back);
+      window.removeEventListener(backEvent, back);
       window.removeEventListener('keydown', back);
     };
   }, [lock]);
@@ -166,7 +168,7 @@ export function RoutineManager({ games, manager, dispatch }: {
           const weekday = new Date(game.date + 'T12:00:00Z').getUTCDay() || 7;
           const hour = Math.max(0, Number(game.time.slice(0, 2)) - 1);
           setDraft({ ...openDraft(), matchDay: game.date, weekdays: [weekday],
-            name: snack ? 'Preparar o lanche da torcida' : 'Separar a camisa do Galo',
+            name: snack ? 'Preparar o lanche da torcida' : `Separar a camisa do ${defaultTeam}`,
             emoji: snack ? '🍿' : '👕', stars: '3', startTime: String(hour).padStart(2, '0') + game.time.slice(2) });
         }} />
         <Starters kind="task" busy={busy} names={manager.items.map(item => item.name)}

@@ -1,0 +1,6 @@
+<resources>
+    <style name="CraqueTheme" parent="CraqueBase">
+        <item name="android:windowSplashScreenBackground">@color/midnight</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/launcher</item>
+    </style>
+</resources>

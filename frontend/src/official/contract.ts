@@ -45,7 +45,8 @@ export interface ClubMatch {
   venue: string;
   side: 'home' | 'away';
   opponent: string;
-  source: 'Atlético' | 'ESPN';
+  source: 'Atlético' | 'ESPN' | 'Família';
+  teamName?: string;
 }
 
 export interface OfficialNewsHistory extends Collection<string> {

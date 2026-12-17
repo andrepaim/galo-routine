@@ -1,0 +1,62 @@
+# Rotina de Craque · prévia 0.1.0-preview.1
+
+Esta edição funciona em um aparelho compartilhado por uma criança e seus responsáveis. O APK instala um segundo aplicativo no Android 11 ou superior. Mantenha o Android System WebView atualizado.
+
+| Edição | Pacote Android | Dados |
+| --- | --- | --- |
+| Rotina de Craque | `br.com.andrepaim.rotinadecraque` | Um perfil local, sem conta |
+| Galo Stars | `br.com.andrepaim.galoroutine.spark` | Contas Google da família e Firebase |
+
+A prévia usa uma chave própria. Ela não lê nem migra a rotina do Galo Stars. Se uma versão futura usar outra assinatura, pode ser necessário desinstalar a prévia e perder o progresso local. Use um apelido fictício para validar.
+
+## Roteiro para a família
+
+1. Abra **Rotina de Craque** e toque em **Começar com um responsável**. Escolha um apelido, **Atlético Mineiro** ou outra opção e um PIN de seis dígitos. Guarde o PIN. A rotina já vem com três tarefas e dois prêmios editáveis.
+2. Em **Hoje**, toque em **Escovar os dentes → Fiz sim! → Continuar**. O placar avança e o saldo continua zerado. Feche e abra o app para conferir o envio pendente.
+3. Toque em **Pais**, informe o PIN e aprove a tarefa. Volte para o filho. Confira as duas estrelas no saldo e em **Meu progresso → Extrato**.
+4. Abra **Prêmios** e resgate **Escolher a brincadeira**. Em **Pais → Gerenciar prêmios**, aprove o pedido. O saldo diminui em duas estrelas. Marque a entrega ou estorne o pedido para devolver as estrelas.
+5. Em **Pais → Time e agenda**, adicione um jogo futuro e uma notícia escrita pela família. Salve e abra **Meu time**. Confira as cores, a contagem regressiva, o recado e o quiz. Os horários seguem Brasília. Trocar o time e salvar limpa a agenda e o recado anteriores.
+6. Use **Pais → Gerenciar tarefas** para ajustar horários e dias da semana. Se houver jogo marcado, experimente um desafio do dia do jogo. Para editar os prêmios, abra **Gerenciar prêmios → Catálogo**.
+7. Deixe o app em segundo plano enquanto estiver na área dos pais. Ao voltar, confira se a tela infantil reapareceu. Teste o modo avião e a reabertura do aplicativo.
+8. Abra **Pais → Perfil e privacidade** para alterar apelido ou PIN. Para encerrar o teste, **Apagar dados deste aparelho** pede confirmação. Isso apaga apenas o perfil desta edição.
+
+## Limites da prévia
+
+- A agenda e as notícias vêm dos responsáveis. Não há coleta automática, links externos, publicidade, fotos, convites, sincronização ou backup remoto.
+- O perfil, o histórico, o saldo e o verificador do PIN ficam no armazenamento local do WebView. O PIN restringe o acesso à interface dos pais. O aplicativo não cifra a rotina com o PIN. Após cinco erros, o app impõe uma espera de 30 segundos. A tela dos pais fecha ao sair do aplicativo ou após dez minutos na mesma tela principal.
+- Não há recuperação do PIN. Limpar os dados do app nas configurações do Android ou desinstalá-lo apaga o perfil. O histórico cresce com o uso. Se o armazenamento encher, o aplicativo pode recusar novos registros.
+- A cada dez missões aprovadas, o craque sobe um nível até chegar a Lenda. O placar inclui envios pendentes. O extrato registra apenas aprovações, débitos e estornos.
+- O nome e as referências aos clubes ainda precisam de revisão de marca antes da distribuição pública. As ilustrações são próprias. Não há vínculo com os clubes.
+
+## Compilação e testes
+
+Use Node.js 22, JDK 21, Android SDK 36 e Build Tools 35.0.0. Defina `ANDROID_HOME` e `JAVA_HOME`. A partir da raiz do repositório, execute os comandos a seguir.
+
+```bash
+npm --prefix frontend ci
+npm --prefix spark-web ci
+(cd spark-web && npx --no-install playwright install chromium)
+npm --prefix frontend test -- --run
+android/gradlew -p android :craque:assembleDebug :craque:lintDebug :craque:testDebugUnitTest
+npm --prefix spark-web run test:craque
+android/gradlew -p android :craque:assembleRelease :craque:lintRelease
+```
+
+Para desenvolvimento local, execute `npm --prefix frontend run dev:craque`. O navegador usa seu próprio perfil. Em um emulador descartável, `android/gradlew -p android :craque:connectedDebugAndroidTest` verifica o WebView, a persistência e os eventos de bloqueio e de retorno. As assinaturas de debug e da prévia são diferentes.
+
+O APK sem assinatura fica em `android/craque/build/outputs/apk/release/craque-release-unsigned.apk`. Use uma chave exclusiva fora do repositório. O script de assinatura compartilhado recebe as variáveis abaixo somente na chamada. Não use as credenciais do Galo Stars.
+
+```bash
+GALO_KEYSTORE="$CRAQUE_KEYSTORE" GALO_PASSWORD_FILE="$CRAQUE_PASSWORD_FILE" GALO_KEY_ALIAS=craque-preview \
+  scripts/sign-android-release.sh android/craque/build/outputs/apk/release/craque-release-unsigned.apk "$PWD/craque-preview.apk"
+scripts/validate-craque-apk.sh "$PWD/craque-preview.apk"
+```
+
+O validador verifica assinatura, alinhamento, identidade, permissões e arquivos incluídos. Em seguida, extrai a interface do APK para testes em Chromium. Defina `CRAQUE_SHOTS` com um caminho absoluto para guardar as capturas.
+
+## Antes da publicação
+
+- Validar com a família em aparelhos físicos, inclusive em telas pequenas e com fontes ampliadas.
+- Confirmar nome e identidade visual, revisar os textos que mencionam clubes e manter a listagem independente.
+- Revisar tratamento de dados infantis, política de privacidade pública, contato de suporte, faixa etária, classificação e declarações do Play Console.
+- Decidir a política de assinatura, atualização, armazenamento e recuperação. Disponibilizar o código-fonte correspondente e os avisos de licença na distribuição. Preparar o Android App Bundle de produção e testar a instalação pelo canal interno.
