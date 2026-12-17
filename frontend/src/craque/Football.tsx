@@ -6,7 +6,8 @@ import {
   countdown, createFootball, fixtureError, kickoff, quiz, teams, upcoming,
   type Fixture, type FootballData,
 } from './football';
-import type { ScheduleState } from './useSchedule';
+import { recentStories } from './news';
+import type { ScheduleState, NewsState } from './useTeamFeed';
 import './football.css';
 
 const zone = 'America/Sao_Paulo';
@@ -95,6 +96,36 @@ function SyncStatus({ schedule }: { schedule: ScheduleState }) {
   </div>;
 }
 
+function TeamHeadlines({ news, now }: { news: NewsState; now: Date }) {
+  const [selected, select] = useState('');
+  const stories = recentStories(news.stories, now.getTime());
+  const index = Math.max(0, stories.findIndex(item => item.title === selected));
+  const story = stories[index];
+  return <section aria-label="Notícias do time" className="ft-card ft-news">
+    <div className="rc-row">
+      <h3 className="ft-kicker"><Icon name="news" size={18} /> Notícias do time</h3>
+      <button type="button" aria-label="Atualizar notícias" disabled={news.status === 'loading'} onClick={news.refresh}>
+        <Icon name="refresh" size={19} />
+      </button>
+    </div>
+    {story && <article aria-live="polite">
+      <p className="ft-hint">ge · <time dateTime={new Date(story.published).toISOString()}>{updatedDate.format(story.published)}</time></p>
+      <h4>{story.title}</h4>
+      {story.summary && <p className="rc-copy">{story.summary}</p>}
+    </article>}
+    {stories.length > 1 && <div className="rc-row ft-more">
+      <span className="ft-hint">{index + 1} de {stories.length}</span>
+      <button type="button" onClick={() => select(stories[(index + 1) % stories.length].title)}>
+        Próxima manchete <Icon name="chevron" size={16} />
+      </button>
+    </div>}
+    {news.status === 'loading' && !story && <p className="ft-hint">Buscando notícias…</p>}
+    {news.status === 'ready' && !story && <p className="ft-hint">Nenhuma notícia recente.</p>}
+    {news.status === 'error' && <p className="ft-hint">Notícias indisponíveis agora.
+      {story && ' Mostrando a edição salva em ' + updatedDate.format(news.updated) + '.'}</p>}
+  </section>;
+}
+
 function Match({ game }: { game: Fixture }) {
   const when = game.time ? new Date(kickoff(game)) : new Date(game.date + 'T12:00:00-03:00');
   return (
@@ -114,7 +145,7 @@ function moreGames(games: Fixture[]) {
   return games.map(game => <Match key={[game.date, game.time, game.opponent].join(':')} game={game} />);
 }
 
-export function Football({ data, now, schedule }: { data: FootballData; now: Date; schedule?: ScheduleState }) {
+export function Football({ data, now, schedule, news }: { data: FootballData; now: Date; schedule?: ScheduleState; news?: NewsState }) {
   const club = teams.find(team => team.id === data.team) ?? teams[0];
   const [next, ...rest] = upcoming(data.matches, now);
   return (
@@ -145,6 +176,7 @@ export function Football({ data, now, schedule }: { data: FootballData; now: Dat
         <h3 className="ft-kicker"><Icon name="news" size={18} /> Notícia da família</h3>
         <p className="ft-bulletin">{data.bulletin}</p>
       </section>}
+      {news && <TeamHeadlines news={news} key={news.team} now={now} />}
       <Quiz now={now} />
     </>
   );
@@ -157,6 +189,7 @@ export function FootballEditor({ data, onSave, onCancel, schedule }: {
   onCancel: () => void;
 }) {
   const [draft, setDraft] = useState(() => ({ ...data, matches: upcoming(data.matches, new Date()) }));
+  const [newsEnabled, setNewsEnabled] = useState(data.newsEnabled !== false);
   const [game, setGame] = useState(blank);
   const [error, setError] = useState('');
   const errorRef = useRef<HTMLParagraphElement>(null);
@@ -182,7 +215,7 @@ export function FootballEditor({ data, onSave, onCancel, schedule }: {
     if (addOnly) {
       setDraft(result);
       resetGame();
-    } else onSave(result);
+    } else onSave(!newsEnabled || data.newsEnabled !== undefined ? { ...result, newsEnabled } : result);
   }
 
   return (
@@ -198,6 +231,13 @@ export function FootballEditor({ data, onSave, onCancel, schedule }: {
       {(data.matches.length > 0 || data.bulletin || draft.bulletin || draft.matches.length > 0) && <p className="ft-hint">
         Salvar outro time apaga a agenda e a notícia do time anterior.
       </p>}
+      {draft.team !== 'neutral' && <section className="ft-card">
+        <label className="ft-news-toggle">
+          <input type="checkbox" checked={newsEnabled} onChange={e => setNewsEnabled(e.target.checked)} />
+          Notícias automáticas do time
+        </label>
+        <p className="ft-hint">Manchetes e resumos do ge, sem links externos. O conteúdo vem da imprensa e pode incluir assuntos sensíveis. Desligar mantém a agenda e os recados da família.</p>
+      </section>}
       {draft.team !== 'neutral' && <section className="ft-card ft-team">
         <h2 className="ft-kicker"><Icon name="calendar" size={18} /> Agenda automática</h2>
         {schedule && schedule.team === draft.team ? <>

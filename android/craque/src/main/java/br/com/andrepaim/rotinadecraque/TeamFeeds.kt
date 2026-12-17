@@ -5,11 +5,15 @@ import javax.net.ssl.HttpsURLConnection
 import org.json.JSONObject
 
 /** Only these local subresources can trigger a download. No WebView headers or URLs are forwarded. */
-internal object TeamSchedule {
-    private val sources = listOf("atletico", "cruzeiro", "flamengo", "corinthians", "palmeiras").associate { team ->
-        val slug = if (team == "atletico") "atletico-mg" else team
-        "https://appassets.androidplatform.net/craque/schedules/$team.json" to
-            "https://ge.globo.com/futebol/times/$slug/agenda-de-jogos-do-$slug/"
+internal object TeamFeeds {
+    private const val base = "https://appassets.androidplatform.net/craque/"
+    private const val rss = "https://ge.globo.com/rss/ge/futebol/times/"
+    private val sources = buildMap {
+        for (team in listOf("atletico", "cruzeiro", "flamengo", "corinthians", "palmeiras")) {
+            val slug = if (team == "atletico") "atletico-mg" else team
+            put("${base}schedules/$team.json", "https://ge.globo.com/futebol/times/$slug/agenda-de-jogos-do-$slug/")
+            put("${base}news/$team.json", "$rss$slug/")
+        }
     }
 
     fun source(method: String, url: String, mainFrame: Boolean): String? =
@@ -44,7 +48,9 @@ internal object TeamSchedule {
                     page.append(buffer, 0, count)
                 }
             }
-            extract(page.toString()).toByteArray()
+            // RSS travels as a JSON string for the same inert XML parser used in browser builds.
+            val json = if (source.startsWith(rss)) JSONObject.quote(page.toString()) else extract(page.toString())
+            json.toByteArray()
         } finally {
             request.disconnect()
         }

@@ -13,18 +13,25 @@ export default defineConfig({
   base: './',
   publicDir: false,
   plugins: [react(), fontLicenses(), {
-    // Browser development mirrors the five local Android WebView schedule routes.
-    name: 'craque-schedules',
+    // Browser development mirrors the local Android WebView feed routes.
+    name: 'craque-team-feeds',
     configureServer(server) {
-      server.middlewares.use('/schedules', async (req, res, next) => {
-        const team = /^\/(atletico|cruzeiro|flamengo|corinthians|palmeiras)\.json$/.exec(req.url ?? '')?.[1];
+      server.middlewares.use(async (req, res, next) => {
+        const [, kind, team] = /^\/(schedules|news)\/(atletico|cruzeiro|flamengo|corinthians|palmeiras)\.json$/.exec(req.url ?? '') ?? [];
         if (!team || req.method !== 'GET') return next();
         const slug = team === 'atletico' ? 'atletico-mg' : team;
         try {
-          const url = 'https://ge.globo.com/futebol/times/' + slug + '/agenda-de-jogos-do-' + slug + '/';
+          const url = kind === 'news' ? 'https://ge.globo.com/rss/ge/futebol/times/' + slug + '/'
+            : 'https://ge.globo.com/futebol/times/' + slug + '/agenda-de-jogos-do-' + slug + '/';
           const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000) });
           if (!response.ok) throw Error();
-          const json = /^\s*scheduleTeam:\s*(\{.*\}),?$/m.exec(await response.text())?.[1];
+          const body = await response.text();
+          if (body.length > 3000000) throw Error();
+          if (kind === 'news') {
+            res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+            return res.end(JSON.stringify(body));
+          }
+          const json = /^\s*scheduleTeam:\s*(\{.*\}),?$/m.exec(body)?.[1];
           const events = JSON.parse(json ?? '').teamAgenda.future;
           if (!Array.isArray(events)) throw Error();
           res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });

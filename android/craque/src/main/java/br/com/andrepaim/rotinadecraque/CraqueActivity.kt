@@ -118,9 +118,9 @@ class CraqueActivity : ComponentActivity() {
                 }
 
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse {
-                    TeamSchedule.source(request.method, request.url.toString(), request.isForMainFrame)?.let { source ->
+                    TeamFeeds.source(request.method, request.url.toString(), request.isForMainFrame)?.let { source ->
                         val data = try {
-                            TeamSchedule.download(source)
+                            TeamFeeds.download(source)
                         } catch (_: Exception) {
                             return WebResourceResponse(
                                 "text/plain", "UTF-8", 503, "Unavailable", CraqueAssets.headers, ByteArrayInputStream(byteArrayOf()),

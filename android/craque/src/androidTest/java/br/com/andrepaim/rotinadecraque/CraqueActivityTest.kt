@@ -43,16 +43,20 @@ class CraqueActivityTest {
     }
 
     @Test
-    fun liveSchedulesReachThePackagedWebView() {
+    fun liveTeamFeedsReachThePackagedWebView() {
         assumeTrue(InstrumentationRegistry.getArguments().getString("liveSchedules") == "true")
         ActivityScenario.launch(CraqueActivity::class.java).use { scenario ->
             scenario.awaitPage()
             for (team in listOf("atletico", "cruzeiro", "flamengo", "corinthians", "palmeiras")) {
                 scenario.js("""
                     window.result = null;
-                    fetch('./schedules/$team.json', {credentials:'omit'})
-                      .then(r => r.ok ? r.json() : Promise.reject(r.status))
-                      .then(a => window.result = Array.isArray(a))
+                    Promise.all(['schedules', 'news'].map(kind =>
+                      fetch('./' + kind + '/$team.json', {credentials:'omit'})
+                        .then(r => r.ok ? r.json() : Promise.reject(r.status))))
+                      .then(([games, rss]) => {
+                        const xml = new DOMParser().parseFromString(rss, 'application/xml');
+                        window.result = Array.isArray(games) && !!xml.querySelector('rss > channel > item > title');
+                      })
                       .catch(e => window.result = String(e));
                 """)
                 val deadline = SystemClock.elapsedRealtime() + 25000

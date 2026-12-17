@@ -15,7 +15,8 @@ import { Child } from './Child';
 import { FootballEditor } from './Football';
 import { teams } from './football';
 import { mergedMatches, scheduleKey } from './schedule';
-import { useSchedule } from './useSchedule';
+import { newsKey } from './news';
+import { useNews, useSchedule } from './useTeamFeed';
 import { applyAction, routineView } from './routine';
 import { readFamily, saveFamily, storageKey, type Family } from './storage';
 
@@ -30,6 +31,7 @@ export function Craque() {
   const team = family?.football.team ?? 'neutral';
   useTeamTheme(team);
   const schedule = useSchedule(team);
+  const news = useNews(family?.football.newsEnabled === false ? 'neutral' : team);
   const [screen, setScreen] = useState<Screen>('home');
   const [now, tick] = useState(() => new Date());
   const [result, setResult] = useState<RoutineManagerState['result']>();
@@ -87,6 +89,7 @@ export function Craque() {
   function commit(next: Family | null) {
     saveFamily(family ?? null, next);
     if (next?.football.team !== family?.football.team) localStorage.removeItem(scheduleKey);
+    if (next?.football.team !== family?.football.team || next?.football.newsEnabled === false) localStorage.removeItem(newsKey);
     setFamily(next);
   }
   const home = () => go('home');
@@ -108,7 +111,7 @@ export function Craque() {
   }
 
   const matches = mergedMatches(family.football.matches, schedule?.matches ?? []);
-  if (!parent) return <Child key={day} family={family} matches={matches} schedule={schedule} day={day} now={now} view={view} openParents={() => go('unlock')} act={act} />;
+  if (!parent) return <Child key={day} family={family} matches={matches} schedule={schedule} news={news} day={day} now={now} view={view} openParents={() => go('unlock')} act={act} />;
 
   function dispatch(action: OfficialAction) {
     if (action.type === 'closeTaskReview') return home();

@@ -12,7 +12,7 @@ import { StarAmount } from '../official/ui/StarAmount';
 import { StatusLine } from '../official/ui/StatusLine';
 import { Ball, Brand } from './Brand';
 import { Football } from './Football';
-import type { ScheduleState } from './useSchedule';
+import type { ScheduleState, NewsState } from './useTeamFeed';
 import { teams, upcoming, countdown, type Fixture } from './football';
 import type { Family } from './storage';
 import type { RoutineView } from './routine';
@@ -42,13 +42,13 @@ function Score({ view, family, show }: { view: RoutineView; family: Family; show
 }
 
 interface Props {
-  matches: Fixture[]; schedule?: ScheduleState;
+  matches: Fixture[]; schedule?: ScheduleState; news?: NewsState;
   family: Family; view: RoutineView; day: string; now: Date;
   openParents: () => void;
   act: (action: OfficialAction) => void;
 }
 
-export function Child({ family, matches, schedule, view, day, now, openParents, act }: Props) {
+export function Child({ family, matches, schedule, news, view, day, now, openParents, act }: Props) {
   const [tab, select] = useState(0);
   const [task, pick] = useState<OfficialTask>();
   const [cheer, celebrate] = useState(false);
@@ -57,6 +57,12 @@ export function Child({ family, matches, schedule, view, day, now, openParents, 
   const [match] = upcoming(matches, now);
   const next = view.tasks.find(t => t.status === 'pending');
   const totalPending = view.pending.length + view.rewardManager.requests.filter(r => r.status === 'pending').length;
+
+  function openTeamSection(selector: string) {
+    celebrate(false);
+    navigate(2);
+    requestAnimationFrame(() => document.querySelector(selector)?.scrollIntoView({ block: 'start' }));
+  }
 
   function navigate(index: number) {
     select(index);
@@ -131,7 +137,7 @@ export function Child({ family, matches, schedule, view, day, now, openParents, 
           <RewardsTab rewards={view.rewards} status="ready" starBalance={view.balance} redeeming={false}
             onRedeem={reward => submit({ type: 'requestReward', rewardId: reward.id, requestId: crypto.randomUUID() })} />
         </>}
-        {tab === 2 && <Football data={{ ...family.football, matches }} now={now} schedule={schedule} />}
+        {tab === 2 && <Football data={{ ...family.football, matches }} now={now} schedule={schedule} news={news} />}
       </main>
       <nav className="rc-nav" aria-label="Menu principal">
         {tabs.map(({ title, icon }, index) => <button key={title} aria-current={tab === index ? 'page' : undefined}
@@ -149,7 +155,8 @@ export function Child({ family, matches, schedule, view, day, now, openParents, 
       <p>{view.tasks.every(t => t.status === 'done' || t.status === 'submitted') ? 'Todas as missões enviadas!' : 'Missão enviada!'}</p>
       <p className="rc-copy">As estrelas chegam depois da aprovação dos pais.</p>
       <Button onClick={() => celebrate(false)}>Continuar</Button>
-      <Button variant="secondary" onClick={() => { celebrate(false); navigate(2); }}>Jogar o quiz</Button>
+      {news && news.stories.length > 0 && <Button variant="secondary" icon="news" onClick={() => openTeamSection('.ft-news')}>Ver notícias do time</Button>}
+      <Button variant="secondary" onClick={() => openTeamSection('.ft-quiz')}>Jogar o quiz</Button>
     </Sheet>}
     {page !== undefined && <ProgressSheet key={page} page={page} tasks={view.tasks} balance={view.balance}
       load={progress} onClose={() => progress(undefined)} result={page === 0

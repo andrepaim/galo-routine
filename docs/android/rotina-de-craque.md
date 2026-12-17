@@ -1,4 +1,4 @@
-# Rotina de Craque · prévia 0.1.0-preview.3
+# Rotina de Craque · prévia 0.1.0-preview.4
 
 Esta edição funciona em um aparelho compartilhado por uma criança e seus responsáveis. O APK instala um segundo aplicativo no Android 11 ou superior. Mantenha o Android System WebView atualizado.
 
@@ -18,7 +18,15 @@ Com um time salvo, abra **Meu time** para ver os próximos jogos. O app consulta
 - O horário é o de Brasília. Se só houver data, o jogo aparece com **Horário a definir**. A contagem regressiva e as sugestões de tarefas e prêmios dependem de um horário confirmado.
 - A área dos pais continua permitindo jogos manuais. Um jogo manual no mesmo dia com o mesmo adversário ou horário tem prioridade. A atualização não edita as tarefas já criadas nem o recado da família.
 - A agenda fica em um cache separado, apagado ao trocar o time ou apagar o perfil. **Sem time** desativa a consulta.
-- O Android usa a permissão de internet para ler a página pública de jogos do time escolhido no ge. O provedor recebe o IP e a página solicitada. Nenhum campo do perfil é enviado. O WebView continua sem acesso direto à internet. O aplicativo não executa conteúdo remoto nem carrega escudos.
+- O Android usa a permissão de internet para ler a agenda pública e o canal RSS de notícias do time escolhido no ge. O provedor recebe o IP e a página solicitada. Nenhum campo do perfil é enviado. O WebView continua sem acesso direto à internet. O aplicativo não executa conteúdo remoto nem carrega escudos.
+
+## Notícias do time
+
+Abra **Meu time → Notícias do time** ou, ao enviar uma missão, toque em **Ver notícias do time**. A opção **Próxima manchete** percorre até oito notícias das últimas 72 horas. O app mostra manchete, resumo quando disponível, fonte e horário de Brasília. As imagens e os links externos ficam de fora. A notícia escrita pela família continua em um cartão separado.
+
+- A consulta ao RSS do ge ocorre ao iniciar, ao recuperar a conexão e a cada hora em uso. O botão de atualização busca novamente. Se a consulta falhar, os itens recentes salvos continuam disponíveis. Uma falha nas notícias não afeta os jogos.
+- A opção **Pais → Time e agenda → Notícias automáticas do time** vem ligada. Desmarque e salve para manter apenas os jogos e os recados. O app apaga as manchetes salvas ao desligar a opção, mudar de time ou apagar o perfil.
+- O filtro de termos sensíveis é limitado. As manchetes vêm de um veículo de imprensa geral e podem incluir assuntos inadequados para crianças. A família deve avaliar se deseja usar o recurso.
 
 ## Roteiro para a família
 
@@ -33,7 +41,7 @@ Com um time salvo, abra **Meu time** para ver os próximos jogos. O app consulta
 
 ## Limites da prévia
 
-- A agenda depende do formato e da disponibilidade das páginas do ge. As notícias vêm dos responsáveis. Não há links externos, publicidade, fotos, convites, sincronização do perfil ou backup remoto.
+- A agenda e as manchetes dependem do formato e da disponibilidade dos canais do ge. Não há links externos, publicidade, fotos, convites, sincronização do perfil ou backup remoto.
 - O perfil, o histórico, o saldo e o verificador do PIN ficam no armazenamento local do WebView. O PIN restringe o acesso à interface dos pais. O aplicativo não cifra a rotina com o PIN. Após cinco erros, o app impõe uma espera de 30 segundos. A tela dos pais fecha ao sair do aplicativo ou após dez minutos na mesma tela principal.
 - Não há recuperação do PIN. Limpar os dados do app nas configurações do Android ou desinstalá-lo apaga o perfil. O histórico cresce com o uso. Se o armazenamento encher, o aplicativo pode recusar novos registros.
 - A cada dez missões aprovadas, o craque sobe um nível até chegar a Lenda. O placar inclui envios pendentes. O extrato registra apenas aprovações, débitos e estornos.
@@ -53,7 +61,7 @@ npm --prefix spark-web run test:craque
 android/gradlew -p android :craque:assembleRelease :craque:lintRelease
 ```
 
-Para desenvolvimento local, execute `npm --prefix frontend run dev:craque`. O navegador usa seu próprio perfil. Em um emulador descartável, `android/gradlew -p android :craque:connectedDebugAndroidTest` verifica o WebView, a persistência e os eventos de bloqueio e de retorno. Para verificar os cinco calendários ao vivo em um emulador com internet, acrescente `-Pandroid.testInstrumentationRunnerArguments.liveSchedules=true`. As assinaturas de debug e da prévia são diferentes.
+Para desenvolvimento local, execute `npm --prefix frontend run dev:craque`. O navegador usa seu próprio perfil. Em um emulador descartável, `android/gradlew -p android :craque:connectedDebugAndroidTest` verifica o WebView, a persistência e os eventos de bloqueio e de retorno. Para verificar os cinco calendários e seus canais RSS ao vivo em um emulador com internet, acrescente `-Pandroid.testInstrumentationRunnerArguments.liveSchedules=true`. As assinaturas de debug e da prévia são diferentes.
 
 O APK sem assinatura fica em `android/craque/build/outputs/apk/release/craque-release-unsigned.apk`. Use uma chave exclusiva fora do repositório. O script de assinatura compartilhado recebe as variáveis abaixo somente na chamada. Não use as credenciais do Galo Stars.
 
@@ -68,7 +76,7 @@ O validador verifica assinatura, alinhamento, identidade, permissões e arquivos
 ## Antes da publicação
 
 - Validar com a família em aparelhos físicos, inclusive em telas pequenas e com fontes ampliadas.
-- Confirmar as condições de uso e redistribuição dos dados esportivos com o provedor antes da publicação.
+- Confirmar as condições de uso e redistribuição dos dados esportivos, das manchetes e dos resumos com o provedor antes da publicação.
 - Confirmar nome e identidade visual, revisar os textos que mencionam clubes e manter a listagem independente.
 - Revisar tratamento de dados infantis, política de privacidade pública, contato de suporte, faixa etária, classificação e declarações do Play Console.
 - Decidir a política de assinatura, atualização, armazenamento e recuperação. Disponibilizar o código-fonte correspondente e os avisos de licença na distribuição. Preparar o Android App Bundle de produção e testar a instalação pelo canal interno.

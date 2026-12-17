@@ -15,6 +15,8 @@ test.beforeEach(async ({ page }) => {
   await page.route('**/*', route => {
     const url = route.request().url();
     const asset = url.slice(origin.length);
+    const news = /^news\/(atletico|cruzeiro|corinthians|palmeiras|flamengo)\.json$/.exec(asset);
+    if (url.startsWith(origin) && news) return route.fulfill({ json: headlines(news[1]) });
     if (url.startsWith(origin) && /^schedules\/(atletico|cruzeiro|corinthians|palmeiras|flamengo)\.json$/.test(asset)) {
       return route.fulfill({ json: [] });
     }
@@ -341,4 +343,84 @@ test('periodic refresh changes kickoffs and an invalid response preserves the la
   await click(page, 'Atualizar jogos');
   await expect(page.getByText('Não foi possível atualizar.')).toBeVisible();
   await expect(time).toContainText('19:00');
+});
+
+function headlines(team, title = 'Treino com a torcida') {
+  const slug = team === 'atletico' ? 'atletico-mg' : team;
+  return '<rss xmlns:atom="http://www.w3.org/2005/Atom"><channel><link>https://ge.globo.com/futebol/times/' + slug + '/</link>' +
+    [title, 'Preparação para o campeonato'].map((headline, index) =>
+      '<item><title>' + headline + '</title><atom:subtitle>Veja como foi o treino</atom:subtitle>' +
+      '<description><![CDATA[<img src="https://example.org">]]></description><pubDate>' +
+      new Date(Date.now() - (index + 1) * 60000).toUTCString() + '</pubDate></item>').join('') + '</channel></rss>';
+}
+
+test('news shortcut, refresh, offline restart and parent control keep the schedule and bulletin separate', async ({ page }) => {
+  let offline = false;
+  let requests = 0;
+  await page.route(origin + 'news/atletico.json', route => {
+    requests++;
+    return route.fulfill(offline ? { status: 503 } : { json: headlines('atletico', 'Treino de hoje ' + requests) });
+  });
+  await start(page);
+  await click(page, /Escovar os dentes/);
+  await click(page, 'Fiz sim!');
+  await click(page, 'Ver notícias do time');
+  const news = page.locator('.ft-news');
+  await expect(news).toBeInViewport();
+  await expect(news).toContainText('Treino de hoje 1');
+  await expect(news.locator('img,a')).toHaveCount(0);
+  await click(page, 'Próxima manchete');
+  await expect(news).toContainText('Preparação para o campeonato');
+  await click(page, 'Próxima manchete');
+  await click(page, 'Atualizar notícias');
+  await expect(news).toContainText('Treino de hoje 2');
+  offline = true;
+  await page.reload();
+  await click(page, 'Meu time');
+  await expect(news).toContainText('Mostrando a edição salva');
+  await expect(news).toContainText('Treino de hoje 2');
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await page.getByLabel('Notícias automáticas do time').uncheck();
+  await page.getByLabel('Notícia da família').fill('Vamos juntos!');
+  await click(page, 'Salvar alterações');
+  await page.reload();
+  await click(page, 'Meu time');
+  await expect(news).toHaveCount(0);
+  await expect(button(page, 'Atualizar jogos')).toBeVisible();
+  await expect(page.getByText('Vamos juntos!')).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem('rotina-de-craque.news'))).toBeNull();
+  expect(requests).toBe(3);
+});
+
+test('news follows the saved team, rejects a mismatched feed and refreshes hourly', async ({ page }) => {
+  await page.clock.install();
+  const requests = [];
+  await page.route(origin + 'news/*', route => {
+    const team = route.request().url().split('/').pop().split('.')[0];
+    requests.push(team);
+    return route.fulfill({ json: headlines(requests.length === 2 ? 'flamengo' : team, 'Novidades ' + team + ' ' + requests.length) });
+  });
+  await start(page, 'Sem time');
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await click(page, 'Flamengo');
+  await click(page, 'Cruzeiro');
+  expect(requests).toEqual([]);
+  await click(page, 'Salvar alterações');
+  await click(page, 'Voltar para o filho');
+  await click(page, 'Meu time');
+  const news = page.locator('.ft-news');
+  await expect(news).toContainText('Novidades cruzeiro 1');
+  await page.clock.fastForward('01:01:00');
+  await expect(news).toContainText('Mostrando a edição salva');
+  await expect(news).toContainText('Novidades cruzeiro 1');
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await click(page, 'Corinthians');
+  await click(page, 'Salvar alterações');
+  await click(page, 'Voltar para o filho');
+  await click(page, 'Meu time');
+  await expect(news).toContainText('Novidades corinthians 3');
+  expect(requests).toEqual(['cruzeiro', 'cruzeiro', 'corinthians']);
 });

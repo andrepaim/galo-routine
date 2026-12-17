@@ -21,6 +21,7 @@ export interface FootballData {
   team: string;
   matches: Fixture[];
   bulletin: string;
+  newsEnabled?: boolean;
 }
 
 export function createFootball(team: string): FootballData {
