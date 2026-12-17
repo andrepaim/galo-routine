@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Rotina de Craque</string>
     <string name="webview_error">Não foi possível abrir a rotina. Feche o app, atualize o Android System WebView e tente de novo.</string>
-    <color name="midnight">#0B1529</color>
+    <color name="midnight">#0C0C0D</color>
     <style name="CraqueBase" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/midnight</item>
         <item name="android:windowLightStatusBar">false</item>

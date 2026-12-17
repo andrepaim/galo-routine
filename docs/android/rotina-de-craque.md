@@ -1,4 +1,4 @@
-# Rotina de Craque · prévia 0.1.0-preview.1
+# Rotina de Craque · prévia 0.1.0-preview.2
 
 Esta edição funciona em um aparelho compartilhado por uma criança e seus responsáveis. O APK instala um segundo aplicativo no Android 11 ou superior. Mantenha o Android System WebView atualizado.
 
@@ -8,6 +8,8 @@ Esta edição funciona em um aparelho compartilhado por uma criança e seus resp
 | Galo Stars | `br.com.andrepaim.galoroutine.spark` | Contas Google da família e Firebase |
 
 A prévia usa uma chave própria. Ela não lê nem migra a rotina do Galo Stars. Se uma versão futura usar outra assinatura, pode ser necessário desinstalar a prévia e perder o progresso local. Use um apelido fictício para validar.
+
+A atualização aplica as cores do time já escolhido, sem precisar recriar o perfil. Em **Pais → Time e agenda**, toque em outro time para ver as cores e volte sem salvar para cancelar. A opção **Sem time** usa o azul-marinho e o verde-menta da marca.
 
 ## Roteiro para a família
 

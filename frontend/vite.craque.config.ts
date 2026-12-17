@@ -20,11 +20,11 @@ export default defineConfig({
           content: [path('src/{craque,official}/**/*.{ts,tsx}')],
           theme: { extend: {
             colors: {
-              pitch: '#0b1529', surface: '#172743', raised: '#233754',
-              chalk: { DEFAULT: '#f4f8ff', ink: '#354563', track: '#ccd7ea' },
-              ash: '#a8bad4', mist: '#b7c7df', danger: '#ff9187',
-              gold: { DEFAULT: '#ffcb48', edge: '#bd8622', ink: '#181f2c', soft: '#ffda80', 'soft-border': '#c5a15a' },
-              secondary: { DEFAULT: '#263d5c', edge: '#112039' },
+              pitch: 'var(--canvas)', surface: 'var(--panel)', raised: 'var(--raised)',
+              chalk: { DEFAULT: '#fafafa', ink: '#343434', track: '#dedede' },
+              ash: 'var(--muted)', mist: 'var(--muted)', danger: '#ff9187',
+              gold: { DEFAULT: '#ffcb48', edge: '#bd8622', ink: '#141414', soft: '#ffda80', 'soft-border': '#c5a15a' },
+              secondary: { DEFAULT: 'var(--raised)', edge: 'var(--canvas)' },
             },
             fontFamily: {
               display: ['Nunito Variable', 'system-ui', 'sans-serif'],

@@ -198,3 +198,54 @@ test('an unreadable profile is preserved and cannot be replaced silently', async
   await expect(button(page, /Começar com/)).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('rotina-de-craque.family'))).toBe('{');
 });
+
+test('a team previews immediately, applies to the whole app and survives reopening', async ({ page }) => {
+  await click(page, /Começar com/);
+  const body = page.locator('body');
+  const black = 'rgb(12, 12, 13)';
+  const charcoal = 'rgb(27, 27, 29)';
+  const gold = 'rgb(255, 203, 72)';
+  await click(page, 'Atlético Mineiro');
+  await expect(body).toHaveCSS('background-color', black);
+  await expect(page.locator('.rc-brand b')).toHaveCSS('color', gold);
+  await page.keyboard.press('Escape');
+  await expect(body).toHaveCSS('background-color', 'rgb(11, 21, 41)');
+
+  await start(page);
+  await page.reload();
+  await expect(body).toHaveCSS('background-color', black);
+  await expect(page.locator('.rc-score')).toHaveCSS('background-image', /rgb\(255, 255, 255\).*rgb\(229, 229, 229\)/);
+  await expect(page.locator('.rc-score')).toHaveCSS('color', black);
+  await expect(page.locator('.gs-task').first()).toHaveCSS('background-color', charcoal);
+  await expect(page.locator('.rc-nav [aria-current]')).toHaveCSS('background-color', gold);
+  await click(page, 'Meu time');
+  await expect(page.locator('.ft-identity')).toHaveCSS('background-color', 'rgb(16, 16, 17)');
+  await expect(page.locator('.ft-quiz')).toHaveCSS('background-color', charcoal);
+  await parent(page);
+  await click(page, 'Time e agenda');
+  await click(page, 'Palmeiras');
+  await expect(body).toHaveCSS('background-color', 'rgb(2, 24, 16)');
+  await click(page, 'Cancelar');
+  await expect(body).toHaveCSS('background-color', black);
+  await click(page, 'Time e agenda');
+  await click(page, 'Cruzeiro');
+  await click(page, 'Salvar alterações');
+  await expect(body).toHaveCSS('background-color', 'rgb(4, 14, 40)');
+  await page.reload();
+  await expect(page.locator('.rc-score')).toHaveCSS('background-image', /rgb\(16, 67, 189\)/);
+});
+
+for (const [team, id, color] of [
+  ['Sem time', 'neutral', '84, 235, 188'],
+  ['Cruzeiro', 'cruzeiro', '16, 67, 189'],
+  ['Flamengo', 'flamengo', '173, 7, 30'],
+  ['Corinthians', 'corinthians', '20, 20, 20'],
+  ['Palmeiras', 'palmeiras', '0, 81, 54'],
+]) {
+  test('scoreboard palette for ' + team, async ({ page }) => {
+    await start(page, team);
+    const background = await page.locator('.rc-score').evaluate(el => getComputedStyle(el).backgroundImage);
+    expect(background).toContain('rgb(' + color + ')');
+    await shot(page, id);
+  });
+}

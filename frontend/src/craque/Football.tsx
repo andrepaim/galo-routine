@@ -1,3 +1,4 @@
+import { useTeamTheme } from './useTeamTheme';
 import { useRef, useState, type FormEvent } from 'react';
 import { familyDate } from '../lib/utils/time';
 import { Icon } from '../official/ui/Icon';
@@ -14,16 +15,19 @@ const blank: Fixture = { opponent: '', date: '', time: '' };
 function Jersey({ team }: { team: typeof teams[number] }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 88 80" className="ft-jersey">
-      <path fill={team.primary} stroke="#d1e0f6" strokeWidth="2" strokeLinejoin="round"
+      <path fill={team.primary} stroke="#eee" strokeWidth="2" strokeLinejoin="round"
         d="M30 5 Q44 13 58 5L74 11 85 31 69 39 64 31V73Q44 79 24 73V31L19 39 3 31 14 11Z" />
       <path fill={team.secondary} d="M27 7Q44 14 61 7Q56 22 44 23Q32 22 27 7ZM6 26L21 34 19 38 4 30ZM82 26L67 34 69 38 84 30Z" />
-      <path fill={team.secondary} opacity=".9" d="M24 33L44 40 64 33V43L44 50 24 43Z" />
+      {team.id === 'atletico'
+        ? <path fill={team.secondary} d="M31 12H38V74H31Z M50 12H57V74H50Z" />
+        : <path fill={team.secondary} opacity=".9" d="M24 33L44 40 64 33V43L44 50 24 43Z" />}
       <path stroke="#000" strokeOpacity=".12" strokeWidth="2" fill="none" d="M24 31L27 19M64 31L61 19M25 68Q44 74 63 68" />
     </svg>
   );
 }
 
 export function TeamPicker({ value, onChange }: { value: string; onChange: (team: string) => void }) {
+  useTeamTheme(value);
   return (
     <div role="group" aria-label="Time do coração" className="ft-picker">
       <p className="ft-kicker">Time do coração</p>

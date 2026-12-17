@@ -1,3 +1,4 @@
+import { useTeamTheme } from './useTeamTheme';
 import { backEvent } from '../official/edition';
 import { useEffect, useState } from 'react';
 import type { ClubMatch, OfficialAction, RoutineManagerState } from '../official/contract';
@@ -24,6 +25,7 @@ function load() {
 
 export function Craque() {
   const [family, setFamily] = useState(load);
+  useTeamTheme(family?.football.team ?? 'neutral');
   const [screen, setScreen] = useState<Screen>('home');
   const [now, tick] = useState(() => new Date());
   const [result, setResult] = useState<RoutineManagerState['result']>();
