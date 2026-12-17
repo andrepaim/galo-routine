@@ -1,4 +1,6 @@
-# Rotina de Craque · prévia 0.1.0-preview.4
+# Rotina de Craque · prévia 0.1.0-preview.5
+
+A prévia 5 usa o ícone Gol do Dia, com bola e marca de conclusão dourada, no Android e na interface.
 
 Esta edição funciona em um aparelho compartilhado por uma criança e seus responsáveis. O APK instala um segundo aplicativo no Android 11 ou superior. Mantenha o Android System WebView atualizado.
 

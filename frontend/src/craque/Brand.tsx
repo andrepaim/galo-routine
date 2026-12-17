@@ -1,11 +1,35 @@
-/** The same original football and star as the Android launcher. */
+import { useId } from 'react';
+
+/** Gol do Dia, the same ball and check as the Android launcher. */
 export function Ball({ size = 44 }: { size?: number }) {
-  return <svg aria-hidden="true" width={size} height={size} viewBox="19 18 70 70" fill="var(--canvas)">
-    <circle cx="52" cy="56" r="27" stroke="var(--canvas)" strokeWidth="2" fill="#fff" />
-    <path fill="var(--accent)" d="M27 63Q60 78 70 38A26 26 0 1 1 27 63Z" />
-    <path d="M52 45 62.5 52 58.5 65H45.5L41.5 52Z M42 31Q52 26 62 31L60 35 52 39 44 35Z M25 57Q24 46 32 39L36 49 30 57Z M38 79V71L48 76 49 83Z M66 79V71L56 76 55 83Z M79 57Q80 46 72 39L68 49 74 57Z" />
-    <path stroke="var(--canvas)" strokeWidth="2" d="M52 36V49M31 48 44 53M60 53 73 48M47 63 37 73M57 63 67 73" />
-    <path fill="#ffcb48" stroke="var(--canvas)" strokeWidth="3" strokeLinejoin="round" d="M68 25 73 34 83 36 76 43 77.5 53 68 48 58.5 53 60 43 53 36 63 34Z" />
+  const id = useId();
+  return <svg aria-hidden="true" width={size} height={size} viewBox="10 10 180 180" fill="none">
+    <defs>
+      <clipPath id={id + 'ball'}><circle r="60" /></clipPath>
+      <linearGradient id={id + 'panel'} x2="0" y2="1">
+        <stop stopColor="#243a6c" /><stop offset="1" stopColor="#090f30" />
+      </linearGradient>
+      <linearGradient id={id + 'gold'} x2=".2" y2="1">
+        <stop stopColor="#fff896" /><stop offset=".5" stopColor="#ffe02a" /><stop offset="1" stopColor="#ffa013" />
+      </linearGradient>
+    </defs>
+    <path stroke="#689bff" opacity=".4" strokeLinecap="round" strokeWidth="5" d="M21 121L49 97M40 134L56 119M25 96L47 76" />
+    <g transform="translate(97 89) rotate(-16)" clipPath={`url(#${id}ball)`} fill={`url(#${id}panel)`}>
+      <circle r="60" fill="#fff" />
+      <path d="M-62 5Q-34 45 8 31T47-45L76 70H-68Z" fill="#d1e7ff" />
+      <path d="M-55 34Q29 79 60-21L70 72H-60Z" fill="#8caff0" />
+      {[0, 72, 144, 216, 288].map(angle => <g key={angle} transform={`rotate(${angle})`}>
+        <path d="M0-18V-46" stroke="#0b1735" strokeWidth="4" />
+        <path d="M-24-58L-17-47 0-40 17-47 24-58V-65H-24Z" />
+      </g>)}
+      <path d="M0-24L23-7 14 20H-14L-23-7Z" stroke="#101c3d" strokeWidth="2" strokeLinejoin="round" />
+    </g>
+    <g strokeLinecap="round" strokeLinejoin="round">
+      <path d="M81 127L109 151 165 90" stroke="#0a1432" strokeWidth="36" />
+      <path d="M81 127L109 151 165 90" stroke={`url(#${id}gold)`} strokeWidth="22" />
+    </g>
+    <path fill="#ffd431" d="M151 35Q152 44 159 45Q152 46 151 55Q150 46 143 45Q150 44 151 35Z" />
+    <path fill="#fff" d="M46 143Q47 149 52 150Q47 151 46 157Q45 151 40 150Q45 149 46 143Z" />
   </svg>;
 }
 
