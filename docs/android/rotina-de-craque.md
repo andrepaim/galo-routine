@@ -75,6 +75,8 @@ scripts/validate-craque-apk.sh "$PWD/craque-preview.apk"
 
 O validador verifica assinatura, alinhamento, identidade, permissões e arquivos incluídos. Em seguida, extrai a interface do APK para testes em Chromium. Defina `CRAQUE_SHOTS` com um caminho absoluto para guardar as capturas.
 
+As prévias publicadas no GitHub são compiladas, assinadas e validadas pelo workflow de release ao enviar uma tag `rotina-de-craque-<versionName>`. [Como publicar uma versão](../releases/README.md)
+
 ## Antes da publicação
 
 - Validar com a família em aparelhos físicos, inclusive em telas pequenas e com fontes ampliadas.

@@ -1,0 +1,163 @@
+name: Release
+
+# Push a tag to publish a signed APK as a GitHub pre-release:
+#   android-<versionName>            Galo Stars (:spark)
+#   rotina-de-craque-<versionName>   Rotina de Craque (:craque)
+# The tag must match the module's versionName, and docs/releases/<tag>.md holds the notes.
+
+on:
+  push:
+    tags: ['android-*', 'rotina-de-craque-*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose the edition from the tag
+        run: |
+          case "$TAG" in
+            rotina-de-craque-*)
+              cat >>"$GITHUB_ENV" <<'EOF'
+          EDITION=craque
+          APP_NAME=Rotina de Craque
+          APP_ID=br.com.andrepaim.rotinadecraque
+          ASSET_PREFIX=rotina-de-craque
+          KEY_ALIAS=craque-preview
+          CERT_SHA256=3afa16839f7590976754b7c8cdf5900f03bb7ad44dc717a232511ad9f26eec2f
+          EOF
+              version=${TAG#rotina-de-craque-} ;;
+            android-*)
+              cat >>"$GITHUB_ENV" <<'EOF'
+          EDITION=spark
+          APP_NAME=Galo Stars
+          APP_ID=br.com.andrepaim.galoroutine.spark
+          ASSET_PREFIX=galo-stars
+          KEY_ALIAS=galo-family
+          CERT_SHA256=8a1158f452575011c59445d0e279ac124bc9627a6f38538e2854b12c83efe233
+          EOF
+              version=${TAG#android-} ;;
+          esac
+          echo "VERSION=$version" >>"$GITHUB_ENV"
+
+      - name: Check the tag, version and release notes
+        run: |
+          gradle_file="android/$EDITION/build.gradle.kts"
+          version_name=$(sed -n 's/^ *versionName = "\(.*\)"$/\1/p' "$gradle_file")
+          version_code=$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' "$gradle_file")
+          if [[ "$version_name" != "$VERSION" ]]; then
+            echo "::error::Tag $TAG does not match versionName $version_name in $gradle_file"
+            exit 1
+          fi
+          echo "VERSION_CODE=$version_code" >>"$GITHUB_ENV"
+          notes="docs/releases/$TAG.md"
+          test -s "$notes" || { echo "::error::Write the release notes in $notes"; exit 1; }
+          echo "NOTES=$notes" >>"$GITHUB_ENV"
+          echo "TITLE=$APP_NAME · Android $VERSION · $(sed -n '1s/^# *//p' "$notes")" >>"$GITHUB_ENV"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            spark-web/package-lock.json
+      - run: npm --prefix frontend ci
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+
+      - name: Write the signing key and build inputs
+        env:
+          GALO_KEYSTORE_B64: ${{ secrets.GALO_KEYSTORE_B64 }}
+          GALO_KEYSTORE_PASSWORD: ${{ secrets.GALO_KEYSTORE_PASSWORD }}
+          GALO_SPARK_FIREBASE_CONFIG_B64: ${{ secrets.GALO_SPARK_FIREBASE_CONFIG_B64 }}
+          CRAQUE_KEYSTORE_B64: ${{ secrets.CRAQUE_KEYSTORE_B64 }}
+          CRAQUE_KEYSTORE_PASSWORD: ${{ secrets.CRAQUE_KEYSTORE_PASSWORD }}
+        run: |
+          secrets_dir="$RUNNER_TEMP/release-secrets"
+          mkdir -m 700 "$secrets_dir"
+          if [[ "$EDITION" == craque ]]; then
+            keystore=$CRAQUE_KEYSTORE_B64 password=$CRAQUE_KEYSTORE_PASSWORD
+          else
+            keystore=$GALO_KEYSTORE_B64 password=$GALO_KEYSTORE_PASSWORD
+            [[ -n "$GALO_SPARK_FIREBASE_CONFIG_B64" ]] || { echo "::error::Set the GALO_SPARK_FIREBASE_CONFIG_B64 secret"; exit 1; }
+            base64 -d <<<"$GALO_SPARK_FIREBASE_CONFIG_B64" >"$secrets_dir/google-services.json"
+            echo "GALO_SPARK_FIREBASE_CONFIG=$secrets_dir/google-services.json" >>"$GITHUB_ENV"
+          fi
+          [[ -n "$keystore" && -n "$password" ]] || { echo "::error::Set the signing secrets for $APP_NAME"; exit 1; }
+          base64 -d <<<"$keystore" >"$secrets_dir/signing.p12"
+          printf '%s' "$password" >"$secrets_dir/signing.pass"
+          {
+            echo "GALO_KEYSTORE=$secrets_dir/signing.p12"
+            echo "GALO_PASSWORD_FILE=$secrets_dir/signing.pass"
+            echo "GALO_KEY_ALIAS=$KEY_ALIAS"
+          } >>"$GITHUB_ENV"
+
+      - name: Build the release APK
+        working-directory: android
+        run: |
+          tasks=":$EDITION:assembleRelease"
+          [[ "$EDITION" == craque ]] && tasks="$tasks :craque:lintRelease"
+          ./gradlew $tasks
+
+      - name: Sign the APK
+        run: |
+          mkdir -p dist
+          echo "APK=dist/$ASSET_PREFIX-$VERSION.apk" >>"$GITHUB_ENV"
+          scripts/sign-android-release.sh "android/$EDITION/build/outputs/apk/release/$EDITION-release-unsigned.apk" \
+            "dist/$ASSET_PREFIX-$VERSION.apk"
+
+      - name: Check the package and certificate
+        run: |
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt2" dump badging "$APK" | grep -F "package: name='$APP_ID' versionCode='$VERSION_CODE' versionName='$VERSION'"
+          actual=$("$tools/apksigner" verify --print-certs "$APK" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [[ "$actual" != "$CERT_SHA256" ]]; then
+            echo "::error::$APK is signed with $actual, expected $CERT_SHA256"
+            exit 1
+          fi
+          echo "CERT_ACTUAL=$actual" >>"$GITHUB_ENV"
+
+      - name: Run the Rotina de Craque APK checks
+        if: env.EDITION == 'craque'
+        run: |
+          npm --prefix spark-web ci
+          (cd spark-web && npx --no-install playwright install --with-deps chromium)
+          scripts/validate-craque-apk.sh "$APK"
+
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk_name=$(basename "$APK")
+          sha=$(sha256sum "$APK" | cut -d' ' -f1)
+          (cd dist && sha256sum "$apk_name" >SHA256SUMS)
+          jq -n --arg commit "$GITHUB_SHA" --arg applicationId "$APP_ID" --arg versionName "$VERSION" \
+            --argjson versionCode "$VERSION_CODE" --arg sha256 "$sha" --arg certificateSha256 "$CERT_ACTUAL" \
+            '{commit: $commit, applicationId: $applicationId, minSdk: 30, versionName: $versionName,
+              versionCode: $versionCode, sha256: $sha256, certificateSha256: $certificateSha256}' >dist/build-info.json
+          sed '1{/^# /d}' "$NOTES" >dist/notes.md
+          gh release create "$TAG" --verify-tag --prerelease \
+            --title "$TITLE" --notes-file dist/notes.md \
+            "$APK" dist/SHA256SUMS dist/build-info.json
+
+      - if: always()
+        run: rm -rf "$RUNNER_TEMP/release-secrets"

@@ -39,7 +39,7 @@ adb -s emulator-5554 reverse tcp:8085 tcp:8085
 ANDROID_SERIAL=emulator-5554 ./gradlew -PgaloSparkEmulatorTest=true :spark:connectedDebugAndroidTest
 ```
 
-[Guia da edição Spark](../docs/android/spark-preview.md)
+[Guia da edição Spark](../docs/android/spark-preview.md) · [Como publicar uma versão](../docs/releases/README.md)
 
 ## Aplicativo legado pareado
 
